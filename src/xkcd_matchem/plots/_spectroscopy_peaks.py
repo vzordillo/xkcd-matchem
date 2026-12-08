@@ -11,15 +11,18 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Stick scaling and dense-peak anti-collision annotation for 1D spectra."""
+"""Stick scaling, dense-peak anti-collision, and Rietveld/Tauc helpers."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import dataclasses
+import math
 
 from matplotlib import axes as maxes
 import numpy as np
 
+from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import spectroscopy
 from xkcd_matchem.style import theme
 
@@ -438,3 +441,153 @@ def annotate_spectrum_peaks(
         cl_top = _place_dense_cluster(ax, cluster, bounds_u, placed_boxes, ctx)
         top_y = max(top_y, cl_top)
     return top_y
+
+
+_TAUC_TRANSITIONS: dict[str, tuple[float, str]] = {
+    "direct": (2.0, r"$(\alpha h\nu)^2$"),
+    "direct_allowed": (2.0, r"$(\alpha h\nu)^2$"),
+    "indirect": (0.5, r"$(\alpha h\nu)^{1/2}$"),
+    "indirect_allowed": (0.5, r"$(\alpha h\nu)^{1/2}$"),
+    "direct_forbidden": (2.0 / 3.0, r"$(\alpha h\nu)^{2/3}$"),
+    "indirect_forbidden": (1.0 / 3.0, r"$(\alpha h\nu)^{1/3}$"),
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class TaucFitResult:
+    """Linear optical-onset fit result for a Tauc-Davis-Mott transformation."""
+
+    hv: np.ndarray
+    y_tauc: np.ndarray
+    exponent: float
+    y_label: str
+    eg_ev: float
+    eg_err_ev: float
+    slope: float
+    intercept: float
+    r_squared: float
+    fit_bounds: tuple[float, float]
+
+
+def _ols_tauc_segment(
+    xw: np.ndarray,
+    yw: np.ndarray,
+) -> tuple[float, float, float, float, float]:
+    """Fits ``y = m*x + b`` and returns ``(m, b, eg, eg_err, r2)``."""
+    xm, ym = float(np.mean(xw)), float(np.mean(yw))
+    dx, dy = xw - xm, yw - ym
+    s_xx = float(np.sum(dx * dx))
+    if s_xx <= 1e-18:
+        return 0.0, ym, float("nan"), 0.0, 0.0
+    slope = float(np.sum(dx * dy)) / s_xx
+    intercept = ym - slope * xm
+    if abs(slope) <= 1e-15:
+        return slope, intercept, float("nan"), 0.0, 0.0
+    resid = yw - (slope * xw + intercept)
+    ss_res = float(np.sum(resid * resid))
+    ss_tot = float(np.sum(dy * dy))
+    r2 = 1.0 if ss_tot <= 1e-18 else max(0.0, 1.0 - ss_res / ss_tot)
+    eg = xm - ym / slope
+    dof = max(int(xw.size) - 2, 1)
+    s_err = math.sqrt(max(ss_res, 0.0) / float(dof))
+    eg_err = (s_err / abs(slope)) * math.sqrt(
+        1.0 / float(xw.size) + ((xm - eg) ** 2) / s_xx
+    )
+    return slope, intercept, eg, eg_err, r2
+
+
+def _validate_tauc_arrays(
+    photon_energy_ev: Sequence[float] | np.ndarray,
+    absorption: Sequence[float] | np.ndarray,
+    exp_n: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Validates positive photon energies and computes ``(alpha * hv)^n``."""
+    hv_raw = np.asarray(photon_energy_ev, dtype=np.float64)
+    al_raw = np.asarray(absorption, dtype=np.float64)
+    if (
+        hv_raw.ndim != 1 or al_raw.ndim != 1 or hv_raw.shape != al_raw.shape
+        or hv_raw.size < 4
+        or not (np.all(np.isfinite(hv_raw)) and np.all(np.isfinite(al_raw)))
+    ):
+        raise exceptions.StructureError(
+            "plot_tauc requires matching finite 1D arrays with >= 4 points."
+        )
+    if bool(np.any(hv_raw <= 0.0)):
+        raise exceptions.StructureError("photon_energy_ev must be > 0 eV.")
+    order = np.argsort(hv_raw)
+    hv, alpha_pos = hv_raw[order], np.maximum(al_raw[order], 0.0)
+    if not bool(np.any(alpha_pos > 0.0)):
+        raise exceptions.StructureError("No positive absorption values.")
+    return hv, (alpha_pos * hv) ** exp_n
+
+
+def fit_tauc_onset(
+    photon_energy_ev: Sequence[float] | np.ndarray,
+    absorption: Sequence[float] | np.ndarray,
+    transition: str = "direct",
+    fit_window: tuple[float, float] | None = None,
+) -> TaucFitResult:
+    """Computes ``(alpha * hv)^n`` and fits the steepest linear onset."""
+    t_key = transition.strip().lower()
+    if t_key not in _TAUC_TRANSITIONS:
+        raise exceptions.StructureError(
+            f"Unsupported Tauc transition {transition!r}."
+        )
+    exp_n, y_lbl = _TAUC_TRANSITIONS[t_key]
+    hv, y_tauc = _validate_tauc_arrays(photon_energy_ev, absorption, exp_n)
+    if fit_window is not None:
+        mask = (hv >= min(fit_window)) & (hv <= max(fit_window))
+        if int(np.sum(mask)) < 2:
+            raise exceptions.StructureError("fit_window has < 2 points.")
+        xw = hv[mask]
+        st = _ols_tauc_segment(xw, y_tauc[mask])
+        if not math.isfinite(st[2]) or st[0] <= 0.0:
+            raise exceptions.StructureError("Non-positive Tauc window slope.")
+        return TaucFitResult(
+            hv, y_tauc, exp_n, y_lbl, st[2], st[3], st[0], st[1], st[4],
+            (float(xw[0]), float(xw[-1])),
+        )
+
+    y_peak = float(np.max(y_tauc))
+    high_hits = np.where(y_tauc >= 0.96 * y_peak)[0]
+    top_idx = int(high_hits[0]) if high_hits.size else int(np.argmax(y_tauc))
+    hv_r, y_r = hv[: top_idx + 1], y_tauc[: top_idx + 1]
+    rise = np.where((y_r >= 0.02 * y_peak) & (y_r <= 0.92 * y_peak))[0]
+    w_len = max(4, min(14, max(int(rise.size) // 3, 4)))
+    best: tuple[float, tuple[float, float, float, float, float], int] | None = (
+        None
+    )
+
+    for i in range(max(0, int(hv_r.size) - w_len + 1)):
+        if float(y_r[i]) <= 0.0:
+            continue
+        xw = hv_r[i : i + w_len]
+        st = _ols_tauc_segment(xw, y_r[i : i + w_len])
+        if (
+            st[0] > 0.0
+            and math.isfinite(st[2])
+            and float(hv[0]) - 0.5 * max(float(hv[-1] - hv[0]), 1e-6)
+            <= st[2]
+            <= float(xw[-1])
+        ):
+            score = st[0] * (st[4] ** 4)
+            if best is None or score > best[0]:
+                best = (score, st, i)
+
+    if best is None:
+        pos = y_r > 0.0
+        if int(np.sum(pos)) < 2:
+            raise exceptions.StructureError(
+                "Insufficient positive Tauc points to fit linear onset."
+            )
+        xw = hv_r[pos]
+        st = _ols_tauc_segment(xw, y_r[pos])
+        if not math.isfinite(st[2]) or st[0] <= 0.0:
+            raise exceptions.StructureError("Positive Tauc onset not found.")
+        f_b = (float(xw[0]), float(xw[-1]))
+    else:
+        _, st, i0 = best
+        f_b = (float(hv_r[i0]), float(hv_r[i0 + w_len - 1]))
+    return TaucFitResult(
+        hv, y_tauc, exp_n, y_lbl, st[2], st[3], st[0], st[1], st[4], f_b
+    )

@@ -11,16 +11,20 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Reaction coordinate energy diagrams and NEB barrier visualization."""
+"""Reaction coordinate diagrams, catalytic cycles, and NEB barrier plots."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from collections.abc import Sequence
+import dataclasses
+import math
 import pathlib
 from typing import Any
 
 from matplotlib import axes as maxes
 from matplotlib import colors as mcolors
+from matplotlib import figure as mfigure
 from matplotlib import pyplot as plt
 import numpy as np
 from scipy import interpolate
@@ -34,6 +38,30 @@ from xkcd_matchem.render import structure2d
 from xkcd_matchem.style import layout
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
+
+
+@dataclasses.dataclass(frozen=True)
+class _PathwaySpec:
+    """Normalized stationary-state pathway specification for profile plots."""
+
+    xs: np.ndarray
+    energies: np.ndarray
+    label: str | None
+    state_labels: Sequence[str] | None
+    color: str
+    linestyle: str
+
+
+@dataclasses.dataclass(frozen=True)
+class _CycleStepSpec:
+    """Normalized catalytic intermediate and elementary-step metadata."""
+
+    formula: str
+    delta_g: float | None
+    unit: str
+    step_label: str | None
+    in_items: tuple[str, ...]
+    out_items: tuple[str, ...]
 
 
 def _is_local_peak(y_vals: np.ndarray, idx: int) -> bool:
@@ -59,19 +87,22 @@ def _draw_barrier_span(
     barrier_col: str,
     bg_color: str,
     sw: theme.StrokeHierarchy,
+    *,
+    x_offset: float = 0.0,
 ) -> None:
     """Draws one activation-energy arrow and badge between minimum and peak."""
     e_ref = float(y_vals[ref_idx])
     e_act = float(y_vals[peak_idx] - e_ref)
     ink_col = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
+    x_arrow = float(xs[peak_idx]) + float(x_offset)
     ax.annotate(
         "",
-        xy=(xs[peak_idx], y_vals[peak_idx]),
-        xytext=(xs[peak_idx], e_ref),
+        xy=(x_arrow, y_vals[peak_idx]),
+        xytext=(x_arrow, e_ref),
         arrowprops={"arrowstyle": "<->", "color": ink_col, "lw": sw.leader},
     )
     ref_line = ax.plot(
-        [xs[ref_idx] + 0.22, xs[peak_idx] + 0.10],
+        [xs[ref_idx] + 0.22, x_arrow + 0.10],
         [e_ref, e_ref],
         color=barrier_col,
         linestyle=":",
@@ -79,7 +110,7 @@ def _draw_barrier_span(
     )[0]
     ref_line.set_sketch_params(0.0, 0.0, 0.0)
     txt = ax.text(
-        xs[peak_idx],
+        x_arrow,
         0.5 * (e_ref + y_vals[peak_idx]),
         f"Ea = {e_act:.2f} {unit}",
         color=ink_col,
@@ -107,6 +138,8 @@ def _annotate_reaction_barrier(
     barrier_col: str,
     bg_color: str,
     sw: theme.StrokeHierarchy,
+    *,
+    x_offset: float = 0.0,
 ) -> None:
     """Draws global activation-energy arrow from preceding minimum to max."""
     peak_idx = int(np.argmax(y_vals))
@@ -114,7 +147,16 @@ def _annotate_reaction_barrier(
         return
     ref_idx = int(np.argmin(y_vals[:peak_idx]))
     _draw_barrier_span(
-        ax, xs, y_vals, ref_idx, peak_idx, unit, barrier_col, bg_color, sw
+        ax,
+        xs,
+        y_vals,
+        ref_idx,
+        peak_idx,
+        unit,
+        barrier_col,
+        bg_color,
+        sw,
+        x_offset=x_offset,
     )
 
 
@@ -139,6 +181,37 @@ def _annotate_elementary_barriers(
             last_min = k
 
 
+def _draw_hermite_connectors(
+    ax: maxes.Axes,
+    xs: np.ndarray,
+    y_vals: np.ndarray,
+    color: str,
+    linestyle: str,
+    lw: float,
+) -> None:
+    """Connects stationary rungs with zero-slope cubic Hermite splines."""
+    if len(y_vals) < 2:
+        return
+    t = np.linspace(0.0, 1.0, 40)
+    blend = 3.0 * t * t - 2.0 * t * t * t
+    for k in range(len(y_vals) - 1):
+        x0 = float(xs[k]) + 0.22
+        x1 = float(xs[k + 1]) - 0.22
+        if x1 <= x0:
+            x0, x1 = float(xs[k]), float(xs[k + 1])
+        sx = x0 + (x1 - x0) * t
+        sy = float(y_vals[k]) + float(y_vals[k + 1] - y_vals[k]) * blend
+        ax.plot(
+            sx,
+            sy,
+            color=color,
+            linestyle=linestyle,
+            lw=lw,
+            alpha=0.80,
+            zorder=2.6,
+        )
+
+
 def _draw_reaction_states(
     ax: maxes.Axes,
     xs: np.ndarray,
@@ -146,6 +219,11 @@ def _draw_reaction_states(
     labels: Sequence[str] | None,
     span: float,
     colors_and_fs: tuple[str, str, str, float],
+    *,
+    pathway_label: str | None = None,
+    draw_labels: bool = True,
+    skip_anchors: Sequence[tuple[float, float]] = (),
+    rung_lw: float = 2.8,
 ) -> None:
     """Draws stationary-state energy rungs and haloed ink state labels."""
     line_col, ink_col, bg_col, lbl_fs = colors_and_fs
@@ -155,9 +233,18 @@ def _draw_reaction_states(
             [float(x_k) - 0.22, float(x_k) + 0.22],
             [y_k, y_k],
             color=line_col,
-            lw=2.8,
+            lw=rung_lw,
             solid_capstyle="round",
+            label=pathway_label if k == 0 else None,
+            zorder=4.0,
         )
+        if not draw_labels:
+            continue
+        if any(
+            abs(float(x_k) - xp) < 0.08 and abs(y_k - yp) < 0.04 * span
+            for xp, yp in skip_anchors
+        ):
+            continue
         lbl_txt = labels[k] if (labels and k < len(labels)) else f"S{k}"
         above = _is_local_peak(y_vals, k)
         y_text = y_k + 0.05 * span if above else y_k - 0.05 * span
@@ -177,6 +264,180 @@ def _draw_reaction_states(
             s_patch.set_sketch_params(0.0, 0.0, 0.0)
 
 
+def _parse_additional_pathways(
+    additional_pathways: Sequence[Mapping[str, Any]] | None,
+    n_primary: int,
+    series: Sequence[str],
+    bg_color: str,
+    ink_col: str,
+) -> list[_PathwaySpec]:
+    """Validates and normalizes comparative reaction pathways."""
+    if not additional_pathways:
+        return []
+    alt_indices = (6, 3, 1, 2, 4, 0)
+    specs: list[_PathwaySpec] = []
+    max_x = max(float(n_primary - 1), 1.0)
+    for idx, entry in enumerate(additional_pathways):
+        if not isinstance(entry, Mapping) or "energies" not in entry:
+            raise exceptions.StructureError(
+                "Each entry in additional_pathways must be a Mapping with an "
+                "'energies' key."
+            )
+        e_arr = np.asarray(entry["energies"], dtype=np.float64)
+        if e_arr.ndim != 1 or e_arr.size < 2 or not np.all(np.isfinite(e_arr)):
+            raise exceptions.StructureError(
+                "Additional pathway 'energies' must be a finite 1D sequence "
+                "with >= 2 states."
+            )
+        raw_xs = entry.get("xs", entry.get("x"))
+        if raw_xs is not None:
+            x_arr = np.asarray(raw_xs, dtype=np.float64)
+            if x_arr.shape != e_arr.shape or not np.all(np.isfinite(x_arr)):
+                raise exceptions.StructureError(
+                    "Additional pathway 'xs' must match 'energies' length."
+                )
+        elif e_arr.size == n_primary:
+            x_arr = np.arange(n_primary, dtype=np.float64)
+        else:
+            x_arr = np.linspace(0.0, max_x, e_arr.size, dtype=np.float64)
+        p_idx = alt_indices[idx % len(alt_indices)] % len(series)
+        raw_col = str(entry.get("color") or series[p_idx])
+        col = theme.theme_series_color(raw_col, bg_color, ink_col)
+        raw_lbl = entry.get("label")
+        st_lbls = entry.get("labels")
+        specs.append(
+            _PathwaySpec(
+                xs=x_arr,
+                energies=e_arr,
+                label=None if raw_lbl is None else str(raw_lbl),
+                state_labels=(
+                    [str(s) for s in st_lbls] if st_lbls is not None else None
+                ),
+                color=col,
+                linestyle=str(entry.get("linestyle", "--")),
+            )
+        )
+    return specs
+
+
+def _pathway_global_barrier(
+    xs: np.ndarray,
+    y_vals: np.ndarray,
+) -> tuple[float, float, float] | None:
+    """Returns ``(ts_x, ts_y, ea_span)`` for the dominant interior barrier."""
+    if len(y_vals) < 3:
+        return None
+    peak_idx = int(np.argmax(y_vals))
+    if not 0 < peak_idx < len(y_vals) - 1:
+        interior = [
+            k for k in range(1, len(y_vals) - 1) if _is_local_peak(y_vals, k)
+        ]
+        if not interior:
+            return None
+        peak_idx = max(interior, key=lambda k: float(y_vals[k]))
+    ref_idx = int(np.argmin(y_vals[:peak_idx]))
+    return (
+        float(xs[peak_idx]),
+        float(y_vals[peak_idx]),
+        float(y_vals[peak_idx] - y_vals[ref_idx]),
+    )
+
+
+def _annotate_ddg_barrier_shift(
+    ax: maxes.Axes,
+    prim_ts: tuple[float, float, float],
+    alt_ts: tuple[float, float, float],
+    unit: str,
+    ink_col: str,
+    bg_color: str,
+    guide_col: str,
+    sw: theme.StrokeHierarchy,
+) -> None:
+    """Annotates comparative barrier shift ``DeltaDelta G^ddagger`` in ink."""
+    x1, y1, ea1 = prim_ts
+    x2, y2, ea2 = alt_ts
+    ddg = ea2 - ea1
+    if abs(ddg) <= 1e-6 or abs(y2 - y1) <= 1e-6:
+        return
+    if abs(x2 - x1) < 0.08:
+        x_arr = x1 + 0.15
+        x_txt = x1 + 0.25
+        ha = "left"
+    else:
+        g_ln = ax.plot(
+            [x1, x2],
+            [y1, y1],
+            color=guide_col,
+            linestyle=":",
+            lw=sw.guide,
+            zorder=2.2,
+        )[0]
+        g_ln.set_sketch_params(0.0, 0.0, 0.0)
+        x_arr = x2
+        x_txt = x2 + 0.14
+        ha = "left"
+    ax.annotate(
+        "",
+        xy=(x_arr, y2),
+        xytext=(x_arr, y1),
+        arrowprops={"arrowstyle": "<->", "color": ink_col, "lw": sw.leader},
+    )
+    theme.place_halo_text(
+        ax,
+        x_txt,
+        0.5 * (y1 + y2),
+        f"$\\Delta\\Delta G^\\ddagger$ = {ddg:+.2f} {unit}",
+        color=ink_col,
+        bg_color=bg_color,
+        fontsize=8.8,
+        ha=ha,
+        va="center",
+        pad=0.14,
+        alpha=0.92,
+        zorder=6.4,
+    )
+
+
+def _render_profile_overlays(
+    ax: maxes.Axes,
+    xs: np.ndarray,
+    y_vals: np.ndarray,
+    alt_specs: Sequence[_PathwaySpec],
+    unit: str,
+    mode_key: str,
+    cols: tuple[str, str, str, str],
+    sw: theme.StrokeHierarchy,
+) -> None:
+    """Draws global/elementary Ea arrows and comparative DeltaDelta G shifts."""
+    prim_ts = _pathway_global_barrier(xs, y_vals)
+    alt_ts = (
+        _pathway_global_barrier(alt_specs[0].xs, alt_specs[0].energies)
+        if alt_specs
+        else None
+    )
+    if len(y_vals) >= 3 and mode_key == "global":
+        off = (
+            -0.12
+            if (
+                prim_ts is not None
+                and alt_ts is not None
+                and abs(prim_ts[0] - alt_ts[0]) < 0.08
+            )
+            else 0.0
+        )
+        _annotate_reaction_barrier(
+            ax, xs, y_vals, unit, cols[0], cols[2], sw, x_offset=off
+        )
+    elif len(y_vals) >= 3 and mode_key == "elementary":
+        _annotate_elementary_barriers(
+            ax, xs, y_vals, unit, cols[0], cols[2], sw
+        )
+    if mode_key != "none" and prim_ts is not None and alt_ts is not None:
+        _annotate_ddg_barrier_shift(
+            ax, prim_ts, alt_ts, unit, cols[1], cols[2], cols[3], sw
+        )
+
+
 def plot_reaction_profile(
     energies: Sequence[float] | np.ndarray,
     labels: Sequence[str] | None = None,
@@ -190,8 +451,58 @@ def plot_reaction_profile(
     title: str | None = None,
     *,
     barrier_mode: str = "global",
+    pathway_label: str | None = None,
+    additional_pathways: Sequence[Mapping[str, Any]] | None = None,
 ) -> maxes.Axes:
-    """Plots a stationary-state reaction energy diagram with barriers."""
+    r"""Plots stationary-state reaction energy surfaces and barriers.
+
+    Renders discrete Born-Oppenheimer or Gibbs stationary points (reactants,
+    intermediates, transition states, and products) connected by zero-slope
+    cubic Hermite interpolation splines on a shared reaction coordinate scale.
+    In ``"global"`` mode, the effective activation span is evaluated from the
+    lowest preceding intermediate to the highest interior transition state,
+
+    .. math::
+
+        \Delta G^\ddagger = G_{\mathrm{TS,max}}
+        - \min_{i < i_{\mathrm{TS}}} G_i,
+
+    following the energetic-span convention (Kozuch & Shaik, *Acc. Chem. Res.*
+    **44**, 101-110 (2011)). When ``additional_pathways`` are supplied (e.g.,
+    catalyzed vs. uncatalyzed surfaces), all pathways share one unified energy
+    and coordinate frame and the barrier modification
+    :math:`\Delta\Delta G^\ddagger = \Delta G^\ddagger_{\mathrm{alt}} -
+    \Delta G^\ddagger_{\mathrm{ref}}` is annotated in theme ink.
+
+    Assumptions & Validity:
+      Energies must represent consistent thermodynamic or electronic reference
+      states in ``unit`` (e.g., ``"eV"``, ``"kJ/mol"``, or ``"kcal/mol"``).
+      Smooth cubic connectors are schematic minimum-energy-path guides between
+      stationary points; use :func:`plot_neb` for explicit 3N coordinate paths.
+
+    Args:
+      energies: 1D sequence of primary-pathway relative energies in ``unit``.
+      labels: Optional stationary-point labels matching ``energies``.
+      ax: Optional target Matplotlib ``Axes``.
+      unit: Energy unit string displayed on the vertical axis and badges.
+      barriers: Whether to annotate activation-energy spans.
+      smooth_connect: Connect consecutive stationary rungs with Hermite curves.
+      color: Optional primary-pathway stroke color override.
+      palette: Series palette name or sequence of hex colors.
+      preset: Visual theme preset name or ``ThemePreset``.
+      title: Optional plot heading.
+      barrier_mode: ``"global"``, ``"elementary"``, or ``"none"``.
+      pathway_label: Optional legend label for the primary energy surface.
+      additional_pathways: Optional sequence of comparative pathway dicts with
+        keys ``"energies"`` (required), ``"label"``, ``"labels"``, ``"color"``,
+        ``"linestyle"`` (default ``"--"``), and optional ``"xs"``.
+
+    Returns:
+      Styled Matplotlib ``Axes`` containing the reaction energy profile.
+
+    Raises:
+      StructureError: If ``barrier_mode`` or ``additional_pathways`` is invalid.
+    """
     mode_key = "none" if not barriers else barrier_mode.strip().lower()
     if mode_key not in ("global", "elementary", "none"):
         raise exceptions.StructureError(
@@ -199,74 +510,116 @@ def plot_reaction_profile(
             "Use 'global', 'elementary', or 'none'."
         )
     y_vals = np.asarray(energies, dtype=np.float64)
-    n_pts = len(y_vals)
-    span = max(float(np.ptp(y_vals)), 0.5)
+    ink_col = theme.get_preset(preset).ink_color
+    bg_col = theme.get_preset(preset).axes_facecolor
     series = palettes.get_palette(palette)
-    line_col = series[5 % len(series)] if color is None else color
-    barrier_col = series[6 % len(series)]
-    preset_obj = theme.get_preset(preset)
+    line_col = theme.theme_series_color(
+        series[5 % len(series)] if color is None else color, bg_col, ink_col
+    )
+    alt_specs = _parse_additional_pathways(
+        additional_pathways, len(y_vals), series, bg_col, ink_col
+    )
+    all_y = np.concatenate([y_vals, *(sp.energies for sp in alt_specs)])
+    span = max(float(np.ptp(all_y)), 0.5)
     sw = theme.stroke_weights(preset)
+
     with theme.xkcd_style(preset=preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.4, 4.2))
-        else:
-            theme.style_existing_axes(ax, preset=preset)
-        xs = np.arange(n_pts, dtype=np.float64)
-        if smooth_connect and n_pts >= 2:
-            for k in range(n_pts - 1):
-                t = np.linspace(0.0, 1.0, 40)
-                sx = (xs[k] + 0.22) + (0.56) * t
-                sy = y_vals[k] + (y_vals[k + 1] - y_vals[k]) * (
-                    3.0 * t * t - 2.0 * t * t * t
-                )
-                ax.plot(
-                    sx,
-                    sy,
-                    color=line_col,
-                    linestyle="--",
-                    lw=sw.overlay,
-                    alpha=0.78,
+            _, ax = plt.subplots(
+                figsize=(7.0 if alt_specs else 6.4, 4.3 if alt_specs else 4.2)
+            )
+        theme.style_existing_axes(ax, preset=preset)
+        xs = np.arange(len(y_vals), dtype=np.float64)
+        if smooth_connect:
+            _draw_hermite_connectors(ax, xs, y_vals, line_col, "--", sw.overlay)
+            for sp in alt_specs:
+                _draw_hermite_connectors(
+                    ax, sp.xs, sp.energies, sp.color, sp.linestyle, sw.overlay
                 )
 
-        max_lbl_len = (
-            max((len(str(s)) for s in labels), default=0) if labels else 2
+        lbl_fs = (
+            7.8
+            if (
+                len(y_vals) >= 7
+                or bool(labels and max(len(str(s)) for s in labels) > 14)
+            )
+            else 9.2
         )
-        lbl_fs = 7.8 if (n_pts >= 7 or max_lbl_len > 14) else 9.2
         _draw_reaction_states(
             ax,
             xs,
             y_vals,
             labels,
             span,
+            (line_col, ink_col, bg_col, lbl_fs),
+            pathway_label=pathway_label,
+        )
+        for sp in alt_specs:
+            _draw_reaction_states(
+                ax,
+                sp.xs,
+                sp.energies,
+                sp.state_labels,
+                span,
+                (sp.color, ink_col, bg_col, max(7.8, lbl_fs - 0.4)),
+                pathway_label=sp.label,
+                draw_labels=sp.state_labels is not None,
+                skip_anchors=list(
+                    zip(xs.tolist(), y_vals.tolist(), strict=True)
+                ),
+                rung_lw=2.3,
+            )
+        _render_profile_overlays(
+            ax,
+            xs,
+            y_vals,
+            alt_specs,
+            unit,
+            mode_key,
             (
-                line_col,
-                preset_obj.ink_color,
-                preset_obj.axes_facecolor,
-                lbl_fs,
+                theme.theme_series_color(
+                    series[6 % len(series)], bg_col, ink_col
+                ),
+                ink_col,
+                bg_col,
+                theme.guide_color(preset),
             ),
+            sw,
         )
-
-        if n_pts >= 3 and mode_key == "global":
-            _annotate_reaction_barrier(
-                ax, xs, y_vals, unit, barrier_col, preset_obj.axes_facecolor, sw
-            )
-        elif n_pts >= 3 and mode_key == "elementary":
-            _annotate_elementary_barriers(
-                ax, xs, y_vals, unit, barrier_col, preset_obj.axes_facecolor, sw
-            )
-
-        y_pad_frac = 0.38 if (n_pts >= 6 or max_lbl_len > 14) else 0.30
+        has_leg = pathway_label is not None or any(
+            sp.label is not None for sp in alt_specs
+        )
         ax.set_ylim(
-            float(np.min(y_vals)) - y_pad_frac * span,
-            float(np.max(y_vals)) + (y_pad_frac + 0.02) * span,
+            float(np.min(all_y)) - (0.38 if lbl_fs < 8.5 else 0.30) * span,
+            float(np.max(all_y))
+            + ((0.38 if lbl_fs < 8.5 else 0.30) + (0.14 if has_leg else 0.02))
+            * span,
         )
-        ax.set_xlim(-0.55, n_pts - 0.35)
+        ax.set_xlim(
+            -0.55,
+            max(
+                [
+                    float(len(y_vals) - 1),
+                    *(float(np.max(s.xs)) for s in alt_specs),
+                ]
+            )
+            + (0.85 if alt_specs else 0.65),
+        )
         ax.set_xticks([])
         ax.set_xlabel("Reaction Coordinate")
         ax.set_ylabel(f"Relative Energy ({unit})")
+        if has_leg:
+            theme.style_legend(
+                ax,
+                ink_col,
+                bg_col,
+                loc="upper right",
+                frameon=True,
+                fontsize=8.4,
+            )
         theme.apply_xkcd_spines(ax, preset=preset)
         if title:
-            ax.set_title(title, color=preset_obj.ink_color)
+            ax.set_title(title, color=ink_col)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -736,3 +1089,438 @@ def plot_reaction_scheme(
             ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=False)
     return ax
+
+
+def _coerce_transfer_tokens(raw_val: Any) -> list[str]:
+    """Normalizes single or multi-species transfer entries into strings."""
+    if raw_val is None:
+        return []
+    if isinstance(raw_val, str):
+        tok = raw_val.strip()
+        return [tok] if tok else []
+    if isinstance(raw_val, Sequence):
+        joined = " + ".join(
+            str(x).strip() for x in raw_val if str(x).strip()
+        )
+        return [joined] if joined else []
+    tok = str(raw_val).strip()
+    return [tok] if tok else []
+
+
+def _parse_catalytic_cycle_steps(
+    steps: Sequence[str | Mapping[str, Any]],
+    transfers: Sequence[Mapping[str, Any]] | None,
+) -> list[_CycleStepSpec]:
+    """Validates catalytic cycle steps and associates step transfer arrows."""
+    if isinstance(steps, (str, bytes)) or len(steps) < 2:
+        raise exceptions.StructureError(
+            "plot_catalytic_cycle requires at least 2 catalytic intermediates."
+        )
+    n_steps = len(steps)
+    in_map: list[list[str]] = [[] for _ in range(n_steps)]
+    out_map: list[list[str]] = [[] for _ in range(n_steps)]
+    parsed_base: list[tuple[str, float | None, str, str | None]] = []
+
+    for idx, entry in enumerate(steps):
+        if isinstance(entry, str):
+            formula = entry.strip()
+            dg_val: float | None = None
+            unit = "eV"
+            step_lbl: str | None = None
+        elif isinstance(entry, Mapping):
+            raw_f = entry.get(
+                "label", entry.get("formula", entry.get("name", ""))
+            )
+            formula = str(raw_f).strip()
+            raw_dg = entry.get("delta_g", entry.get("dg"))
+            dg_val = None if raw_dg is None else float(raw_dg)
+            unit = str(entry.get("unit", "eV"))
+            raw_sl = entry.get("step_label", entry.get("reaction"))
+            step_lbl = None if raw_sl is None else str(raw_sl).strip()
+            in_map[idx].extend(_coerce_transfer_tokens(entry.get("in")))
+            out_map[idx].extend(_coerce_transfer_tokens(entry.get("out")))
+        else:
+            raise exceptions.StructureError(
+                f"Invalid catalytic cycle step at index {idx}: {entry!r}."
+            )
+        if not formula:
+            raise exceptions.StructureError(
+                f"Catalytic intermediate label at step {idx} cannot be empty."
+            )
+        parsed_base.append((formula, dg_val, unit, step_lbl))
+
+    if transfers is not None:
+        for t_entry in transfers:
+            if not isinstance(t_entry, Mapping) or "step" not in t_entry:
+                raise exceptions.StructureError(
+                    "Each transfer entry must be a Mapping containing 'step'."
+                )
+            s_idx = int(t_entry["step"])
+            if not 0 <= s_idx < n_steps:
+                raise exceptions.StructureError(
+                    f"Transfer step index {s_idx} out of range [0, {n_steps})."
+                )
+            in_map[s_idx].extend(_coerce_transfer_tokens(t_entry.get("in")))
+            out_map[s_idx].extend(_coerce_transfer_tokens(t_entry.get("out")))
+
+    return [
+        _CycleStepSpec(
+            formula=base[0],
+            delta_g=base[1],
+            unit=base[2],
+            step_label=base[3],
+            in_items=tuple(in_map[k]),
+            out_items=tuple(out_map[k]),
+        )
+        for k, base in enumerate(parsed_base)
+    ]
+
+
+def _draw_polyline_arrow(
+    ax: maxes.Axes,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    color: str,
+    lw: float,
+    head_len: float,
+    zorder: float,
+) -> None:
+    """Draws a curved shaft and open hand-inked arrowhead at tip."""
+    ax.plot(
+        xs,
+        ys,
+        color=color,
+        lw=lw,
+        solid_capstyle="round",
+        zorder=zorder,
+    )
+    dx = float(xs[-1] - xs[-2])
+    dy = float(ys[-1] - ys[-2])
+    norm = math.hypot(dx, dy)
+    if norm <= 1e-12:
+        return
+    tx, ty = dx / norm, dy / norm
+    nx, ny = -ty, tx
+    hw = 0.58 * head_len
+    tip_x, tip_y = float(xs[-1]), float(ys[-1])
+    ax.plot(
+        [
+            tip_x - head_len * tx + hw * nx,
+            tip_x,
+            tip_x - head_len * tx - hw * nx,
+        ],
+        [
+            tip_y - head_len * ty + hw * ny,
+            tip_y,
+            tip_y - head_len * ty - hw * ny,
+        ],
+        color=color,
+        lw=lw,
+        solid_capstyle="round",
+        solid_joinstyle="round",
+        zorder=zorder + 0.1,
+    )
+
+
+def _quad_bezier_xy(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    n_pts: int = 30,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Evaluates a 2D quadratic Bezier curve from ``p0`` to ``p2``."""
+    s = np.linspace(0.0, 1.0, n_pts, dtype=np.float64)
+    om = 1.0 - s
+    bx = om * om * p0[0] + 2.0 * om * s * p1[0] + s * s * p2[0]
+    by = om * om * p0[1] + 2.0 * om * s * p1[1] + s * s * p2[1]
+    return bx, by
+
+
+def _draw_cycle_step_transfers(
+    ax: maxes.Axes,
+    step_spec: _CycleStepSpec,
+    theta_mid: float,
+    d_theta: float,
+    rad: float,
+    colors: tuple[str, str, str, str],
+    sw: theme.StrokeHierarchy,
+) -> list[tuple[float, float]]:
+    """Draws tangential reactant-in / product-out arcs for one cycle step."""
+    in_col, out_col, ink_col, bg_col = colors
+    both = bool(step_spec.in_items and step_spec.out_items)
+    bounds: list[tuple[float, float]] = []
+    head_l = 0.11 * rad
+
+    if step_spec.in_items:
+        ang = theta_mid + (0.10 * d_theta if both else 0.02 * d_theta)
+        ur_x, ur_y = math.cos(ang), math.sin(ang)
+        ut_x, ut_y = math.sin(ang), -math.cos(ang)
+        p0 = (
+            1.48 * rad * ur_x - 0.34 * rad * ut_x,
+            1.48 * rad * ur_y - 0.34 * rad * ut_y,
+        )
+        p1 = (
+            1.08 * rad * ur_x - 0.15 * rad * ut_x,
+            1.08 * rad * ur_y - 0.15 * rad * ut_y,
+        )
+        p2 = (1.03 * rad * ur_x, 1.03 * rad * ur_y)
+        bx, by = _quad_bezier_xy(p0, p1, p2)
+        _draw_polyline_arrow(ax, bx, by, in_col, sw.overlay, head_l, 2.8)
+        lbl_xy = (
+            p0[0] + 0.18 * rad * ur_x - 0.08 * rad * ut_x,
+            p0[1] + 0.18 * rad * ur_y - 0.08 * rad * ut_y,
+        )
+        theme.place_halo_text(
+            ax,
+            lbl_xy[0],
+            lbl_xy[1],
+            " + ".join(step_spec.in_items),
+            color=ink_col,
+            bg_color=bg_col,
+            fontsize=8.8,
+            pad=0.12,
+            alpha=0.92,
+            zorder=6.2,
+        )
+        bounds.extend((p0, lbl_xy))
+
+    if step_spec.out_items:
+        ang = theta_mid - (0.10 * d_theta if both else 0.02 * d_theta)
+        ur_x, ur_y = math.cos(ang), math.sin(ang)
+        ut_x, ut_y = math.sin(ang), -math.cos(ang)
+        p0 = (1.03 * rad * ur_x, 1.03 * rad * ur_y)
+        p1 = (
+            1.08 * rad * ur_x + 0.15 * rad * ut_x,
+            1.08 * rad * ur_y + 0.15 * rad * ut_y,
+        )
+        p2 = (
+            1.48 * rad * ur_x + 0.34 * rad * ut_x,
+            1.48 * rad * ur_y + 0.34 * rad * ut_y,
+        )
+        bx, by = _quad_bezier_xy(p0, p1, p2)
+        _draw_polyline_arrow(ax, bx, by, out_col, sw.overlay, head_l, 2.8)
+        lbl_xy = (
+            p2[0] + 0.18 * rad * ur_x + 0.08 * rad * ut_x,
+            p2[1] + 0.18 * rad * ur_y + 0.08 * rad * ut_y,
+        )
+        theme.place_halo_text(
+            ax,
+            lbl_xy[0],
+            lbl_xy[1],
+            " + ".join(step_spec.out_items),
+            color=ink_col,
+            bg_color=bg_col,
+            fontsize=8.8,
+            pad=0.12,
+            alpha=0.92,
+            zorder=6.2,
+        )
+        bounds.extend((p2, lbl_xy))
+    return bounds
+
+
+def _render_cycle_elements(
+    ax: maxes.Axes,
+    step_specs: Sequence[_CycleStepSpec],
+    rad: float,
+    center_label: str | None,
+    colors: tuple[str, str, str, str, str, str],
+    sw: theme.StrokeHierarchy,
+) -> list[tuple[float, float]]:
+    """Renders radial nodes, main arcs, step tags, and central catalyst hub."""
+    d_theta = 2.0 * math.pi / float(len(step_specs))
+    trim_ang = min(0.30 * d_theta, 0.35)
+    arc_head = max(
+        0.09 * rad, min(0.15 * rad, 0.22 * rad * (d_theta - 2.0 * trim_ang))
+    )
+    node_fs = 8.6 if len(step_specs) >= 7 else 9.6
+    extent_pts: list[tuple[float, float]] = [(-rad, -rad), (rad, rad)]
+
+    for k, spec in enumerate(step_specs):
+        theta_k = 0.5 * math.pi - float(k) * d_theta
+        nx, ny = rad * math.cos(theta_k), rad * math.sin(theta_k)
+        theme.place_halo_text(
+            ax,
+            nx,
+            ny,
+            spec.formula,
+            color=colors[3],
+            bg_color=colors[4],
+            fontsize=node_fs,
+            pad=0.18,
+            alpha=0.94,
+            zorder=6.0,
+        )
+        extent_pts.append((1.16 * nx, 1.16 * ny))
+        phis = np.linspace(
+            theta_k - trim_ang, theta_k - d_theta + trim_ang, 36
+        )
+        _draw_polyline_arrow(
+            ax,
+            rad * np.cos(phis),
+            rad * np.sin(phis),
+            colors[0],
+            sw.primary,
+            arc_head,
+            3.0,
+        )
+        theta_mid = theta_k - 0.5 * d_theta
+        extent_pts.extend(
+            _draw_cycle_step_transfers(
+                ax,
+                spec,
+                theta_mid,
+                d_theta,
+                rad,
+                (colors[1], colors[2], colors[3], colors[4]),
+                sw,
+            )
+        )
+        tag_lines = ([spec.step_label] if spec.step_label else []) + (
+            [f"$\\Delta G$ = {spec.delta_g:+.2f} {spec.unit}"]
+            if spec.delta_g is not None
+            else []
+        )
+        if tag_lines:
+            r_tag = (
+                0.68 if (spec.in_items or spec.out_items) else 1.24
+            ) * rad
+            tx, ty = r_tag * math.cos(theta_mid), r_tag * math.sin(theta_mid)
+            theme.place_halo_text(
+                ax,
+                tx,
+                ty,
+                "\n".join(tag_lines),
+                color=colors[3],
+                bg_color=colors[4],
+                fontsize=8.2,
+                pad=0.09,
+                alpha=0.90,
+                zorder=6.1,
+            )
+            extent_pts.append((tx, ty))
+
+    if center_label:
+        c_txt = ax.text(
+            0.0,
+            0.0,
+            center_label,
+            ha="center",
+            va="center",
+            fontsize=9.2,
+            color=colors[3],
+            bbox={
+                "boxstyle": "round,pad=0.26",
+                "facecolor": colors[4],
+                "edgecolor": colors[5],
+                "linewidth": sw.guide,
+                "alpha": 0.94,
+            },
+            zorder=6.0,
+        )
+        if c_txt.get_bbox_patch() is not None:
+            c_txt.get_bbox_patch().set_sketch_params(0.0, 0.0, 0.0)  # type: ignore[union-attr]
+    return extent_pts
+
+
+def plot_catalytic_cycle(
+    steps: Sequence[str | Mapping[str, Any]],
+    *,
+    title: str | None = None,
+    catalyst_center_label: str | None = None,
+    transfers: Sequence[Mapping[str, Any]] | None = None,
+    radius: float = 1.0,
+    ax: maxes.Axes | None = None,
+    preset: str | theme.ThemePreset | None = None,
+) -> tuple[mfigure.Figure, maxes.Axes]:
+    r"""Draws an isotropic radial Tolman-style catalytic cycle diagram.
+
+    Places :math:`N` catalytic intermediates at equal angular intervals
+    :math:`\theta_k = \pi/2 - 2\pi k / N` around a circle of physical radius
+    ``radius``, connecting consecutive intermediates clockwise via primary
+    circular arcs (:math:`\text{lw} = \text{sw.primary}`) and depicting
+    stoichiometric reactant entry and product release as tangential quadratic
+    Bezier side-arcs (:math:`\text{lw} = \text{sw.overlay}`) following the
+    organometallic loop convention of Tolman (*Chem. Soc. Rev.* **1**, 337-353
+    (1972)). Elementary-step reaction free energies :math:`\Delta G_k` satisfy
+    thermodynamic cycle closure :math:`\sum_{k=0}^{N-1} \Delta G_k =
+    \Delta G_{\mathrm{rxn}}` over one catalytic turnover.
+
+    Assumptions & Validity:
+      Requires :math:`N \ge 2` intermediates and ``radius > 0``. Uses
+      ``aspect="equal"`` with data-limit adjustment so circular geometry stays
+      strictly isotropic across arbitrary rectangular subplot aspect ratios.
+
+    Args:
+      steps: Sequence of :math:`N \ge 2` intermediate formula strings or
+        mappings with keys ``"label"``/``"formula"`` (required), optional
+        ``"delta_g"`` (float), ``"unit"`` (default ``"eV"``),
+        ``"step_label"``, and optional ``"in"``/``"out"`` transfers.
+      title: Optional diagram heading rendered in theme ink.
+      catalyst_center_label: Optional active-catalyst or turnover summary badge
+        centered at the origin ``(0, 0)``.
+      transfers: Optional sequence of mappings ``{"step": k, "in": "R-X",
+        "out": "R-R"}`` attaching tangential reactant-in / product-out arrows
+        to elementary step ``k -> (k + 1) mod N``.
+      radius: Circle radius in isotropic diagram coordinates (``> 0``).
+      ax: Optional target Matplotlib ``Axes``.
+      preset: Optional theme preset name or ``ThemePreset`` (defaults to
+        ``"classic"``).
+
+    Returns:
+      Tuple ``(fig, ax)`` containing the catalytic cycle diagram.
+
+    Raises:
+      StructureError: If fewer than 2 steps are supplied, ``radius <= 0``, or
+        transfer indices are invalid.
+    """
+    rad = float(radius)
+    if not math.isfinite(rad) or rad <= 0.0:
+        raise exceptions.StructureError("Catalytic cycle radius must be > 0.")
+    step_specs = _parse_catalytic_cycle_steps(steps, transfers)
+    resolved_preset: str | theme.ThemePreset = (
+        "classic" if preset is None else preset
+    )
+    preset_obj = theme.get_preset(resolved_preset)
+    ink_col = preset_obj.ink_color
+    bg_col = preset_obj.axes_facecolor
+    sw = theme.stroke_weights(resolved_preset)
+    cycle_col = theme.theme_series_color("#0072B2", bg_col, ink_col)
+    in_col = theme.theme_series_color("#009E73", bg_col, ink_col)
+    out_col = theme.theme_series_color("#D55E00", bg_col, ink_col)
+    guide_col = theme.guide_color(resolved_preset)
+
+    with theme.xkcd_style(preset=resolved_preset):
+        if ax is None:
+            fig, ax = plt.subplots(figsize=(6.4, 6.2))
+        else:
+            fig_raw = ax.get_figure()
+            if not isinstance(fig_raw, mfigure.Figure):
+                raise exceptions.StyleError(
+                    "Target Axes must belong to a Matplotlib Figure."
+                )
+            fig = fig_raw
+        theme.style_existing_axes(ax, preset=resolved_preset)
+
+        pts = _render_cycle_elements(
+            ax,
+            step_specs,
+            rad,
+            catalyst_center_label,
+            (cycle_col, in_col, out_col, ink_col, bg_col, guide_col),
+            sw,
+        )
+        xs_all = [p[0] for p in pts]
+        ys_all = [p[1] for p in pts]
+        pad = 0.45 * rad
+        cx = 0.5 * (min(xs_all) + max(xs_all))
+        cy = 0.5 * (min(ys_all) + max(ys_all))
+        half = 0.5 * max(max(xs_all) - min(xs_all), max(ys_all) - min(ys_all))
+        ax.set_xlim(cx - half - pad, cx + half + pad)
+        ax.set_ylim(cy - half - pad, cy + half + pad)
+        ax.set_aspect("equal")
+        ax.set_axis_off()
+        if title:
+            ax.set_title(title, color=ink_col)
+        layout.avoid_text_overlaps(ax, clamp_to_axes=False)
+    return fig, ax
