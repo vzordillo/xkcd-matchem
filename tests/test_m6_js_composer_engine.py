@@ -841,22 +841,19 @@ def test_math_equation_parser_peer_speech_anticollision_and_svg_validity(
         assert "@font-face" in svg_str
         assert "Patrick Hand" in svg_str
 
-    # Check zero intersection between the two peer speech callout <rect> boxes
+    # Check zero intersection between peer speech boxes & glyph-contoured halos
     classic_root = ET.fromstring(res["svgs"]["classic"])  # noqa: S314
     speech_rects: list[tuple[float, float, float, float]] = []
     for g_el in classic_root.iter():
         if g_el.attrib.get("class") == "xm-speech-callout":
-            for child in g_el:
-                if child.tag.endswith("rect"):
-                    speech_rects.append(
-                        (
-                            float(child.attrib["x"]),
-                            float(child.attrib["y"]),
-                            float(child.attrib["width"]),
-                            float(child.attrib["height"]),
-                        )
-                    )
-                    break
+            if g_el.attrib.get("data-kind") == "line":
+                assert not [
+                    c for c in g_el if c.tag.endswith("rect")
+                ], "Open 'line' speech must use glyph halos, not <rect>"
+            bbox_raw = g_el.attrib.get("data-bbox", "")
+            if bbox_raw:
+                parts = [float(v) for v in bbox_raw.split(",")]
+                speech_rects.append((parts[0], parts[1], parts[2], parts[3]))
     assert len(speech_rects) == 2
     ax, ay, aw, ah = speech_rects[0]
     bx, by, bw, bh = speech_rects[1]

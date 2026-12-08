@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     ELEMENTS_BY_Z = data.ELEMENTS_BY_Z
     EditOperation = core.EditOperation
     ElementRecord = data.ElementRecord
+    ExplainerStep = layout.ExplainerStep
     ExportFidelityReport = io.ExportFidelityReport
     ExportWarning = io.ExportWarning
     GraphicalAbstractLayout = layout.GraphicalAbstractLayout
@@ -90,6 +91,7 @@ if TYPE_CHECKING:
     RelaxationReport = core.RelaxationReport
     RenderedCharacterMPL = render.RenderedCharacterMPL
     RoutedSpeechCalloutMPL = render.RoutedSpeechCalloutMPL
+    SCENE_BACKDROP_KINDS = layout.SCENE_BACKDROP_KINDS
     SHADE_STYLES = style.SHADE_STYLES
     ScatteringCoeffs = data.ScatteringCoeffs
     ScientificProvenance = core.ScientificProvenance
@@ -138,6 +140,7 @@ if TYPE_CHECKING:
     clear_background_grid = style.clear_background_grid
     compute_background_grid_coords = style.compute_background_grid_coords
     compute_brillouin_zone = core.compute_brillouin_zone
+    compute_scroll_max_chars = layout.compute_scroll_max_chars
     compute_tetrahedral_order = core.compute_tetrahedral_order
     compute_wulff_shape = core.compute_wulff_shape
     compute_xrd = core.compute_xrd
@@ -145,14 +148,21 @@ if TYPE_CHECKING:
     convert_pressure = core.convert_pressure
     convert_time = core.convert_time
     create_antisite = core.create_antisite
+    create_computational_workflow_comic = (
+        layout.create_computational_workflow_comic
+    )
+    create_concept_explainer = layout.create_concept_explainer
     create_conference_poster = layout.create_conference_poster
     create_defect_complex = core.create_defect_complex
     create_graphical_abstract = layout.create_graphical_abstract
     create_interstitial = core.create_interstitial
+    create_lab_workflow_storyboard = layout.create_lab_workflow_storyboard
     create_mechanism_comic = layout.create_mechanism_comic
     create_stacking_fault = core.create_stacking_fault
+    create_storyboard = layout.create_storyboard
     create_talk_slide = layout.create_talk_slide
     create_vacancy = core.create_vacancy
+    create_vertical_explainer = layout.create_vertical_explainer
     dope_sublattice = core.dope_sublattice
     draw_callout = render.draw_callout
     draw_crystal_axes = render.draw_crystal_axes
@@ -160,6 +170,7 @@ if TYPE_CHECKING:
     draw_defect_site = render.draw_defect_site
     draw_element_badge = render.draw_element_badge
     draw_icon = render.draw_icon
+    draw_scene_backdrop = layout.draw_scene_backdrop
     draw_speech_bubble = layout.draw_speech_bubble
     draw_stick_scientist = layout.draw_stick_scientist
     draw_vector_arrow_2d = render.draw_vector_arrow_2d
@@ -304,6 +315,7 @@ if TYPE_CHECKING:
     validate_structure = core.validate_structure
     view_structure = render.view_structure
     visual_similarity = style.visual_similarity
+    wrap_scroll_text = layout.wrap_scroll_text
     write_cif = io.write_cif
     write_poscar = io.write_poscar
     write_xyz = io.write_xyz
@@ -339,6 +351,7 @@ __all__ = [
     "ELEMENTS_BY_Z",
     "EditOperation",
     "ElementRecord",
+    "ExplainerStep",
     "ExportFidelityReport",
     "ExportWarning",
     "GraphicalAbstractLayout",
@@ -368,6 +381,7 @@ __all__ = [
     "RelaxationReport",
     "RenderedCharacterMPL",
     "RoutedSpeechCalloutMPL",
+    "SCENE_BACKDROP_KINDS",
     "SHADE_STYLES",
     "ScatteringCoeffs",
     "ScientificProvenance",
@@ -417,6 +431,7 @@ __all__ = [
     "clear_background_grid",
     "compute_background_grid_coords",
     "compute_brillouin_zone",
+    "compute_scroll_max_chars",
     "compute_tetrahedral_order",
     "compute_wulff_shape",
     "compute_xrd",
@@ -425,14 +440,19 @@ __all__ = [
     "convert_time",
     "core",
     "create_antisite",
+    "create_computational_workflow_comic",
+    "create_concept_explainer",
     "create_conference_poster",
     "create_defect_complex",
     "create_graphical_abstract",
     "create_interstitial",
+    "create_lab_workflow_storyboard",
     "create_mechanism_comic",
     "create_stacking_fault",
+    "create_storyboard",
     "create_talk_slide",
     "create_vacancy",
+    "create_vertical_explainer",
     "data",
     "dope_sublattice",
     "draw_callout",
@@ -441,6 +461,7 @@ __all__ = [
     "draw_defect_site",
     "draw_element_badge",
     "draw_icon",
+    "draw_scene_backdrop",
     "draw_speech_bubble",
     "draw_stick_scientist",
     "draw_vector_arrow_2d",
@@ -590,6 +611,7 @@ __all__ = [
     "validate_structure",
     "view_structure",
     "visual_similarity",
+    "wrap_scroll_text",
     "write_cif",
     "write_poscar",
     "write_xyz",
@@ -640,6 +662,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "ELEMENTS_BY_Z": (_DATA, "ELEMENTS_BY_Z"),
     "EditOperation": (_CORE, "EditOperation"),
     "ElementRecord": (_DATA, "ElementRecord"),
+    "ExplainerStep": (_LAYOUT, "ExplainerStep"),
     "ExportFidelityReport": (_IO, "ExportFidelityReport"),
     "ExportWarning": (_IO, "ExportWarning"),
     "GraphicalAbstractLayout": (_LAYOUT, "GraphicalAbstractLayout"),
@@ -669,6 +692,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "RelaxationReport": (_CORE, "RelaxationReport"),
     "RenderedCharacterMPL": (_RENDER, "RenderedCharacterMPL"),
     "RoutedSpeechCalloutMPL": (_RENDER, "RoutedSpeechCalloutMPL"),
+    "SCENE_BACKDROP_KINDS": (_LAYOUT, "SCENE_BACKDROP_KINDS"),
     "SHADE_STYLES": (_STYLE, "SHADE_STYLES"),
     "ScatteringCoeffs": (_DATA, "ScatteringCoeffs"),
     "ScientificProvenance": (_CORE, "ScientificProvenance"),
@@ -720,6 +744,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
         "compute_background_grid_coords",
     ),
     "compute_brillouin_zone": (_CORE, "compute_brillouin_zone"),
+    "compute_scroll_max_chars": (_LAYOUT, "compute_scroll_max_chars"),
     "compute_tetrahedral_order": (_CORE, "compute_tetrahedral_order"),
     "compute_wulff_shape": (_CORE, "compute_wulff_shape"),
     "compute_xrd": (_CORE, "compute_xrd"),
@@ -727,14 +752,25 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "convert_pressure": (_CORE, "convert_pressure"),
     "convert_time": (_CORE, "convert_time"),
     "create_antisite": (_CORE, "create_antisite"),
+    "create_computational_workflow_comic": (
+        _LAYOUT,
+        "create_computational_workflow_comic",
+    ),
+    "create_concept_explainer": (_LAYOUT, "create_concept_explainer"),
     "create_conference_poster": (_LAYOUT, "create_conference_poster"),
     "create_defect_complex": (_CORE, "create_defect_complex"),
     "create_graphical_abstract": (_LAYOUT, "create_graphical_abstract"),
     "create_interstitial": (_CORE, "create_interstitial"),
+    "create_lab_workflow_storyboard": (
+        _LAYOUT,
+        "create_lab_workflow_storyboard",
+    ),
     "create_mechanism_comic": (_LAYOUT, "create_mechanism_comic"),
     "create_stacking_fault": (_CORE, "create_stacking_fault"),
+    "create_storyboard": (_LAYOUT, "create_storyboard"),
     "create_talk_slide": (_LAYOUT, "create_talk_slide"),
     "create_vacancy": (_CORE, "create_vacancy"),
+    "create_vertical_explainer": (_LAYOUT, "create_vertical_explainer"),
     "dope_sublattice": (_CORE, "dope_sublattice"),
     "draw_callout": (_RENDER, "draw_callout"),
     "draw_crystal_axes": (_RENDER, "draw_crystal_axes"),
@@ -742,6 +778,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "draw_defect_site": (_RENDER, "draw_defect_site"),
     "draw_element_badge": (_RENDER, "draw_element_badge"),
     "draw_icon": (_RENDER, "draw_icon"),
+    "draw_scene_backdrop": (_LAYOUT, "draw_scene_backdrop"),
     "draw_speech_bubble": (_LAYOUT, "draw_speech_bubble"),
     "draw_stick_scientist": (_LAYOUT, "draw_stick_scientist"),
     "draw_vector_arrow_2d": (_RENDER, "draw_vector_arrow_2d"),
@@ -889,6 +926,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "validate_structure": (_CORE, "validate_structure"),
     "view_structure": (_RENDER, "view_structure"),
     "visual_similarity": (_STYLE, "visual_similarity"),
+    "wrap_scroll_text": (_LAYOUT, "wrap_scroll_text"),
     "write_cif": (_IO, "write_cif"),
     "write_poscar": (_IO, "write_poscar"),
     "write_xyz": (_IO, "write_xyz"),

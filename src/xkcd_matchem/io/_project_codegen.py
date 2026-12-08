@@ -804,6 +804,14 @@ def _emit_structure_2d_scene(
 ) -> list[str]:
     """Emits 2D skeletal molecule or reaction-scheme plot calls."""
     p = dict(scene.params)
+    raw_style = p.get("style")
+    if isinstance(raw_style, Mapping):
+        if "show_cell" in raw_style and "show_cell" not in p:
+            p["show_cell"] = bool(raw_style["show_cell"])
+        if "show_labels" in raw_style and "show_labels" not in p:
+            p["show_labels"] = bool(raw_style["show_labels"])
+        mode_str = str(raw_style.get("mode", "ball_and_stick")).strip()
+        p["style"] = mode_str or "ball_and_stick"
     ptype = (scene.plot_type or "").strip().lower()
     lhs = None if target_ax is not None else ax_var
     kws: list[tuple[str, Any]] = []
@@ -872,6 +880,14 @@ def _emit_structure_scene(
         )
 
     p = dict(scene.params)
+    raw_style = p.get("style")
+    if isinstance(raw_style, Mapping):
+        if "show_cell" in raw_style and "show_cell" not in p:
+            p["show_cell"] = bool(raw_style["show_cell"])
+        if "show_labels" in raw_style and "show_labels" not in p:
+            p["show_labels"] = bool(raw_style["show_labels"])
+        mode_str = str(raw_style.get("mode", "ball_and_stick")).strip()
+        p["style"] = mode_str or "ball_and_stick"
     ptype = (scene.plot_type or "").strip().lower()
     cam_expr = _camera_arg_expr(p.get("camera"))
     kws: list[tuple[str, Any]] = []
@@ -1346,6 +1362,14 @@ def _emit_trajectory_scene(
     """Emits coupled trajectory sparkline/NEB plot and optional GIF export."""
     sid = scene.source_id
     p = dict(scene.params)
+    raw_style = p.get("style")
+    if isinstance(raw_style, Mapping):
+        if "show_cell" in raw_style and "show_cell" not in p:
+            p["show_cell"] = bool(raw_style["show_cell"])
+        if "show_labels" in raw_style and "show_labels" not in p:
+            p["show_labels"] = bool(raw_style["show_labels"])
+        mode_str = str(raw_style.get("mode", "ball_and_stick")).strip()
+        p["style"] = mode_str or "ball_and_stick"
     ptype = (scene.plot_type or "").strip().lower()
     lhs = None if target_ax is not None else ax_var
     tail_kws: list[tuple[str, Any]] = [("preset", theme_cfg.preset)]

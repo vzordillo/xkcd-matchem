@@ -1283,6 +1283,12 @@ __XM_EDITOR_CSS__
       globalThis.XM_CROMER_MANN = PAYLOAD.cromer_mann;
     }
   }
+  if (PAYLOAD && Array.isArray(PAYLOAD.periodic_table)) {
+    window.XM_PERIODIC_TABLE = PAYLOAD.periodic_table;
+    if (typeof globalThis !== "undefined") {
+      globalThis.XM_PERIODIC_TABLE = PAYLOAD.periodic_table;
+    }
+  }
   const fontStyleNode = typeof document !== "undefined"
     ? document.getElementById("xm-font-style")
     : null;
@@ -4902,6 +4908,19 @@ __XM_EDITOR_CSS__
       }
       if (opts.axesMode !== undefined || opts.crystal_axes !== undefined) {
         state.axesMode = String(opts.axesMode ?? opts.crystal_axes);
+      } else if (
+        (Number(opts.subWidth) > 0 && Number(opts.subWidth) < 180) ||
+        (Number(opts.subHeight) > 0 && Number(opts.subHeight) < 150)
+      ) {
+        state.axesMode = "off";
+      }
+      if (
+        (Number(opts.subWidth) > 0 && Number(opts.subWidth) < 180) ||
+        (Number(opts.subHeight) > 0 && Number(opts.subHeight) < 150)
+      ) {
+        if (opts.showLegend === undefined && opts.show_legend === undefined) {
+          state.showLegend = false;
+        }
       }
       if (opts.precise !== undefined) {
         state.precise = Boolean(opts.precise);
@@ -4915,6 +4934,15 @@ __XM_EDITOR_CSS__
       let subScene;
       if (customStruct && Array.isArray(customStruct.symbols)) {
         state.supercell = [1, 1, 1];
+        const hasCustCell = Boolean(customStruct.cell) && (
+          !Array.isArray(customStruct.pbc) || customStruct.pbc.some(Boolean)
+        );
+        if (opts.boundaryAtoms === undefined && opts.boundary_atoms === undefined) {
+          state.boundaryAtoms = hasCustCell;
+        }
+        if (hasCustCell && opts.showCell === undefined && opts.show_cell === undefined && state.cellMode === "off") {
+          state.cellMode = "on";
+        }
         if (!customStruct.cell && state.style === "polyhedra") state.style = "ball_and_stick";
         subScene = buildSceneForStruct(customStruct);
       } else {
@@ -4936,7 +4964,7 @@ __XM_EDITOR_CSS__
 
   function computeStructureSubScale(rectOrOpts, maybeOpts) {
     const { width, height, opts } = _normalizeSubRectAndOpts(rectOrOpts, maybeOpts);
-    return _withSubStructureScene(opts, (subScene) => {
+    return _withSubStructureScene(Object.assign({}, opts, { subWidth: width, subHeight: height }), (subScene) => {
       const { symbols, positions, posFlat, cell, isosurfaces, formula } = subScene;
       const nAtoms = symbols.length;
       if (!nAtoms) return { autoPxPerA: 1.0, spanX: 2.0, spanY: 2.0, formula: "" };
@@ -4996,7 +5024,7 @@ __XM_EDITOR_CSS__
   function renderStructureToSubCanvas(targetCtx, rectOrOpts, maybeOpts) {
     if (!targetCtx) throw new Error("renderStructureToSubCanvas requires a 2D CanvasRenderingContext2D.");
     const { x, y, width, height, opts } = _normalizeSubRectAndOpts(rectOrOpts, maybeOpts);
-    return _withSubStructureScene(opts, (subScene, subDark, subInk) => {
+    return _withSubStructureScene(Object.assign({}, opts, { subWidth: width, subHeight: height }), (subScene, subDark, subInk) => {
       ctx = targetCtx;
       if (opts.fillBackground) {
         ctx.save();
@@ -5014,7 +5042,7 @@ __XM_EDITOR_CSS__
 
   function renderStructureToSubSVG(rectOrOpts, maybeOpts) {
     const { x, y, width, height, opts } = _normalizeSubRectAndOpts(rectOrOpts, maybeOpts);
-    return _withSubStructureScene(opts, (subScene) => exportSVGString({
+    return _withSubStructureScene(Object.assign({}, opts, { subWidth: width, subHeight: height }), (subScene) => exportSVGString({
       fragmentOnly: true,
       scene: subScene,
       x,

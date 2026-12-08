@@ -3853,10 +3853,11 @@
     }
     const t = getThemeCtx();
     const sInfo = getActiveSessionSummary();
-    const structures = {
-      ...wsState.project.extraStructures,
-      [sInfo.structId]: sInfo.sessionDict,
-    };
+    const structures = Object.assign(
+      { [sInfo.structId]: sInfo.sessionDict },
+      wsState.project.extraStructures,
+      { [sInfo.structId]: sInfo.sessionDict }
+    );
     const datasets = {};
     const showCellPy = st.cellMode === "off" ? false : (st.cellMode === "wireframe" ? "wireframe" : true);
     const stylePy = !sInfo.isPeriodic && st.style === "polyhedra" ? "ball_and_stick" : st.style;

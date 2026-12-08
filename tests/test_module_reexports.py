@@ -517,3 +517,26 @@ def test_m5_project_io_and_root_reexports() -> None:
         assert name in xm.__all__
         assert name in xm_io.__all__
         assert getattr(xm, name) is getattr(xm_io, name)
+
+
+def test_m6_storytelling_layout_and_root_reexports() -> None:
+    """Milestone 6 storytelling/explainer symbols resolve on xm & xm.layout."""
+    import xkcd_matchem as xm  # noqa: PLC0415
+    from xkcd_matchem import layout as xm_layout  # noqa: PLC0415
+
+    expected = (
+        "ExplainerStep",
+        "SCENE_BACKDROP_KINDS",
+        "compute_scroll_max_chars",
+        "create_computational_workflow_comic",
+        "create_concept_explainer",
+        "create_lab_workflow_storyboard",
+        "create_storyboard",
+        "create_vertical_explainer",
+        "draw_scene_backdrop",
+        "wrap_scroll_text",
+    )
+    for name in expected:
+        assert name in xm.__all__
+        assert name in xm_layout.__all__
+        assert getattr(xm, name) is getattr(xm_layout, name)

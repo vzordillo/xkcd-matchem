@@ -30,6 +30,7 @@ from matplotlib import pyplot as plt
 import numpy as np
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.style import fonts
 from xkcd_matchem.style import patterns
 from xkcd_matchem.style import theme
 
@@ -50,7 +51,7 @@ _GRID_LINE_STYLES = (
     "blueprint",
 )
 _SQUARE_GRID_STYLES = ("grid", "graph", "dots", "dotgrid", "blueprint")
-_MATH_OR_WORD_RE = re.compile(r"\$[^$]+\$|\S+")
+_MATH_OR_WORD_RE = re.compile(r"[^\s$]*\$[^$]+\$[^\s$]*|\S+")
 _TEX_CMD_RE = re.compile(r"\\[a-zA-Z]+")
 
 
@@ -65,6 +66,7 @@ class _ScrollPalette:
     rule: str
     subtitle: str
     accent: str
+    font_family: str = "Patrick Hand"
 
 
 def _resolve_scroll_palette(
@@ -382,10 +384,6 @@ class ScrollCard:
       margin_line: Whether a ruled notebook left margin line is active.
       inner_size_mm: Inner ``Axes`` physical ``(width_mm, height_mm)``.
       ink_color: Primary text and rule ink color.
-      parchment_color: Resolved sheet background color.
-      roller_color: Resolved cylinder roller fill color.
-      accent_color: Resolved WCAG-compliant bullet/marker accent color.
-      rule_color: Resolved ruled/grid line stroke color.
     """
 
     axes: maxes.Axes
@@ -406,6 +404,11 @@ class ScrollCard:
         default_factory=lambda: _resolve_scroll_palette("classic"),
         repr=False,
     )
+
+    @property
+    def font_family(self) -> str:
+        """Returns resolved preset font family for post-context writes."""
+        return self._palette.font_family
 
     @property
     def parchment_color(self) -> str:
@@ -598,11 +601,23 @@ class ScrollCard:
         )
         if prefix:
             self.axes.text(
-                x_pref, ys[0], prefix, fontsize=fontsize, color=acc, va=va
+                x_pref,
+                ys[0],
+                prefix,
+                fontsize=fontsize,
+                fontfamily=self.font_family,
+                color=acc,
+                va=va,
             )
         for line_txt, y_pos in zip(wrapped, ys, strict=True):
             self.axes.text(
-                x_txt, y_pos, line_txt, fontsize=fontsize, color=ink, va=va
+                x_txt,
+                y_pos,
+                line_txt,
+                fontsize=fontsize,
+                fontfamily=self.font_family,
+                color=ink,
+                va=va,
             )
         return self.axes
 
@@ -642,6 +657,7 @@ class ScrollCard:
             max_chars=max_chars,
             inner_width_mm=self.inner_size_mm[0],
             bg_color=self.parchment_color,
+            font_family=self.font_family,
         )
 
     def write_checklist(
@@ -716,6 +732,7 @@ class ScrollCard:
             max_chars=max_chars,
             inner_width_mm=self.inner_size_mm[0],
             bg_color=self.parchment_color,
+            font_family=self.font_family,
         )
 
 
@@ -1047,9 +1064,11 @@ def _paint_wrapped_rows(
     ink_color: str,
     accent_color: str,
     bg_color: str | None,
+    font_family: str | None = None,
 ) -> None:
     """Paints WCAG-contrasted prefixes and wrapped lines onto ``ax``."""
     eff_bg = _axes_bg_hex(ax) if bg_color is None else bg_color
+    eff_font = font_family or fonts.get_default_font() or "Patrick Hand"
     safe_ink = theme.ensure_wcag_color(ink_color, eff_bg, min_ratio=4.5)
     safe_acc = theme.ensure_wcag_color(accent_color, eff_bg, min_ratio=4.5)
     for pref, line_txt, y_pos in zip(row_prefs, row_txts, ys, strict=True):
@@ -1059,6 +1078,7 @@ def _paint_wrapped_rows(
                 y_pos,
                 pref,
                 fontsize=fontsize,
+                fontfamily=eff_font,
                 color=safe_acc,
                 va=va,
             )
@@ -1067,6 +1087,7 @@ def _paint_wrapped_rows(
             y_pos,
             line_txt,
             fontsize=fontsize,
+            fontfamily=eff_font,
             color=safe_ink,
             va=va,
         )
@@ -1092,6 +1113,7 @@ def _render_wrapped_entries(
     max_chars: int | None,
     inner_width_mm: float | None,
     bg_color: str | None,
+    font_family: str | None = None,
 ) -> maxes.Axes:
     """Renders wrapped bulleted/checklist rows cleanly onto ``ax``."""
     _prepare_text_axes(ax)
@@ -1137,6 +1159,7 @@ def _render_wrapped_entries(
         ink_color=ink_color,
         accent_color=accent_color,
         bg_color=bg_color,
+        font_family=font_family,
     )
     return ax
 
@@ -1161,6 +1184,7 @@ def render_scroll_list(
     max_chars: int | None = None,
     inner_width_mm: float | None = None,
     bg_color: str | None = None,
+    font_family: str | None = None,
 ) -> maxes.Axes:
     """Renders formatted checklist or notebook entries onto a scroll's Axes.
 
@@ -1193,6 +1217,7 @@ def render_scroll_list(
         physical-width computation.
       inner_width_mm: Optional inner scroll width in millimeters for wrapping.
       bg_color: Optional scroll sheet background hex for WCAG clamping.
+      font_family: Optional explicit font family for rendered lines.
 
     Returns:
       The populated ``Axes``.
@@ -1232,6 +1257,7 @@ def render_scroll_list(
         max_chars=max_chars,
         inner_width_mm=inner_width_mm,
         bg_color=bg_color,
+        font_family=font_family,
     )
 
 
@@ -1417,6 +1443,11 @@ def draw_scroll_card_on_board(
         else max(5.5, min(11.5, 0.075 * rect_mm[2]))
     )
     with theme.xkcd_style(preset=preset):
+        resolved_font = (
+            fonts.get_default_font()
+            or theme.get_preset(preset).font
+            or "Patrick Hand"
+        )
         sw = theme.stroke_weights(preset)
         inner_box = (
             _draw_portrait_scroll_art
@@ -1475,6 +1506,7 @@ def draw_scroll_card_on_board(
                 max_chars=max_chars,
                 inner_width_mm=inner_size_mm[0],
                 bg_color=pal.parchment,
+                font_family=resolved_font,
             )
     return ScrollCard(
         axes=child_ax,
@@ -1491,7 +1523,7 @@ def draw_scroll_card_on_board(
         margin_line=grid_meta[4],
         inner_size_mm=inner_size_mm,
         ink_color=pal.ink,
-        _palette=pal,
+        _palette=dataclasses.replace(pal, font_family=resolved_font),
     )
 
 

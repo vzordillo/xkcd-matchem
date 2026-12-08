@@ -4891,13 +4891,12 @@
     }
 
     // Un-sketched paper halo / bubble frame (Pillars 3 & 4)
-    drawRoundedRectCanvas(ctx, tl[0], tl[1], w, h, r);
-    ctx.globalAlpha = callout.kind === "line" ? 0.9 : 0.96;
-    ctx.fillStyle = themeCtx.bg;
-    ctx.fill();
-    ctx.globalAlpha = 1.0;
-
     if (callout.kind !== "line") {
+      drawRoundedRectCanvas(ctx, tl[0], tl[1], w, h, r);
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = themeCtx.bg;
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
       if (callout.kind === "thought" && typeof ctx.setLineDash === "function") {
         ctx.setLineDash([4.5, 3.5]);
       }
@@ -4913,9 +4912,20 @@
     const startY =
       center[1] - 0.5 * (callout.lines.length - 1) * lineStep;
     ctx.font = `${fontPx.toFixed(1)}px ${fontChain}`;
-    ctx.fillStyle = themeCtx.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    if (callout.kind === "line" && typeof ctx.strokeText === "function") {
+      ctx.save();
+      ctx.strokeStyle = themeCtx.bg;
+      ctx.lineWidth = 3.8;
+      ctx.lineJoin = "round";
+      ctx.globalAlpha = 0.92;
+      for (let i = 0; i < callout.lines.length; i += 1) {
+        ctx.strokeText(callout.lines[i], center[0], startY + i * lineStep);
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = themeCtx.ink;
     for (let i = 0; i < callout.lines.length; i += 1) {
       ctx.fillText(callout.lines[i], center[0], startY + i * lineStep);
     }
@@ -5160,7 +5170,13 @@
     const h = callout.box.height * S;
     const r =
       callout.kind === "thought" ? 12 : callout.kind === "speech" ? 9 : 6;
-    const els = [`<g class="xm-speech-callout" data-kind="${escapeXml(callout.kind)}">`];
+    const els = [
+      `<g class="xm-speech-callout" data-kind="${escapeXml(
+        callout.kind
+      )}" data-bbox="${fmtSvgNum(tl[0])},${fmtSvgNum(tl[1])},${fmtSvgNum(
+        w
+      )},${fmtSvgNum(h)}">`,
+    ];
 
     if (callout.leader && callout.kind !== "thought") {
       const a = mapper.toPx(callout.leader.start);
@@ -5189,28 +5205,33 @@
       }
     }
 
-    const frameStroke =
-      callout.kind === "line"
-        ? `stroke="none" fill-opacity="0.90"`
-        : `stroke="${escapeXml(themeCtx.ink)}" stroke-width="${fmtSvgNum(
-            themeCtx.sw.overlay
-          )}"${
-            callout.kind === "thought" ? ' stroke-dasharray="4.5 3.5"' : ""
-          }`;
-    els.push(
-      `<rect x="${fmtSvgNum(tl[0])}" y="${fmtSvgNum(
-        tl[1]
-      )}" width="${fmtSvgNum(w)}" height="${fmtSvgNum(
-        h
-      )}" rx="${r}" ry="${r}" fill="${escapeXml(
-        themeCtx.bg
-      )}" ${frameStroke}/>`
-    );
+    if (callout.kind !== "line") {
+      const frameStroke = `stroke="${escapeXml(themeCtx.ink)}" stroke-width="${fmtSvgNum(
+        themeCtx.sw.overlay
+      )}"${
+        callout.kind === "thought" ? ' stroke-dasharray="4.5 3.5"' : ""
+      }`;
+      els.push(
+        `<rect x="${fmtSvgNum(tl[0])}" y="${fmtSvgNum(
+          tl[1]
+        )}" width="${fmtSvgNum(w)}" height="${fmtSvgNum(
+          h
+        )}" rx="${r}" ry="${r}" fill="${escapeXml(
+          themeCtx.bg
+        )}" fill-opacity="0.96" ${frameStroke}/>`
+      );
+    }
 
     const fontPx = Math.max(9.0, callout.fontScale * S);
     const lineStep = callout.lineHeight * S;
     const center = mapper.toPx([callout.box.cx, callout.box.cy]);
     const startY = center[1] - 0.5 * (callout.lines.length - 1) * lineStep;
+    const haloAttr =
+      callout.kind === "line"
+        ? ` stroke="${escapeXml(
+            themeCtx.bg
+          )}" stroke-width="3.8" stroke-linejoin="round" stroke-opacity="0.92" paint-order="stroke"`
+        : "";
     for (let i = 0; i < callout.lines.length; i += 1) {
       els.push(
         `<text x="${fmtSvgNum(center[0])}" y="${fmtSvgNum(
@@ -5219,7 +5240,7 @@
           themeCtx.ink
         )}" font-family="${fontAttr}" font-size="${fmtSvgNum(
           fontPx
-        )}" text-anchor="middle" dominant-baseline="central">${escapeXml(
+        )}" text-anchor="middle" dominant-baseline="central"${haloAttr}>${escapeXml(
           callout.lines[i]
         )}</text>`
       );

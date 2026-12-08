@@ -425,8 +425,9 @@
     charState.presets.push({ id, name, spec: Object.assign({}, charState.spec, { joints: snap.joints || null }) });
     charState.activePresetId = id;
     if (cs && typeof cs.saveComponentPreset === "function") {
-      cs.saveComponentPreset(name, Object.assign({ kind: "character" }, snap));
+      cs.saveComponentPreset(name, Object.assign({ kind: "character" }, snap), { preset_id: id });
     }
+    syncWs(false);
     renderPresetsBar();
     announce(`Saved character preset "${name}"`);
     return id;
@@ -1514,12 +1515,18 @@
 
   function syncWs(markActive = true) {
     if (markActive) ui6.active = true;
-    if (!ui6.active) return;
     const wsSt = wsUI.getState();
+    if (!ui6.active) {
+      if (wsSt && wsSt.project && wsSt.project.composition) {
+        wsSt.project.composition.character_presets = JSON.parse(JSON.stringify(charState.presets));
+      }
+      return;
+    }
     const ext = getEng();
     if (ext && typeof ext.toProjectCompositionJS === "function") {
       const res = ext.toProjectCompositionJS(cs, buildBaseStructureSeed());
       if (res && res.composition) {
+        res.composition.character_presets = JSON.parse(JSON.stringify(charState.presets));
         wsSt.project.composition = res.composition;
         wsSt.project.extraStructures = Object.assign({}, wsSt.project.extraStructures, res.structures || {});
         wsSt.project.extraDatasets = Object.assign({}, res.datasets || {});
@@ -1545,6 +1552,10 @@
   function restoreComposerFromProject(proj) {
     if (!proj || !proj.composition) return;
     const c = proj.composition;
+    if (Array.isArray(c.character_presets) && c.character_presets.length) {
+      charState.presets = JSON.parse(JSON.stringify(c.character_presets));
+      renderPresetsBar();
+    }
     const hasBoard = Boolean((c.template && c.template !== "single_panel") || (c.nodes && c.nodes.length) || (c.panels && c.panels.length) || (c.characters && c.characters.length) || (c.annotations && c.annotations.length));
     if (!hasBoard) return;
     ui6.active = true;
@@ -1557,6 +1568,7 @@
       cs.raster_imports = Array.isArray(proj.raster_imports) ? JSON.parse(JSON.stringify(proj.raster_imports)) : [];
       cs.gui_only_transforms = Array.isArray(proj.gui_only_transforms) ? JSON.parse(JSON.stringify(proj.gui_only_transforms)) : [];
     }
+    rf6();
   }
 
   function addNodeRefresh(spec, msg) {

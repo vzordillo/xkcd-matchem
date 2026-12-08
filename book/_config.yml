@@ -57,6 +57,8 @@ sphinx:
       - sphinx.ext.napoleon
       - _xm_docs_ext
     html_theme: sphinx_book_theme
+    html_copy_source: false
+    html_show_sourcelink: false
     html_context:
       default_mode: light
     mathjax_path: custom.js

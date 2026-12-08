@@ -490,7 +490,14 @@
     for (let i = 0; i < s.length; i += 1) {
       const code = s.charCodeAt(i);
       if ("ilI.,:;|!'` ".includes(s[i])) units += 0.34;
-      else if ("MW@#%&⇌→⇔".includes(s[i]) || code > 0x0370) units += 0.72;
+      else if ("MW@#%&⇌→⇔".includes(s[i])) units += 0.72;
+      else if (
+        (code >= 0x0370 && code <= 0x03FF) ||
+        (code >= 0x2020 && code <= 0x22FF) ||
+        code === 0x00C5 ||
+        code === 0x00B0
+      ) units += 0.57;
+      else if (code > 0x0370) units += 0.66;
       else units += 0.54;
     }
     return units * Number(fontPx || 12.0);
@@ -649,6 +656,7 @@
         const startCmd = pos;
         while (pos < src.length && /[A-Za-z]/.test(src[pos])) pos += 1;
         const cmd = src.slice(startCmd, pos);
+        skipSpaces();
         if (cmd === "frac") {
           skipSpaces();
           const num = parseGroupOrAtom(false);
@@ -1182,7 +1190,7 @@
             x_mm: 8,
             y_mm: 16,
             w_mm: 60,
-            h_mm: 62,
+            h_mm: 58,
             scene_kind: "structure_3d",
             structure_id: activeStructId,
             structure_data: SAMPLE_SN2_STRUCTURES.nacl_unit,
@@ -1198,11 +1206,11 @@
             subkind: "arrow",
             name: "Workflow Arrow",
             x_mm: 70,
-            y_mm: 41,
+            y_mm: 39,
             w_mm: 18,
             h_mm: 12,
-            start_mm: [71, 47],
-            end_mm: [87, 47],
+            start_mm: [71, 45],
+            end_mm: [87, 45],
             curvature: 0.0,
             label: "Cu K\u03B1",
           },
@@ -1213,7 +1221,7 @@
             x_mm: 90,
             y_mm: 16,
             w_mm: 62,
-            h_mm: 62,
+            h_mm: 58,
             scene_kind: "plot_2d",
             dataset_id: activeDatasetId,
             dataset_data: SAMPLE_2D_DATASETS.nacl_xrd,
@@ -1221,6 +1229,18 @@
             panel_label: "(b)",
             title: "Powder XRD",
             show_legend: false,
+          },
+          {
+            node_id: "ann_ga_takeaway",
+            kind: "annotation",
+            subkind: "text",
+            name: "Takeaway Banner",
+            x_mm: 8,
+            y_mm: 78,
+            w_mm: 144,
+            h_mm: 8,
+            text: "Takeaway: Lattice expansion shifts Bragg peaks toward lower 2\u03B8.",
+            boxed: true,
           },
         ],
       };
@@ -1255,9 +1275,9 @@
             subkind: "scroll_card",
             name: "Slide Summary Scroll",
             x_mm: 160,
-            y_mm: 24,
+            y_mm: 22,
             w_mm: 84,
-            h_mm: 56,
+            h_mm: 52,
             title: "Design Principles",
             bullet: "check",
             background_grid: "ruled",
@@ -1272,9 +1292,9 @@
             subkind: "equation",
             name: "Free Energy Equation",
             x_mm: 164,
-            y_mm: 84,
+            y_mm: 78,
             w_mm: 76,
-            h_mm: 16,
+            h_mm: 15,
             latex: "\\Delta G_{H^*} = \\Delta E_H + \\Delta E_{ZPE} - T\\Delta S",
             font_size_pt: 11.5,
             boxed: true,
@@ -1283,15 +1303,16 @@
             node_id: "char_slide_speaker",
             kind: "character",
             name: "Slide Presenter",
-            x_mm: 186,
-            y_mm: 102,
-            w_mm: 28,
-            h_mm: 36,
+            x_mm: 214,
+            y_mm: 103,
+            w_mm: 26,
+            h_mm: 34,
             character: "ponytail",
             pose: "point",
             facing: "left",
             left_prop: "pointer",
             speech: "Pt hits the Sabatier apex!",
+            speech_offset: [-0.88, -0.04],
             bubble_kind: "line",
           },
         ],
@@ -1467,9 +1488,9 @@
               kind: "character",
               name: "Theorist",
               x_mm: round2(curX + pw * 0.24),
-              y_mm: round2(curY + rowH * 0.36),
-              w_mm: Math.min(24, round2(pw * 0.34)),
-              h_mm: round2(rowH * 0.56),
+              y_mm: round2(curY + rowH * 0.44),
+              w_mm: Math.min(22, round2(pw * 0.32)),
+              h_mm: round2(rowH * 0.48),
               character: "cueball",
               pose: "think",
               facing: "right",
@@ -1484,9 +1505,9 @@
                 kind: "character",
                 name: "Megan",
                 x_mm: round2(curX + pw * 0.14),
-                y_mm: round2(curY + rowH * 0.36),
-                w_mm: Math.min(22, round2(pw * 0.30)),
-                h_mm: round2(rowH * 0.56),
+                y_mm: round2(curY + rowH * 0.46),
+                w_mm: Math.min(20, round2(pw * 0.28)),
+                h_mm: round2(rowH * 0.46),
                 character: "megan",
                 pose: "shrug",
                 facing: "right",
@@ -1499,9 +1520,9 @@
                 kind: "character",
                 name: "Experimentalist",
                 x_mm: round2(curX + pw * 0.56),
-                y_mm: round2(curY + rowH * 0.36),
-                w_mm: Math.min(22, round2(pw * 0.30)),
-                h_mm: round2(rowH * 0.56),
+                y_mm: round2(curY + rowH * 0.46),
+                w_mm: Math.min(20, round2(pw * 0.28)),
+                h_mm: round2(rowH * 0.46),
                 character: "goggles",
                 pose: "present",
                 left_prop: "crystal_model",
@@ -1517,9 +1538,9 @@
               kind: "character",
               name: "Computationalist",
               x_mm: round2(curX + pw * 0.32),
-              y_mm: round2(curY + rowH * 0.36),
-              w_mm: Math.min(24, round2(pw * 0.34)),
-              h_mm: round2(rowH * 0.56),
+              y_mm: round2(curY + rowH * 0.42),
+              w_mm: Math.min(22, round2(pw * 0.32)),
+              h_mm: round2(rowH * 0.50),
               character: "ponytail",
               pose: "whiteboard",
               right_prop: "chalk",
@@ -1584,7 +1605,7 @@
             x_mm: 92,
             y_mm: 24,
             w_mm: 68,
-            h_mm: 68,
+            h_mm: 66,
             title: "1. Path Difference",
             bullet: "dot",
             background_grid: "ruled",
@@ -1598,10 +1619,10 @@
             kind: "annotation",
             subkind: "equation",
             name: "Bragg Equation",
-            x_mm: 18,
-            y_mm: 102,
-            w_mm: 86,
-            h_mm: 26,
+            x_mm: 12,
+            y_mm: 108,
+            w_mm: 84,
+            h_mm: 24,
             latex: "n\\lambda = 2 d_{hkl} \\sin\\theta",
             font_size_pt: 15.0,
             boxed: true,
@@ -1610,10 +1631,10 @@
             node_id: "exp_step_2_char",
             kind: "character",
             name: "Explainer Guide",
-            x_mm: 116,
-            y_mm: 98,
-            w_mm: 34,
-            h_mm: 48,
+            x_mm: 120,
+            y_mm: 112,
+            w_mm: 28,
+            h_mm: 36,
             character: "megan",
             pose: "point",
             left_prop: "pointer",
@@ -1755,9 +1776,9 @@
             subkind: "equation",
             name: "Barrier Equation",
             x_mm: 138,
-            y_mm: 95,
+            y_mm: 94,
             w_mm: 74,
-            h_mm: 16,
+            h_mm: 14,
             latex: "E_a = E_{TS^\\ddagger} - E_R = 0.68\\,\\text{eV}",
             font_size_pt: 11.0,
             boxed: true,
@@ -1766,15 +1787,16 @@
             node_id: "mech_char_narrator",
             kind: "character",
             name: "Mechanism Narrator",
-            x_mm: 162,
-            y_mm: 112,
-            w_mm: 26,
-            h_mm: 32,
+            x_mm: 186,
+            y_mm: 115,
+            w_mm: 24,
+            h_mm: 30,
             character: "cueball",
             pose: "eureka",
             emote: "sparkles",
             facing: "left",
             speech: "C-H stays 1.09 \u00C5 in all 3 panels!",
+            speech_offset: [-0.88, -0.04],
             bubble_kind: "line",
           },
         ],
@@ -3524,7 +3546,8 @@
     const up = [-se * ca, -se * sa, ce];
     const view = [ce * ca, ce * sa, se];
 
-    const allPts = atoms.positions.map((p) => [Number(p[0]), Number(p[1]), Number(p[2])]);
+    let syms = (atoms.symbols || []).map(String);
+    let allPts = atoms.positions.map((p) => [Number(p[0]), Number(p[1]), Number(p[2])]);
     let cellCorners = null;
     if (Array.isArray(atoms.cell) && atoms.cell.length === 3) {
       const a = atoms.cell[0].map(Number);
@@ -3541,9 +3564,49 @@
         addV(b, c),
         addV(addV(a, b), c),
       ];
+      const pbc = Array.isArray(atoms.pbc) ? atoms.pbc : [true, true, true];
+      const det =
+        a[0] * (b[1] * c[2] - b[2] * c[1]) -
+        a[1] * (b[0] * c[2] - b[2] * c[0]) +
+        a[2] * (b[0] * c[1] - b[1] * c[0]);
+      if (Math.abs(det) > 1e-8 && (pbc[0] || pbc[1] || pbc[2]) && allPts.length <= 64) {
+        const invT = [
+          [(b[1] * c[2] - b[2] * c[1]) / det, (b[2] * c[0] - b[0] * c[2]) / det, (b[0] * c[1] - b[1] * c[0]) / det],
+          [(c[1] * a[2] - c[2] * a[1]) / det, (c[2] * a[0] - c[0] * a[2]) / det, (c[0] * a[1] - c[1] * a[0]) / det],
+          [(a[1] * b[2] - a[2] * b[1]) / det, (a[2] * b[0] - a[0] * b[2]) / det, (a[0] * b[1] - a[1] * b[0]) / det],
+        ];
+        const bSyms = [];
+        const bPts = [];
+        const tol = 1e-3;
+        for (let k = 0; k < allPts.length; k += 1) {
+          const p = allPts[k];
+          const fr = [0, 1, 2].map((ax) => {
+            let v = invT[ax][0] * p[0] + invT[ax][1] * p[1] + invT[ax][2] * p[2];
+            if (!pbc[ax]) return v;
+            v -= Math.floor(v);
+            if (Math.abs(v - 1) <= tol || Math.abs(v) <= tol) v = 0;
+            return v;
+          });
+          const choices = [0, 1, 2].map((ax) => (pbc[ax] && fr[ax] <= tol ? [0, 1] : [fr[ax]]));
+          for (const fx of choices[0]) {
+            for (const fy of choices[1]) {
+              for (const fz of choices[2]) {
+                bSyms.push(syms[k]);
+                bPts.push([
+                  fx * a[0] + fy * b[0] + fz * c[0],
+                  fx * a[1] + fy * b[1] + fz * c[1],
+                  fx * a[2] + fy * b[2] + fz * c[2],
+                ]);
+              }
+            }
+          }
+        }
+        syms = bSyms;
+        allPts = bPts;
+      }
     }
 
-    const refPts = cellCorners ? [...allPts, ...cellCorners] : allPts;
+    const refPts = cellCorners ? cellCorners : allPts;
     let cx = 0;
     let cy = 0;
     let cz = 0;
@@ -3575,7 +3638,7 @@
     let minY = Infinity;
     let maxY = -Infinity;
     for (let i = 0; i < projAtoms.length; i += 1) {
-      const sym = String(atoms.symbols[i] || "C");
+      const sym = String(syms[i] || "C");
       const rCov = (STANDALONE_ATOM_STYLE[sym] || [0.8])[0] * 0.55;
       minX = Math.min(minX, projAtoms[i][0] - rCov);
       maxX = Math.max(maxX, projAtoms[i][0] + rCov);
@@ -3592,7 +3655,7 @@
     }
 
     const bonds = [];
-    if (Array.isArray(atoms.bonds) && atoms.bonds.length > 0) {
+    if (Array.isArray(atoms.bonds) && atoms.bonds.length > 0 && syms.length === (atoms.symbols || []).length) {
       for (const b of atoms.bonds) {
         const i = Number(Array.isArray(b) ? b[0] : b.i);
         const j = Number(Array.isArray(b) ? b[1] : b.j);
@@ -3602,9 +3665,9 @@
       }
     } else {
       for (let i = 0; i < allPts.length; i += 1) {
-        const ri = (STANDALONE_ATOM_STYLE[atoms.symbols[i]] || [0.85])[0];
+        const ri = (STANDALONE_ATOM_STYLE[syms[i]] || [0.85])[0];
         for (let j = i + 1; j < allPts.length; j += 1) {
-          const rj = (STANDALONE_ATOM_STYLE[atoms.symbols[j]] || [0.85])[0];
+          const rj = (STANDALONE_ATOM_STYLE[syms[j]] || [0.85])[0];
           const d = Math.hypot(
             allPts[i][0] - allPts[j][0],
             allPts[i][1] - allPts[j][1],
@@ -3618,7 +3681,7 @@
     }
 
     return {
-      symbols: atoms.symbols.map(String),
+      symbols: syms,
       projAtoms,
       projCorners,
       bonds,
@@ -3801,7 +3864,8 @@
     charNodes,
     boardMapper,
     rigMod,
-    tc
+    tc,
+    allNodes
   ) {
     if (!rigMod || charNodes.length === 0) return [];
     const catalog = rigMod.getCatalogJS();
@@ -3876,14 +3940,80 @@
       });
     }
 
-    // Peer-speech anti-collision: separate overlapping speech boxes & avoid peer heads
+    // Peer-speech & obstacle anti-collision: separate overlapping speech boxes,
+    // avoid peer heads, and clear equation / ScrollCard / narration bars.
     const boardBox = boardMapper.boardPx;
     const minMargin = 4;
+    const obstacleBoxes = [];
+    if (Array.isArray(allNodes)) {
+      for (const nd of allNodes) {
+        if (!nd || nd.visible === false) continue;
+        if (
+          nd.kind === "annotation" &&
+          ["equation", "scroll_card", "text", "colorbar", "legend"].includes(
+            String(nd.subkind || "")
+          )
+        ) {
+          obstacleBoxes.push(boardMapper.rectToPx(nd));
+        } else if (nd.kind === "scientific_panel") {
+          const pr = boardMapper.rectToPx(nd);
+          const hasNar = Boolean(nd.narration && String(nd.narration).trim());
+          const hasTit = Boolean(nd.title && String(nd.title).trim());
+          if (hasNar || hasTit) {
+            const barH = Math.min(30, Math.max(18, pr.h * (hasNar ? 0.19 : 0.12)));
+            obstacleBoxes.push({ x: pr.x, y: pr.y, w: pr.w, h: barH });
+          }
+        }
+      }
+    }
     for (let pass = 0; pass < 4; pass += 1) {
       for (let i = 0; i < solved.length; i += 1) {
         const si = solved[i];
         if (!si.screenSpeechBox) continue;
         const bi = si.screenSpeechBox;
+        const ownHeadBox = {
+          x: si.headCenterPx[0] - si.headRadiusPx * 1.25,
+          y: si.headCenterPx[1] - si.headRadiusPx * 1.35,
+          w: si.headRadiusPx * 2.5,
+          h: si.headRadiusPx * 2.7,
+        };
+
+        for (const obs of obstacleBoxes) {
+          if (!boxesOverlapPx(bi, obs, 3)) continue;
+          const cands = [
+            { x: bi.x, y: obs.y + obs.h + 4 },
+            { x: obs.x - bi.w - 5, y: bi.y },
+            { x: obs.x + obs.w + 5, y: bi.y },
+            { x: bi.x, y: obs.y - bi.h - 4 },
+          ];
+          let best = null;
+          let bestDist = Infinity;
+          for (const c of cands) {
+            const cx = clamp(
+              c.x,
+              boardBox.x + minMargin,
+              Math.max(boardBox.x + minMargin, boardBox.x + boardBox.w - bi.w - minMargin)
+            );
+            const cy = clamp(
+              c.y,
+              boardBox.y + minMargin,
+              Math.max(boardBox.y + minMargin, boardBox.y + boardBox.h - bi.h - minMargin)
+            );
+            const testB = { x: cx, y: cy, w: bi.w, h: bi.h };
+            if (boxesOverlapPx(testB, obs, 2) || boxesOverlapPx(testB, ownHeadBox, 2)) {
+              continue;
+            }
+            const dist = Math.hypot(cx - bi.x, cy - bi.y);
+            if (dist < bestDist) {
+              bestDist = dist;
+              best = testB;
+            }
+          }
+          if (best) {
+            bi.x = best.x;
+            bi.y = best.y;
+          }
+        }
 
         // Clamp inside board bounds first
         bi.x = clamp(
@@ -4484,7 +4614,8 @@
       visibleNodes.filter((n) => n.kind === "character"),
       mapper,
       rigMod,
-      tc
+      tc,
+      visibleNodes
     );
     const charMap = new Map(charPlacements.map((cp) => [cp.node.node_id, cp]));
 
@@ -4604,11 +4735,17 @@
         if (node.scene_kind === "plot_2d" && plotsMod) {
           const ds = resolvePanelDataset(node, opts);
           const vp = computePanelInnerViewportPx(node, mapper).inner;
+          const virtW = Math.max(380, Math.round(vp.w));
+          const virtH = Math.max(
+            250,
+            Math.round(virtW * (vp.h / Math.max(1, vp.w)))
+          );
           ctx.save();
           ctx.beginPath();
           ctx.rect(vp.x, vp.y, vp.w, vp.h);
           ctx.clip();
           ctx.translate(vp.x, vp.y);
+          ctx.scale(vp.w / virtW, vp.h / virtH);
           plotsMod.renderPlot2DCanvasJS(
             ctx,
             Object.assign({}, ds, {
@@ -4616,8 +4753,9 @@
               params: Object.assign({}, ds.params || {}, node.plot_params || {}),
             }),
             {
-              width: vp.w,
-              height: vp.h,
+              width: virtW,
+              height: virtH,
+              title: "",
               preset: tc.presetName,
               precise: tc.precise,
               fontFamily: tc.fontFamily,
@@ -5273,7 +5411,8 @@
       visibleNodes.filter((n) => n.kind === "character"),
       mapper,
       rigMod,
-      tc
+      tc,
+      visibleNodes
     );
     const charMap = new Map(charPlacements.map((cp) => [cp.node.node_id, cp]));
 
@@ -5441,16 +5580,20 @@
         if (node.scene_kind === "plot_2d" && plotsMod) {
           const ds = resolvePanelDataset(node, opts);
           const vp = computePanelInnerViewportPx(node, mapper).inner;
-          const subW = Math.max(40, Math.round(vp.w));
-          const subH = Math.max(40, Math.round(vp.h));
+          const virtW = Math.max(380, Math.round(vp.w));
+          const virtH = Math.max(
+            250,
+            Math.round(virtW * (vp.h / Math.max(1, vp.w)))
+          );
           const subSvg = plotsMod.exportPlot2DSVGJS(
             Object.assign({}, ds, {
               title: "",
               params: Object.assign({}, ds.params || {}, node.plot_params || {}),
             }),
             {
-              width: subW,
-              height: subH,
+              width: virtW,
+              height: virtH,
+              title: "",
               preset: tc.presetName,
               precise: tc.precise,
               fontFamily: tc.fontFamily,
@@ -5465,7 +5608,7 @@
               vp.y
             )}" width="${fmtSvg(vp.w)}" height="${fmtSvg(
               vp.h
-            )}" viewBox="0 0 ${subW} ${subH}">`,
+            )}" viewBox="0 0 ${virtW} ${virtH}">`,
             cleanInner,
             `    </svg>`
           );

@@ -1077,3 +1077,109 @@ process.stdout.write(JSON.stringify({
     assert out["openAfterEsc"] is False
     assert out["hiddenAttrClosed"] == "true"
     assert out["focusReturned"] is True
+
+
+def test_browser_xkcdmc_all_7_templates_presets_m3_ops_and_python_exec(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verifies WS5 preset + M3 ops + all 7 WS6 templates round-trip & exec."""
+    matplotlib.use("Agg")
+    node_bin = _find_node_binary()
+    if node_bin is None:
+        pytest.skip("Node.js runtime not available")
+
+    studio_html = tmp_path / "m6_all7.html"
+    interactive.export_interactive_html(
+        studio_html, include_bundled_samples=True
+    )
+    script = _extract_script(studio_html.read_text(encoding="utf-8"))
+
+    driver_js = (
+        _build_m6_node_dom_harness()
+        + "\n"
+        + script
+        + r"""
+const B = global.window.XMStudioBridge;
+const ED = global.window.XMStudioEditorUI;
+const WS = global.window.XMStudioWorkspacesUI;
+const CH = global.window.XMStudioCharacterUI;
+const CP = global.window.XMStudioComposerUI;
+
+// 1. Edit M3 structure (2 operations)
+const siIdx = B.getSamples().findIndex(
+  (s) => s.source_sample === "si_diamond.cif"
+);
+B.selectSampleByIndex(siIdx);
+ED.runSessionOp("substitute_sites", { targets: [0], new_symbol: "Ge" });
+ED.runSessionOp("substitute_sites", { targets: [1], new_symbol: "Sn" });
+
+// 2. Configure & save custom Character Preset in WS5, then Insert into Composer
+WS.setActiveWorkspace("character");
+const pInp = document.getElementById("xm-char-preset-name");
+pInp.value = "Doped Si Presenter";
+pInp.dispatchEvent({ type: "input", target: pInp });
+const savedPresetId = CH.saveCurrentCharacterPreset();
+const presetsBefore = CH.getState().presets.length;
+document.getElementById("xm-char-act-insert").click();
+
+// 3. Export .xkcdmc.json for all 7 templates (+ rich composition on last)
+const projects = {};
+for (const tpl of CP.getTemplates()) {
+  CP.applyTemplate(tpl.id);
+  if (tpl.id === "lab_workflow") {
+    document.getElementById("xm-comp-add-3d").click();
+    document.getElementById("xm-comp-add-2d").click();
+    document.getElementById("xm-comp-add-eq").click();
+    document.getElementById("xm-comp-add-scroll").click();
+  }
+  projects[tpl.id] = WS.buildProjectObject();
+}
+
+// 4. Wipe presets, switch template, reset M3 ops, then reload lab_workflow JSON
+CH.getState().presets.splice(1);
+CP.applyTemplate("graphical_abstract");
+ED.getSession().reset();
+const opsAfterReset = (ED.getSession().history || []).length;
+
+WS.openProjectFromJSON(JSON.stringify(projects.lab_workflow));
+const opsRestored = (ED.getSession().history || []).length;
+const presetsRestored = CH.getState().presets.some(
+  (p) => p.id === savedPresetId && p.name === "Doped Si Presenter"
+);
+const tplRestored = CP.getSession().template;
+
+process.stdout.write(JSON.stringify({
+  presetsBefore,
+  opsAfterReset,
+  opsRestored,
+  presetsRestored,
+  tplRestored,
+  projects,
+}));
+"""
+    )
+    drv_path = tmp_path / "run_m6_all7.js"
+    drv_path.write_text(driver_js, encoding="utf-8")
+
+    proc = subprocess.run(  # noqa: S603
+        [node_bin, str(drv_path), str(studio_html)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+
+    assert out["opsAfterReset"] == 0
+    assert out["opsRestored"] == 2
+    assert out["presetsRestored"] is True
+    assert out["tplRestored"] == "lab_workflow"
+
+    for tpl_id, proj_dict in out["projects"].items():
+        p_path = tmp_path / f"{tpl_id}.xkcdmc.json"
+        p_path.write_text(json.dumps(proj_dict, indent=2), encoding="utf-8")
+        proj = xm.load_project(p_path)
+        py_code = xm.project_to_python(proj)
+        assert "xm_explainer" not in py_code
+        _assert_valid_xm_snippet(py_code)
+        exec(compile(py_code, f"<{tpl_id}_xkcdmc>", "exec"), {})  # noqa: S102
+        plt.close("all")

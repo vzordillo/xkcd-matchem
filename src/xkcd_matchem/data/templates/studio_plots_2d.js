@@ -4915,6 +4915,7 @@
 
   function normalizeSceneInputJS(datasetOrScene, opts) {
     const raw = datasetOrScene || getCurated2DDatasetJS("xrd_live", opts);
+    const hasOptTitle = opts && opts.title !== undefined && opts.title !== null;
     if (
       raw &&
       raw.rawDataset &&
@@ -4924,7 +4925,10 @@
     ) {
       return normalizeSceneInputJS(
         Object.assign({}, raw.rawDataset, {
-          title: raw.title || raw.rawDataset.title || raw.rawDataset.name,
+          title:
+            raw.title !== undefined && raw.title !== null
+              ? raw.title
+              : raw.rawDataset.title || raw.rawDataset.name,
           params: Object.assign({}, raw.rawDataset.params || {}, raw.params || {}),
         }),
         opts
@@ -4935,10 +4939,11 @@
         kind: String(raw.kind).toLowerCase(),
         plot_type: String(raw.plot_type || defaultPlotTypeForKind(raw.kind)),
         title: String(
-          (opts && opts.title != null ? opts.title : null) ||
-            raw.title ||
-            raw.name ||
-            ""
+          hasOptTitle
+            ? opts.title
+            : raw.title !== undefined && raw.title !== null
+            ? raw.title
+            : raw.name || ""
         ),
         params: Object.assign({}, raw.params || {}, (opts && opts.params) || {}),
         data: raw.data,
@@ -4951,7 +4956,7 @@
       return {
         kind: k,
         plot_type: defaultPlotTypeForKind(k),
-        title: String((opts && opts.title) || raw.title || ""),
+        title: String(hasOptTitle ? opts.title : raw.title || ""),
         params: Object.assign({}, opts || {}),
         data: raw,
         units: {},
@@ -5226,8 +5231,9 @@
         let rawY = d.y || d.intensity || d.g_r;
         if ((!Array.isArray(rawX) || !Array.isArray(rawY)) && Array.isArray(d.peaks) && d.peaks.length) {
           const bRes = broadenSpectrumJS(d.peaks, {
-            fwhm: Number(d.fwhm || params.fwhm || 18.0),
+            fwhm: Number(d.fwhm || params.fwhm || (kind === "xrd" ? 0.55 : 18.0)),
             profile: String(d.profile || params.profile || "lorentzian"),
+            xRange: kind === "xrd" && Array.isArray(d.two_theta_range) ? d.two_theta_range : undefined,
           });
           rawX = bRes.x;
           rawY = bRes.y;

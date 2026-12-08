@@ -111,7 +111,7 @@ class InteractiveView:
 
     def _repr_html_(self) -> str:
         """Returns Jupyter-compatible responsive sandboxed iframe HTML."""
-        escaped = html.escape(self.html_str, quote=True)
+        escaped = self.html_str.replace("&", "&amp;").replace('"', "&quot;")
         max_h = max(360, int(self.height))
         min_h = min(460, max_h)
         return (

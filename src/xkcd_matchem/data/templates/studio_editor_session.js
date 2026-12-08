@@ -36,7 +36,10 @@
     "thermodynamic convex-hull stability.";
 
   // Exact 118-element [symbol, atomic_mass, covalent_radius] from data/elements.py
-  const ELEMENT_ROWS = [
+  const ELEMENT_ROWS =
+    root && Array.isArray(root.XM_PERIODIC_TABLE) && root.XM_PERIODIC_TABLE.length === 118
+      ? root.XM_PERIODIC_TABLE.map((r) => [r.symbol, r.mass, r.cov])
+      : /* @xm-standalone-start:[] */ [
     ["H", 1.008, 0.32], ["He", 4.002602, 0.46], ["Li", 6.94, 1.33],
     ["Be", 9.0121831, 1.02], ["B", 10.81, 0.85], ["C", 12.011, 0.75],
     ["N", 14.007, 0.71], ["O", 15.999, 0.63], ["F", 18.998403162, 0.64],
@@ -77,7 +80,7 @@
     ["Cn", 286.179, 1.22], ["Nh", 286.182, 1.36], ["Fl", 290.192, 1.43],
     ["Mc", 290.196, 1.62], ["Lv", 293.205, 1.75], ["Ts", 294.211, 1.65],
     ["Og", 295.216, 1.57],
-  ];
+  ] /* @xm-standalone-end */;
 
   const ELEMENTS_BY_LOWER = new Map();
   const ELEMENTS_BY_Z = new Map();

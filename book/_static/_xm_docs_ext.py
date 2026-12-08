@@ -17,11 +17,12 @@
 from __future__ import annotations
 
 import pathlib
+import shutil
 from typing import Any
 
 
 def _prune_unused_sourcemaps(app: Any, exception: Exception | None) -> None:
-    """Remove unused theme webpack .map files and this helper from HTML output.
+    """Remove unused theme sourcemaps, caches, and non-English locale packs.
 
     Args:
         app: Active Sphinx application instance.
@@ -36,6 +37,13 @@ def _prune_unused_sourcemaps(app: Any, exception: Exception | None) -> None:
     for map_file in static_dir.rglob("*.map"):
         if map_file.is_file():
             map_file.unlink()
+    for unused_dir in (
+        static_dir / "__pycache__",
+        static_dir / "locales",
+        outdir / "_sources",
+    ):
+        if unused_dir.is_dir():
+            shutil.rmtree(unused_dir)
     copied_self = static_dir / "_xm_docs_ext.py"
     if copied_self.is_file():
         copied_self.unlink()

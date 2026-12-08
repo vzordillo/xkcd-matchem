@@ -767,17 +767,17 @@ def _render_step_visual_zone(
         elif step.plot_callback is not None:
             pl_rect = (
                 data_rect[0] + 9.5,
-                data_rect[1] + 3.0,
+                data_rect[1] + 1.5,
                 max(12.0, data_rect[2] - 12.0),
-                max(10.0, data_rect[3] - 11.5),
+                max(10.0, data_rect[3] - 14.5),
             )
             pl_ax = fig.add_axes(_mm_rect_to_fig(pl_rect, board_dims))
             theme.style_existing_axes(pl_ax, preset=preset_obj)
+            step.plot_callback(pl_ax)
             pl_ax.tick_params(labelsize=8.2)
             pl_ax.xaxis.label.set_fontsize(8.6)
             pl_ax.yaxis.label.set_fontsize(8.6)
             pl_ax.title.set_fontsize(9.4)
-            step.plot_callback(pl_ax)
 
     if has_chars or (not has_data and step.backdrop):
         c_ax = fig.add_axes(_mm_rect_to_fig(char_rect, board_dims))
@@ -1506,19 +1506,19 @@ def _populate_one_storyboard_panel(
         )
 
     if chars:
-        if raw_atoms is not None or plot_cb is not None:
-            c_sub = ax.inset_axes((0.02, 0.02, 0.40, max(0.35, y_top - 0.05)))
-            c_sub.set_xlim(0.0, 1.0)
-            c_sub.set_ylim(0.0, 1.0)
-            c_sub.set_axis_off()
-            c_sub.patch.set_visible(False)
-            _render_panel_characters(
-                c_sub, chars, preset=preset_obj, y_ceiling=0.92
-            )
-        else:
-            _render_panel_characters(
-                ax, chars, preset=preset_obj, y_ceiling=y_top
-            )
+        c_rect = (
+            (0.02, 0.02, 0.40, max(0.35, y_top - 0.05))
+            if (raw_atoms is not None or plot_cb is not None)
+            else (0.01, 0.01, 0.98, max(0.35, y_top - 0.02))
+        )
+        c_sub = ax.inset_axes(c_rect)
+        c_sub.set_xlim(0.0, 1.0)
+        c_sub.set_ylim(0.0, 1.0)
+        c_sub.set_axis_off()
+        c_sub.patch.set_visible(False)
+        _render_panel_characters(
+            c_sub, chars, preset=preset_obj, y_ceiling=0.92
+        )
 
 
 def create_storyboard(
@@ -1678,7 +1678,7 @@ def create_concept_explainer(
                         "character": "theorist",
                         "pose": "whiteboard",
                         "prop": "chalk",
-                        "speech": "Phase difference is 2 pi n!",
+                        "speech": r"Phase difference is $2\pi n$!",
                     },
                     {
                         "character": "spectroscopist",
@@ -1688,7 +1688,7 @@ def create_concept_explainer(
                 ),
             ),
             ExplainerStep(
-                title="Powder Diffraction Pattern I(2theta)",
+                title=r"Powder Diffraction Pattern $I(2\theta)$",
                 badge="Observable",
                 body=(
                     "Atomic form factors $f_j(q)$ modulate peak intensities "

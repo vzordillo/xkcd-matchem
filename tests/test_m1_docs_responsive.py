@@ -40,6 +40,7 @@ EXPECTED_AUTOMODULES: tuple[str, ...] = (
     "xkcd_matchem.io.registry",
     "xkcd_matchem.layout.canvas",
     "xkcd_matchem.layout.comic",
+    "xkcd_matchem.layout.explainer",
     "xkcd_matchem.layout.export",
     "xkcd_matchem.layout.scroll",
     "xkcd_matchem.layout.templates",
@@ -72,13 +73,13 @@ EXPECTED_AUTOMODULES: tuple[str, ...] = (
 
 
 def test_toc_orders_tutorials_sequentially_and_nests_api_domains() -> None:
-    """_toc.yml orders tutorials 01..05 (Basic) and 06..15 (Advanced)."""
+    """_toc.yml orders tutorials 01..05 (Basic) and 06..16 (Advanced)."""
     toc_text = (BOOK_DIR / "_toc.yml").read_text(encoding="utf-8")
     tutorial_nums = [
         int(num)
         for num in re.findall(r"tutorials/(\d{2})_[A-Za-z0-9_]+", toc_text)
     ]
-    assert tutorial_nums == list(range(1, 16))
+    assert tutorial_nums == list(range(1, 17))
 
     basic_idx = toc_text.index("caption: Basic Usage")
     adv_idx = toc_text.index("caption: Advanced Usage")
@@ -96,7 +97,7 @@ def test_toc_orders_tutorials_sequentially_and_nests_api_domains() -> None:
         for num in re.findall(r"tutorials/(\d{2})_", adv_block)
     ]
     assert basic_nums == [1, 2, 3, 4, 5]
-    assert adv_nums == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert adv_nums == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
     for subpage in (
         "reference/api",
