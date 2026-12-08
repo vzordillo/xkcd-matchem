@@ -835,6 +835,7 @@ canvas#xm-canvas:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+__XM_EDITOR_CSS__
 </style>
 </head>
 <body>
@@ -865,6 +866,13 @@ canvas#xm-canvas:focus-visible {
           <button class="xm-btn" type="button" id="xm-reset-view" title="Reset camera (R)" aria-label="Reset camera viewpoint">Reset</button>
         </div>
         <button
+          class="xm-btn xm-mode-quick-btn"
+          type="button"
+          id="xm-mode-quick-btn"
+          aria-pressed="false"
+          title="Switch between Explore &amp; Style and Build &amp; Edit Structure"
+        >Edit</button>
+        <button
           class="xm-btn xm-views-toggle"
           type="button"
           id="xm-views-toggle"
@@ -880,6 +888,21 @@ canvas#xm-canvas:focus-visible {
           aria-expanded="true"
           title="Toggle studio controls drawer"
         >Controls</button>
+      </div>
+    </div>
+    <div class="xm-editor-toolbar" id="xm-editor-toolbar" role="toolbar" aria-label="Structure Editing Mode and History">
+      <div class="xm-mode-seg" role="tablist" aria-label="Studio Workspace Mode">
+        <button class="xm-btn xm-mode-tab active" type="button" id="xm-mode-explore" role="tab" aria-selected="true" aria-controls="xm-explore-pane">Explore &amp; Style</button>
+        <button class="xm-btn xm-mode-tab" type="button" id="xm-mode-edit" role="tab" aria-selected="false" aria-controls="xm-editor-pane">Build &amp; Edit Structure</button>
+      </div>
+      <div class="xm-history-bar" role="group" aria-label="Edit History and Viewport Selection">
+        <button class="xm-btn" type="button" id="xm-btn-undo" aria-label="Undo structure edit" title="Undo (Ctrl/Cmd+Z)" disabled>Undo</button>
+        <button class="xm-btn" type="button" id="xm-btn-redo" aria-label="Redo structure edit" title="Redo (Ctrl/Cmd+Shift+Z)" disabled>Redo</button>
+        <button class="xm-btn" type="button" id="xm-btn-reset-pristine" aria-label="Reset structure to pristine" title="Reset to Pristine" disabled>Reset to Pristine</button>
+        <button class="xm-btn" type="button" id="xm-btn-split-diff" aria-pressed="false" aria-label="Toggle Pristine versus Modified split view" title="Synchronized Pristine vs. Modified Split View">Split Diff</button>
+        <button class="xm-btn" type="button" id="xm-btn-multiselect" aria-pressed="false" aria-label="Toggle multi-atom selection mode" title="Touchscreen Multi-Select toggle (or Shift+Click)">Multi-Select</button>
+        <button class="xm-btn" type="button" id="xm-btn-box-select" aria-pressed="false" aria-label="Toggle spatial box region selection" title="Drag box on 3D canvas to select spatial region">Box Select</button>
+        <button class="xm-btn" type="button" id="xm-btn-clear-sel" aria-label="Clear atom selection" title="Clear atom selection">Clear</button>
       </div>
     </div>
     <div class="xm-scene-bar" id="xm-scene-bar" role="region" aria-label="Quick Scene Switcher" style="display:none;">
@@ -907,6 +930,8 @@ canvas#xm-canvas:focus-visible {
         aria-label="Interactive 3D scientific structure canvas. Use arrow keys to orbit, plus or minus to zoom, R to reset."
       ></canvas>
       <div class="xm-lod-badge" id="xm-lod-badge" style="display:none;" aria-live="polite"></div>
+      <div class="xm-rep-mode-badge" id="xm-rep-mode-badge" style="display:none;" aria-live="polite"></div>
+      <div class="xm-split-diff-badge" id="xm-split-diff-badge" role="status" aria-live="polite" style="display:none;"></div>
       <div class="xm-hint" id="xm-camera-readout">
         Drag: orbit | Shift+Drag: roll | Wheel: zoom | R: reset
       </div>
@@ -922,7 +947,7 @@ canvas#xm-canvas:focus-visible {
       <button class="xm-btn" type="button" id="xm-dl-png">Download PNG</button>
       <button class="xm-btn" type="button" id="xm-dl-svg">Download SVG</button>
       <button class="xm-btn" type="button" id="xm-open-file-btn">Open Structure File</button>
-      <input id="xm-file-input" type="file" accept=".xyz,.extxyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol" aria-label="Open structure file" style="display:none" />
+      <input id="xm-file-input" type="file" accept=".xyz,.extxyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol,.cube,.json" aria-label="Open structure file" style="display:none" />
       <span class="xm-status" id="xm-status" role="status" aria-live="polite"></span>
     </div>
   </div>
@@ -941,6 +966,11 @@ canvas#xm-canvas:focus-visible {
       </div>
     </div>
 
+    <div class="xm-sidebar-mode-bar" id="xm-sidebar-mode-bar" role="group" aria-label="Sidebar Mode Switcher">
+      <button class="xm-btn xm-side-mode-btn active" type="button" id="xm-side-mode-explore" aria-pressed="true">Explore &amp; Style</button>
+      <button class="xm-btn xm-side-mode-btn" type="button" id="xm-side-mode-edit" aria-pressed="false">Build &amp; Edit</button>
+    </div>
+
     <div class="xm-group" id="xm-sample-group" style="display:none;">
       <div class="xm-group-title">Bundled Samples</div>
       <div class="xm-row">
@@ -949,6 +979,9 @@ canvas#xm-canvas:focus-visible {
       </div>
     </div>
 
+    <div class="xm-editor-pane" id="xm-editor-pane" role="tabpanel" aria-labelledby="xm-mode-edit" style="display:none;"></div>
+
+    <div class="xm-explore-pane" id="xm-explore-pane" role="tabpanel" aria-labelledby="xm-mode-explore">
     <div class="xm-group" id="xm-traj-group" style="display:none;">
       <div class="xm-group-title">Trajectory Playback</div>
       <div class="xm-row">
@@ -1118,12 +1151,14 @@ canvas#xm-canvas:focus-visible {
       <div class="xm-group-title">Custom Element Colors</div>
       <div class="xm-swatches" id="xm-swatches"></div>
     </div>
+    </div>
 
     <div class="xm-group">
       <label class="xm-group-title" for="xm-py-preview">Reproducible Python Snippet</label>
       <textarea class="xm-codebox" id="xm-py-preview" aria-label="Reproducible Python snippet" readonly></textarea>
     </div>
   </div>
+  <div class="xm-ptable-modal" id="xm-ptable-modal" role="dialog" aria-modal="true" aria-labelledby="xm-ptable-title" aria-hidden="true" style="display:none;"></div>
 </div>
 
 <script>
@@ -1231,6 +1266,25 @@ canvas#xm-canvas:focus-visible {
 
   let cachedScene = null;
   let sceneDirty = true;
+
+  // Milestone 3 Structure & Defect Editor bridge hooks
+  const afterPaneRenderHooks = [];
+  const svgOverlayHooks = [];
+  const canvasClickHooks = [];
+  const boxSelectHooks = [];
+  const sampleChangeHooks = [];
+  let customPythonSnippetProvider = null;
+  let customUploadInterceptor = null;
+  let bridgeBoxSelectActive = false;
+  let activeBoxSelectRect = null;
+  const splitDiffState = {
+    enabled: false,
+    pristineStruct: null,
+    modifiedSiteIds: [],
+    addedSiteIds: [],
+    diffLabel: "",
+  };
+  let lastMainProjection = null;
 
   // Preallocated TypedArray hot-loop buffers for 1,000-5,000+ atom smooth orbit
   let atomCap = 0;
@@ -1968,47 +2022,74 @@ canvas#xm-canvas:focus-visible {
     return hbonds;
   }
 
-  function buildActiveSceneData() {
-    if (!sceneDirty && cachedScene) return cachedScene;
-    const hasCell = Boolean(baseData.cell);
+  function normalizeBondQuadruples(rawBonds) {
+    if (!Array.isArray(rawBonds)) return [];
+    return rawBonds.map((b) => {
+      if (Array.isArray(b)) {
+        return [
+          Number(b[0]) || 0,
+          Number(b[1]) || 0,
+          b[2] !== undefined ? Number(b[2]) : 1.0,
+          Array.isArray(b[3]) ? [b[3][0] | 0, b[3][1] | 0, b[3][2] | 0] : [0, 0, 0],
+        ];
+      }
+      const sh = Array.isArray(b.shift) ? b.shift : [0, 0, 0];
+      return [
+        Number(b.i) || 0,
+        Number(b.j) || 0,
+        b.order !== undefined ? Number(b.order) : 1.0,
+        [sh[0] | 0, sh[1] | 0, sh[2] | 0],
+      ];
+    });
+  }
+
+  function buildSceneForStruct(srcData) {
+    const hasCell = Boolean(srcData.cell);
+    const pbcArr = Array.isArray(srcData.pbc) ? srcData.pbc : [hasCell, hasCell, hasCell];
+    const srcSiteIds = Array.isArray(srcData.site_ids) ? srcData.site_ids : null;
     const [na, nb, nc] = hasCell ? state.supercell : [1, 1, 1];
     const cell = hasCell
       ? [
-          [baseData.cell[0][0] * na, baseData.cell[0][1] * na, baseData.cell[0][2] * na],
-          [baseData.cell[1][0] * nb, baseData.cell[1][1] * nb, baseData.cell[1][2] * nb],
-          [baseData.cell[2][0] * nc, baseData.cell[2][1] * nc, baseData.cell[2][2] * nc],
+          [srcData.cell[0][0] * na, srcData.cell[0][1] * na, srcData.cell[0][2] * na],
+          [srcData.cell[1][0] * nb, srcData.cell[1][1] * nb, srcData.cell[1][2] * nb],
+          [srcData.cell[2][0] * nc, srcData.cell[2][1] * nc, srcData.cell[2][2] * nc],
         ]
       : null;
 
-    let rawPos = baseData.positions.map((p) => p.slice());
+    let rawPos = (srcData.positions || []).map((p) => p.slice());
     let centerInfo = null;
     if (hasCell && state.centerInCell) {
-      centerInfo = centerInCellWithShiftJS(rawPos, baseData.cell, baseData.pbc);
+      centerInfo = centerInCellWithShiftJS(rawPos, srcData.cell, pbcArr);
       rawPos = centerInfo.positions;
     }
 
     const symbols = [];
     const positions = [];
     const siteMeta = [];
+    const resolveSiteId = (k) => (
+      srcSiteIds && srcSiteIds[k] !== undefined ? Number(srcSiteIds[k]) : k
+    );
     if (hasCell && (na > 1 || nb > 1 || nc > 1)) {
       for (let ia = 0; ia < na; ia++) {
         for (let ib = 0; ib < nb; ib++) {
           for (let ic = 0; ic < nc; ic++) {
             const shift = [
-              ia * baseData.cell[0][0] + ib * baseData.cell[1][0] + ic * baseData.cell[2][0],
-              ia * baseData.cell[0][1] + ib * baseData.cell[1][1] + ic * baseData.cell[2][1],
-              ia * baseData.cell[0][2] + ib * baseData.cell[1][2] + ic * baseData.cell[2][2],
+              ia * srcData.cell[0][0] + ib * srcData.cell[1][0] + ic * srcData.cell[2][0],
+              ia * srcData.cell[0][1] + ib * srcData.cell[1][1] + ic * srcData.cell[2][1],
+              ia * srcData.cell[0][2] + ib * srcData.cell[1][2] + ic * srcData.cell[2][2],
             ];
-            for (let k = 0; k < baseData.symbols.length; k++) {
-              symbols.push(baseData.symbols[k]);
+            for (let k = 0; k < srcData.symbols.length; k++) {
+              symbols.push(srcData.symbols[k]);
               positions.push([
                 rawPos[k][0] + shift[0],
                 rawPos[k][1] + shift[1],
                 rawPos[k][2] + shift[2],
               ]);
               siteMeta.push({
+                canonicalSiteId: resolveSiteId(k),
                 canonicalSiteIndex: k,
                 supercellIJK: [ia, ib, ic],
+                boundaryShift: [0, 0, 0],
                 isBoundaryGhost: false,
               });
             }
@@ -2016,12 +2097,14 @@ canvas#xm-canvas:focus-visible {
         }
       }
     } else {
-      for (let k = 0; k < baseData.symbols.length; k++) {
-        symbols.push(baseData.symbols[k]);
+      for (let k = 0; k < (srcData.symbols || []).length; k++) {
+        symbols.push(srcData.symbols[k]);
         positions.push(rawPos[k]);
         siteMeta.push({
+          canonicalSiteId: resolveSiteId(k),
           canonicalSiteIndex: k,
           supercellIJK: [0, 0, 0],
+          boundaryShift: [0, 0, 0],
           isBoundaryGhost: false,
         });
       }
@@ -2038,26 +2121,28 @@ canvas#xm-canvas:focus-visible {
         for (let k = 0; k < symbols.length; k++) {
           const srcMeta = siteMeta[k];
           const f = matVec3T(invCell, positions[k]).map((val, ax) => {
-            if (!baseData.pbc[ax]) return val;
+            if (!pbcArr[ax]) return val;
             let w = pyMod1(val);
             if (Math.abs(w - 1) <= tol || Math.abs(w) <= tol) w = 0;
             return w;
           });
           const opts = [0, 1, 2].map((ax) =>
-            baseData.pbc[ax] && f[ax] <= tol ? [0, 1] : [f[ax]]
+            pbcArr[ax] && f[ax] <= tol ? [0, 1] : [f[ax]]
           );
           for (const fx of opts[0]) {
             for (const fy of opts[1]) {
               for (const fz of opts[2]) {
-                const isGhost =
-                  (baseData.pbc[0] && f[0] <= tol && fx === 1) ||
-                  (baseData.pbc[1] && f[1] <= tol && fy === 1) ||
-                  (baseData.pbc[2] && f[2] <= tol && fz === 1);
+                const gx = (pbcArr[0] && f[0] <= tol && fx === 1) ? 1 : 0;
+                const gy = (pbcArr[1] && f[1] <= tol && fy === 1) ? 1 : 0;
+                const gz = (pbcArr[2] && f[2] <= tol && fz === 1) ? 1 : 0;
+                const isGhost = Boolean(gx || gy || gz);
                 bSyms.push(symbols[k]);
                 bPos.push(matVec3T(cell, [fx, fy, fz]));
                 bMeta.push({
+                  canonicalSiteId: srcMeta.canonicalSiteId,
                   canonicalSiteIndex: srcMeta.canonicalSiteIndex,
                   supercellIJK: srcMeta.supercellIJK,
+                  boundaryShift: [gx, gy, gz],
                   isBoundaryGhost: isGhost,
                 });
               }
@@ -2078,7 +2163,8 @@ canvas#xm-canvas:focus-visible {
       }
     }
 
-    const customBondCut = Math.abs(state.bondScale - (baseData.bond_scale || DEFAULT_BOND_SCALE)) > 1e-3;
+    const customBondCut = Math.abs(state.bondScale - (srcData.bond_scale || DEFAULT_BOND_SCALE)) > 1e-3;
+    const srcBonds = normalizeBondQuadruples(srcData.bonds);
     let bonds = [];
     if (addedBoundary) {
       bonds = inferBondsJS(symbols, positions, null, [false, false, false], state.bondScale);
@@ -2086,21 +2172,21 @@ canvas#xm-canvas:focus-visible {
       !customBondCut &&
       !state.centerInCell &&
       na === 1 && nb === 1 && nc === 1 &&
-      baseData.bonds && baseData.bonds.length
+      srcBonds.length
     ) {
-      bonds = baseData.bonds;
+      bonds = srcBonds;
     } else {
-      bonds = inferBondsJS(symbols, positions, cell, baseData.pbc, state.bondScale);
+      bonds = inferBondsJS(symbols, positions, cell, pbcArr, state.bondScale);
     }
 
     const hbonds = state.showHbonds ? inferHBondsJS(symbols, positions) : [];
 
     const polyhedra = [];
-    if (baseData.polyhedra && baseData.polyhedra.length) {
+    if (srcData.polyhedra && srcData.polyhedra.length) {
       const tileA = hasCell ? na : 1;
       const tileB = hasCell ? nb : 1;
       const tileC = hasCell ? nc : 1;
-      for (const poly of baseData.polyhedra) {
+      for (const poly of srcData.polyhedra) {
         let delta = [0, 0, 0];
         if (hasCell && state.centerInCell && centerInfo && centerInfo.inv && poly.vertices.length) {
           const c0 = [0, 0, 0];
@@ -2112,7 +2198,7 @@ canvas#xm-canvas:focus-visible {
           c0[2] /= poly.vertices.length;
           const fc = matVec3T(centerInfo.inv, c0);
           for (let ax = 0; ax < 3; ax++) {
-            if (baseData.pbc[ax]) {
+            if (pbcArr[ax]) {
               let w = pyMod1(fc[ax]);
               if (Math.abs(w - 1.0) <= 1e-9 || Math.abs(w) <= 1e-9) w = 0.0;
               w = pyMod1(w + centerInfo.shift[ax]);
@@ -2120,7 +2206,7 @@ canvas#xm-canvas:focus-visible {
               fc[ax] = w;
             }
           }
-          const c1 = matVec3T(baseData.cell, fc);
+          const c1 = matVec3T(srcData.cell, fc);
           delta = [c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]];
         }
         for (let ia = 0; ia < tileA; ia++) {
@@ -2128,9 +2214,9 @@ canvas#xm-canvas:focus-visible {
             for (let ic = 0; ic < tileC; ic++) {
               const tShift = hasCell
                 ? [
-                    delta[0] + ia * baseData.cell[0][0] + ib * baseData.cell[1][0] + ic * baseData.cell[2][0],
-                    delta[1] + ia * baseData.cell[0][1] + ib * baseData.cell[1][1] + ic * baseData.cell[2][1],
-                    delta[2] + ia * baseData.cell[0][2] + ib * baseData.cell[1][2] + ic * baseData.cell[2][2],
+                    delta[0] + ia * srcData.cell[0][0] + ib * srcData.cell[1][0] + ic * srcData.cell[2][0],
+                    delta[1] + ia * srcData.cell[0][1] + ib * srcData.cell[1][1] + ic * srcData.cell[2][1],
+                    delta[2] + ia * srcData.cell[0][2] + ib * srcData.cell[1][2] + ic * srcData.cell[2][2],
                   ]
                 : delta;
               polyhedra.push({
@@ -2149,12 +2235,12 @@ canvas#xm-canvas:focus-visible {
     }
 
     let vectors = null;
-    if (baseData.vectors && baseData.vectors.length === baseData.symbols.length) {
+    if (srcData.vectors && srcData.vectors.length === (srcData.symbols || []).length) {
       vectors = siteMeta.map((m) =>
-        m.isBoundaryGhost ? [0, 0, 0] : baseData.vectors[m.canonicalSiteIndex]
+        m.isBoundaryGhost ? [0, 0, 0] : srcData.vectors[m.canonicalSiteIndex]
       );
     }
-    const isosurfaces = (na === 1 && nb === 1 && nc === 1 && baseData.isosurfaces)
+    const isosurfaces = (na === 1 && nb === 1 && nc === 1 && srcData === baseData && baseData.isosurfaces)
       ? resolveActiveIsosurfaces() : [];
 
     const nAtoms = symbols.length;
@@ -2197,7 +2283,7 @@ canvas#xm-canvas:focus-visible {
       bondSh[3 * b + 2] = row[3][2];
     }
 
-    cachedScene = {
+    return {
       symbols,
       siteMeta,
       nCanonicalSites,
@@ -2207,7 +2293,7 @@ canvas#xm-canvas:focus-visible {
       positions,
       posFlat,
       cell,
-      pbc: baseData.pbc,
+      pbc: pbcArr,
       bonds,
       bondI,
       bondJ,
@@ -2218,6 +2304,11 @@ canvas#xm-canvas:focus-visible {
       vectors,
       isosurfaces,
     };
+  }
+
+  function buildActiveSceneData() {
+    if (!sceneDirty && cachedScene) return cachedScene;
+    cachedScene = buildSceneForStruct(baseData);
     sceneDirty = false;
     return cachedScene;
   }
@@ -2805,36 +2896,28 @@ canvas#xm-canvas:focus-visible {
     });
   }
 
-  function renderFrame() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const rect = canvasWrap.getBoundingClientRect();
-    const width = Math.max(rect.width, 120);
-    const height = Math.max(rect.height, 120);
-    const targetW = Math.round(width * dpr);
-    const targetH = Math.round(height * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const dark = isDarkBg(state.background);
-    const ink = dark ? "#F5F5F0" : "#111111";
-    ctx.fillStyle = state.background;
-    ctx.fillRect(0, 0, width, height);
-
-    const scene = buildActiveSceneData();
+  function renderScenePane(scene, vpX, vpY, vpW, vpH, recordMainProj, paneRole, dark, ink) {
+    const width = vpW;
+    const height = vpH;
     const {
       symbols, uniqueSyms, formula, positions, posFlat, cell,
       bonds, bondI, bondJ, bondOrd, bondSh, hbonds, polyhedra, vectors, isosurfaces,
     } = scene;
     const nAtoms = symbols.length;
-    if (!nAtoms) return;
-
+    if (!nAtoms) {
+      if (recordMainProj) lastMainProjection = null;
+      return { isLargeSystem: false, lodActive: false, nBonds: 0 };
+    }
     const isLargeSystem = Boolean(
       (currentSample.perf && currentSample.perf.largeSystem) || nAtoms >= LARGE_SYSTEM_THRESHOLD
     );
     const lodActive = (isDragging || isWheelInteracting) && nAtoms >= LARGE_SYSTEM_THRESHOLD && !state.alwaysFullDetail;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(vpX, vpY, vpW, vpH);
+    ctx.clip();
+    ctx.translate(vpX, vpY);
 
     const pivot = [0, 0, 0];
     if (cell && state.cellMode !== "off") {
@@ -3262,8 +3345,151 @@ canvas#xm-canvas:focus-visible {
     if (state.showLegend) {
       drawInlineLegend(uniqueSyms, width, height - 18, ink);
     }
-    updateLodBadge(isLargeSystem, lodActive, scene.nCanonicalSites, nBonds, dark);
-    updateMetaUI(uniqueSyms, formula, scene.nCanonicalSites, scene.nBoundaryGhosts, cell, lodActive);
+
+    if (recordMainProj) {
+      const absSX = new Float32Array(nAtoms);
+      const absSY = new Float32Array(nAtoms);
+      for (let i = 0; i < nAtoms; i++) {
+        absSX[i] = screenX[i] + vpX;
+        absSY[i] = screenY[i] + vpY;
+      }
+      lastMainProjection = {
+        scene,
+        nAtoms,
+        vpX,
+        vpY,
+        vpW,
+        vpH,
+        pxPerA,
+        midX,
+        midY,
+        cx,
+        cy,
+        pivot,
+        basis,
+        sceneSpan,
+        screenX: absSX,
+        screenY: absSY,
+        localScreenX: screenX.slice(0, nAtoms),
+        localScreenY: screenY.slice(0, nAtoms),
+        projX: projX.slice(0, nAtoms),
+        projY: projY.slice(0, nAtoms),
+        projZ: projZ.slice(0, nAtoms),
+        atomRadBuf: atomRadBuf.slice(0, nAtoms),
+        siteMeta: scene.siteMeta,
+        dark,
+        ink,
+      };
+    }
+
+    for (let hIdx = 0; hIdx < afterPaneRenderHooks.length; hIdx++) {
+      afterPaneRenderHooks[hIdx]({
+        ctx,
+        scene,
+        paneRole,
+        nAtoms,
+        vpX,
+        vpY,
+        vpW,
+        vpH,
+        pxPerA,
+        midX,
+        midY,
+        cx,
+        cy,
+        pivot,
+        basis,
+        sceneSpan,
+        screenX,
+        screenY,
+        projX,
+        projY,
+        projZ,
+        atomRadBuf,
+        siteMeta: scene.siteMeta,
+        toScreen,
+        projectPoint3,
+        dark,
+        ink,
+        lodActive,
+      });
+    }
+    ctx.restore();
+    return { isLargeSystem, lodActive, nBonds, formula };
+  }
+
+  function renderFrame() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const rect = canvasWrap.getBoundingClientRect();
+    const width = Math.max(rect.width, 120);
+    const height = Math.max(rect.height, 120);
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const dark = isDarkBg(state.background);
+    const ink = dark ? "#F5F5F0" : "#111111";
+    ctx.fillStyle = state.background;
+    ctx.fillRect(0, 0, width, height);
+
+    const scene = buildActiveSceneData();
+    let paneStats = { isLargeSystem: false, lodActive: false, nBonds: scene.bonds.length };
+
+    if (splitDiffState.enabled && splitDiffState.pristineStruct) {
+      const pristineScene = buildSceneForStruct(splitDiffState.pristineStruct);
+      const sideBySide = window.innerWidth >= 768 && width >= 480;
+      if (sideBySide) {
+        const halfW = Math.floor(width * 0.5);
+        renderScenePane(pristineScene, 0, 0, halfW, height, false, "pristine", dark, ink);
+        paneStats = renderScenePane(scene, halfW, 0, width - halfW, height, true, "modified", dark, ink);
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([6, 4]);
+        ctx.moveTo(halfW, 0);
+        ctx.lineTo(halfW, height);
+        ctx.strokeStyle = dark ? "rgba(148,163,184,0.65)" : "rgba(71,85,105,0.55)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const halfH = Math.floor(height * 0.5);
+        renderScenePane(pristineScene, 0, 0, width, halfH, false, "pristine", dark, ink);
+        paneStats = renderScenePane(scene, 0, halfH, width, height - halfH, true, "modified", dark, ink);
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([6, 4]);
+        ctx.moveTo(0, halfH);
+        ctx.lineTo(width, halfH);
+        ctx.strokeStyle = dark ? "rgba(148,163,184,0.65)" : "rgba(71,85,105,0.55)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      paneStats = renderScenePane(scene, 0, 0, width, height, true, "single", dark, ink);
+    }
+
+    if (activeBoxSelectRect) {
+      const bx0 = Math.min(activeBoxSelectRect.x0, activeBoxSelectRect.x1);
+      const by0 = Math.min(activeBoxSelectRect.y0, activeBoxSelectRect.y1);
+      const bw = Math.abs(activeBoxSelectRect.x1 - activeBoxSelectRect.x0);
+      const bh = Math.abs(activeBoxSelectRect.y1 - activeBoxSelectRect.y0);
+      ctx.save();
+      ctx.fillStyle = "rgba(37, 99, 235, 0.14)";
+      ctx.fillRect(bx0, by0, bw, bh);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = dark ? "#93C5FD" : "#1D4ED8";
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(bx0, by0, bw, bh);
+      ctx.restore();
+    }
+
+    updateLodBadge(paneStats.isLargeSystem, paneStats.lodActive, scene.nCanonicalSites, paneStats.nBonds, dark);
+    updateMetaUI(scene.uniqueSyms, scene.formula, scene.nCanonicalSites, scene.nBoundaryGhosts, scene.cell, paneStats.lodActive);
   }
 
   function updateLodBadge(isLargeSystem, lodActive, nAtoms, nBonds, dark) {
@@ -3629,6 +3855,21 @@ canvas#xm-canvas:focus-visible {
   }
 
   function buildPythonSnippet() {
+    if (typeof customPythonSnippetProvider === "function") {
+      const customCode = customPythonSnippetProvider({
+        sample: currentSample,
+        baseData,
+        state,
+        defaultBuilder: buildDefaultPythonSnippet,
+      });
+      if (typeof customCode === "string" && customCode.length > 0) {
+        return customCode;
+      }
+    }
+    return buildDefaultPythonSnippet();
+  }
+
+  function buildDefaultPythonSnippet() {
     const sampleName = currentSample.source_sample || currentSample.name || "structure.cif";
     const palExpr = buildEffectivePaletteExpr();
     const presetCfg = PRESETS_TABLE[state.preset] || PRESETS_TABLE.classic;
@@ -4270,6 +4511,24 @@ canvas#xm-canvas:focus-visible {
         parts.push(`<text x="${(lx + 2).toFixed(1)}" y="${(ly + 1).toFixed(1)}" fill="${ink}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="15" dominant-baseline="central">${escXml(sym)}</text>`);
       });
     }
+    for (let hIdx = 0; hIdx < svgOverlayHooks.length; hIdx++) {
+      const extraSvg = svgOverlayHooks[hIdx]({
+        scene,
+        proj,
+        sc,
+        pxPerA,
+        w,
+        h,
+        dark,
+        ink,
+        escXml,
+        splitDiffState,
+        buildSceneForStruct,
+        visualRadius,
+        elementColor,
+      });
+      if (extraSvg) parts.push(extraSvg);
+    }
     parts.push("</svg>");
     return parts.join("\n");
   }
@@ -4509,7 +4768,40 @@ canvas#xm-canvas:focus-visible {
   }
 
   function parseUploadedFile(name, text) {
+    if (typeof customUploadInterceptor === "function") {
+      const intercepted = customUploadInterceptor(name, text);
+      if (intercepted) return intercepted;
+    }
+    const crystIO = (typeof globalThis !== "undefined" && globalThis.XMCrystIO) || null;
     const low = name.toLowerCase();
+    if (
+      crystIO &&
+      typeof crystIO.parseStructureTextJS === "function" &&
+      !low.endsWith(".sdf") &&
+      !low.endsWith(".mol")
+    ) {
+      const parsed = crystIO.parseStructureTextJS(name, text, {
+        elementsTable: ELEM_TABLE,
+        spacegroupsTable: PAYLOAD.spacegroups_table || {},
+      });
+      if (parsed && Array.isArray(parsed.symbols)) {
+        const isPer = Boolean(parsed.cell && parsed.pbc && (parsed.pbc[0] || parsed.pbc[1] || parsed.pbc[2]));
+        const normBonds = normalizeBondQuadruples(parsed.bonds);
+        return Object.assign({}, parsed, {
+          name: parsed.name || name,
+          source_sample: name,
+          show_cell: parsed.show_cell !== undefined ? parsed.show_cell : isPer,
+          boundary_atoms: parsed.boundary_atoms !== undefined ? parsed.boundary_atoms : isPer,
+          bonds: normBonds,
+          perf: {
+            atomCount: parsed.symbols.length,
+            bondCount: normBonds.length,
+            largeSystem: parsed.symbols.length >= LARGE_SYSTEM_THRESHOLD,
+            autoLod: parsed.symbols.length >= 500,
+          },
+        });
+      }
+    }
     const lines = text.replace(/\r/g, "").split("\n");
     if (low.endsWith(".xyz") || low.endsWith(".extxyz")) {
       const n = parseInt(lines[0].trim(), 10);
@@ -4810,8 +5102,15 @@ canvas#xm-canvas:focus-visible {
   syncIframeTouchGuardUI();
 
   let dragging = false, lastX = 0, lastY = 0;
+  let pointerDownX = 0, pointerDownY = 0, maxPointerTravel = 0;
+  let pointerDownShift = false, pointerDownAlt = false, pointerDownType = "mouse";
   const activeTouchPointers = new Map();
   let lastPinchDist = 0;
+
+  function canvasLocalCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return [clientX - rect.left, clientY - rect.top];
+  }
 
   function settleInteractiveLod() {
     if (lodSettleTimer !== null) {
@@ -4826,14 +5125,17 @@ canvas#xm-canvas:focus-visible {
   }
 
   function finishPointerDrag(e) {
+    const hadSingleDrag = dragging && activeTouchPointers.size <= 1;
     if (e && e.pointerId !== undefined) {
       activeTouchPointers.delete(e.pointerId);
     }
     if (activeTouchPointers.size < 2) {
       lastPinchDist = 0;
     }
-    if (!dragging && !isDragging) return;
+    if (!dragging && !isDragging && !activeBoxSelectRect) return;
     if (activeTouchPointers.size === 0) {
+      const finalBox = activeBoxSelectRect;
+      activeBoxSelectRect = null;
       dragging = false;
       isDragging = false;
       if (lodSettleTimer !== null) {
@@ -4841,6 +5143,35 @@ canvas#xm-canvas:focus-visible {
         lodSettleTimer = null;
       }
       renderFrame();
+      if (finalBox && e && e.type === "pointerup") {
+        const bw = Math.abs(finalBox.x1 - finalBox.x0);
+        const bh = Math.abs(finalBox.y1 - finalBox.y0);
+        if (bw >= 4 && bh >= 4) {
+          for (const fn of boxSelectHooks) {
+            fn(finalBox, { shiftKey: Boolean(e.shiftKey || pointerDownShift) });
+          }
+          return;
+        }
+      }
+      if (hadSingleDrag && maxPointerTravel < 5 && e && e.type === "pointerup") {
+        const [cxLocal, cyLocal] = canvasLocalCoords(
+          e.clientX !== undefined ? e.clientX : pointerDownX,
+          e.clientY !== undefined ? e.clientY : pointerDownY
+        );
+        for (const fn of canvasClickHooks) {
+          fn({
+            clientX: e.clientX !== undefined ? e.clientX : pointerDownX,
+            clientY: e.clientY !== undefined ? e.clientY : pointerDownY,
+            canvasX: cxLocal,
+            canvasY: cyLocal,
+            shiftKey: Boolean(e.shiftKey || pointerDownShift),
+            altKey: Boolean(e.altKey || pointerDownAlt),
+            ctrlKey: Boolean(e.ctrlKey),
+            metaKey: Boolean(e.metaKey),
+            pointerType: pointerDownType,
+          });
+        }
+      }
     }
   }
 
@@ -4857,6 +5188,7 @@ canvas#xm-canvas:focus-visible {
         lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         dragging = false;
         isDragging = true;
+        maxPointerTravel = 999;
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -4865,9 +5197,21 @@ canvas#xm-canvas:focus-visible {
       }
     }
     dragging = true;
-    isDragging = true;
+    pointerDownX = e.clientX;
+    pointerDownY = e.clientY;
     lastX = e.clientX;
     lastY = e.clientY;
+    maxPointerTravel = 0;
+    pointerDownShift = Boolean(e.shiftKey);
+    pointerDownAlt = Boolean(e.altKey);
+    pointerDownType = e.pointerType || "mouse";
+    if (bridgeBoxSelectActive) {
+      const [bx, by] = canvasLocalCoords(e.clientX, e.clientY);
+      activeBoxSelectRect = { x0: bx, y0: by, x1: bx, y1: by };
+      isDragging = false;
+    } else {
+      isDragging = false;
+    }
     if (lodSettleTimer !== null) {
       clearTimeout(lodSettleTimer);
       lodSettleTimer = null;
@@ -4892,6 +5236,19 @@ canvas#xm-canvas:focus-visible {
       }
     }
     if (!dragging) return;
+    const travel = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+    if (travel > maxPointerTravel) maxPointerTravel = travel;
+    if (bridgeBoxSelectActive && activeBoxSelectRect) {
+      const [bx, by] = canvasLocalCoords(e.clientX, e.clientY);
+      activeBoxSelectRect.x1 = bx;
+      activeBoxSelectRect.y1 = by;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      scheduleInteractiveRender();
+      return;
+    }
+    if (maxPointerTravel < 4) return;
+    isDragging = true;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     lastX = e.clientX; lastY = e.clientY;
     if (e.shiftKey) state.roll += dx * 0.45;
@@ -5311,6 +5668,9 @@ canvas#xm-canvas:focus-visible {
     invalidateScene();
     syncControlInputs();
     syncTrajectoryControls();
+    for (const fn of sampleChangeHooks) {
+      fn(currentSample, baseData, Boolean(isUpload));
+    }
     renderFrame();
   }
 
@@ -5506,6 +5866,204 @@ canvas#xm-canvas:focus-visible {
   });
   window.addEventListener("resize", scheduleResizeRedraw);
 
+  function hitTestProjectedSphere(canvasX, canvasY) {
+    const proj = lastMainProjection;
+    if (!proj || !proj.nAtoms) return null;
+    let bestIdx = -1;
+    let bestZ = -Infinity;
+    for (let k = 0; k < proj.nAtoms; k++) {
+      const sx = proj.screenX[k];
+      const sy = proj.screenY[k];
+      const radPx = Math.max(9.0, proj.atomRadBuf[k] * proj.pxPerA + 3.0);
+      const dx = canvasX - sx;
+      const dy = canvasY - sy;
+      if (dx * dx + dy * dy <= radPx * radPx) {
+        if (proj.projZ[k] >= bestZ) {
+          bestZ = proj.projZ[k];
+          bestIdx = k;
+        }
+      }
+    }
+    if (bestIdx < 0) return null;
+    const meta = proj.siteMeta[bestIdx] || {
+      canonicalSiteId: bestIdx,
+      canonicalSiteIndex: bestIdx,
+      supercellIJK: [0, 0, 0],
+      boundaryShift: [0, 0, 0],
+      isBoundaryGhost: false,
+    };
+    return {
+      renderIndex: bestIdx,
+      screenX: proj.screenX[bestIdx],
+      screenY: proj.screenY[bestIdx],
+      projZ: proj.projZ[bestIdx],
+      radiusPx: Math.max(2.0, proj.atomRadBuf[bestIdx] * proj.pxPerA),
+      symbol: proj.scene.symbols[bestIdx],
+      position: proj.scene.positions[bestIdx],
+      siteMeta: meta,
+    };
+  }
+
+  function applyEditedStructToBase(nextStruct, opts) {
+    const options = opts || {};
+    const hadCell = Boolean(baseData.cell);
+    const nextHasCell = Boolean(nextStruct.cell);
+    baseData.symbols = (nextStruct.symbols || []).slice();
+    baseData.positions = (nextStruct.positions || []).map((p) => [
+      Number(p[0]), Number(p[1]), Number(p[2]),
+    ]);
+    baseData.cell = nextHasCell
+      ? nextStruct.cell.map((r) => [Number(r[0]), Number(r[1]), Number(r[2])])
+      : null;
+    baseData.pbc = Array.isArray(nextStruct.pbc)
+      ? [Boolean(nextStruct.pbc[0]), Boolean(nextStruct.pbc[1]), Boolean(nextStruct.pbc[2])]
+      : [nextHasCell, nextHasCell, nextHasCell];
+    baseData.site_ids = Array.isArray(nextStruct.site_ids)
+      ? nextStruct.site_ids.map(Number)
+      : baseData.symbols.map((_, i) => i);
+    baseData.occupancies = nextStruct.occupancies ? nextStruct.occupancies.slice() : null;
+    baseData.site_species = nextStruct.site_species
+      ? JSON.parse(JSON.stringify(nextStruct.site_species))
+      : null;
+    baseData.selective_dynamics = nextStruct.selective_dynamics
+      ? nextStruct.selective_dynamics.map((r) => [Boolean(r[0]), Boolean(r[1]), Boolean(r[2])])
+      : null;
+    baseData.atom_labels = nextStruct.atom_labels ? nextStruct.atom_labels.slice() : null;
+    baseData.charges = nextStruct.charges ? nextStruct.charges.slice() : null;
+    baseData.magnetic_moments = nextStruct.magnetic_moments !== undefined
+      ? JSON.parse(JSON.stringify(nextStruct.magnetic_moments))
+      : null;
+    baseData.velocities = nextStruct.velocities
+      ? nextStruct.velocities.map((r) => r.slice())
+      : null;
+    baseData.forces = nextStruct.forces ? nextStruct.forces.map((r) => r.slice()) : null;
+    baseData.energies = Object.assign({}, nextStruct.energies || {});
+    baseData.metadata = JSON.parse(JSON.stringify(nextStruct.metadata || {}));
+    baseData.bonds = normalizeBondQuadruples(nextStruct.bonds || []);
+    if (options.clearPolyhedra !== false) {
+      baseData.polyhedra = [];
+      if (state.style === "polyhedra") {
+        state.style = "ball_and_stick";
+        const stSel = document.getElementById("xm-style");
+        if (stSel) stSel.value = "ball_and_stick";
+      }
+    }
+    if (options.clearIsosurfaces) {
+      baseData.isosurfaces = [];
+      baseData.iso_grid = null;
+    }
+    if (options.resetViewSupercell) {
+      state.supercell = [1, 1, 1];
+      ["xm-na", "xm-nb", "xm-nc"].forEach((cid) => {
+        const inp = document.getElementById(cid);
+        if (inp) inp.value = "1";
+      });
+    }
+    if (!hadCell && nextHasCell) {
+      if (state.cellMode === "off") state.cellMode = "box";
+      if (state.axesMode === "off") state.axesMode = "edges";
+      state.boundaryAtoms = Boolean(baseData.pbc[0] || baseData.pbc[1] || baseData.pbc[2]);
+      syncControlInputs();
+    } else if (hadCell && !nextHasCell) {
+      state.cellMode = "off";
+      state.axesMode = "off";
+      state.boundaryAtoms = false;
+      syncControlInputs();
+    }
+    if (nextStruct.name) {
+      currentSample.name = nextStruct.name;
+    }
+    invalidateScene();
+    renderFrame();
+  }
+
+  const studioBridge = {
+    getPayload: () => PAYLOAD,
+    getSamples: () => samples,
+    getCurrentSample: () => currentSample,
+    getBaseData: () => baseData,
+    getState: () => state,
+    getCanvas: () => canvas,
+    getContext: () => ctx,
+    getActiveScene: () => buildActiveSceneData(),
+    getProjection: () => lastMainProjection,
+    cloneStruct,
+    inv3x3,
+    matVec3T,
+    dot3,
+    cross3,
+    norm3,
+    elementColor,
+    visualRadius,
+    isDarkBg,
+    formatFormulaJS,
+    extractIsoMeshJS,
+    hitTestCanvasClient(clientX, clientY) {
+      const [cxLocal, cyLocal] = canvasLocalCoords(clientX, clientY);
+      return hitTestProjectedSphere(cxLocal, cyLocal);
+    },
+    hitTestProjectedSphere,
+    rebuildActiveScene() {
+      invalidateScene();
+      renderFrame();
+    },
+    requestRender() {
+      renderFrame();
+    },
+    updateEditedStructure: applyEditedStructToBase,
+    loadUploadedSample(structObj, isUpload = true) {
+      syncSceneChips(-1);
+      const sel = document.getElementById("xm-sample-select");
+      if (sel) sel.selectedIndex = -1;
+      applySampleState(structObj, isUpload);
+    },
+    setSidebarOpen,
+    setSheetSnap,
+    isSidebarOpen: () => sidebarOpen,
+    setBoxSelectMode(active) {
+      bridgeBoxSelectActive = Boolean(active);
+      activeBoxSelectRect = null;
+      canvas.style.cursor = bridgeBoxSelectActive ? "crosshair" : "grab";
+    },
+    getBoxSelectMode: () => bridgeBoxSelectActive,
+    setSplitDiffState(nextCfg) {
+      Object.assign(splitDiffState, nextCfg || {});
+      renderFrame();
+    },
+    getSplitDiffState: () => splitDiffState,
+    onAfterPaneRender(fn) {
+      afterPaneRenderHooks.push(fn);
+    },
+    onExportSVGOverlay(fn) {
+      svgOverlayHooks.push(fn);
+    },
+    onCanvasClick(fn) {
+      canvasClickHooks.push(fn);
+    },
+    onBoxSelect(fn) {
+      boxSelectHooks.push(fn);
+    },
+    onSampleChange(fn) {
+      sampleChangeHooks.push(fn);
+    },
+    setPythonSnippetProvider(fn) {
+      customPythonSnippetProvider = fn;
+      const pyEl = document.getElementById("xm-py-preview");
+      if (pyEl) pyEl.value = buildPythonSnippet();
+    },
+    setUploadInterceptor(fn) {
+      customUploadInterceptor = fn;
+    },
+    refreshPythonSnippet() {
+      const pyEl = document.getElementById("xm-py-preview");
+      if (pyEl) pyEl.value = buildPythonSnippet();
+    },
+    buildPythonSnippet,
+    buildDefaultPythonSnippet,
+  };
+  if (typeof window !== "undefined") window.XMStudioBridge = studioBridge;
+  if (typeof globalThis !== "undefined") globalThis.XMStudioBridge = studioBridge;
+
   // Auto-collapse sidebar on narrow viewports (<= 780px) on initial load
   setSidebarOpen(window.innerWidth > NARROW_BREAKPOINT);
   syncControlInputs();
@@ -5515,6 +6073,7 @@ canvas#xm-canvas:focus-visible {
     shellEl.classList.add("xm-ready");
   });
 })();
+__XM_EDITOR_JS__
 </script>
 </body>
 </html>

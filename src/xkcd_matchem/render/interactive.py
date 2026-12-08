@@ -19,7 +19,9 @@ import base64
 from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
+import functools
 import html
+import importlib
 import importlib.resources
 import json
 import pathlib
@@ -32,6 +34,7 @@ from matplotlib import axes as maxes
 import numpy as np
 
 from xkcd_matchem.core import bonding
+from xkcd_matchem.core import editor
 from xkcd_matchem.core import electronic
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
@@ -46,6 +49,20 @@ from xkcd_matchem.render import artistic3d
 from xkcd_matchem.style import fonts
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
+
+
+try:
+    _PAYLOAD_EXT: Any = importlib.import_module(
+        "xkcd_matchem.render._interactive_payload"
+    )
+except ImportError:
+    _PAYLOAD_EXT = None
+
+_EDITOR_JS_ASSETS: tuple[str, ...] = (
+    "templates/studio_crystallography_io.js",
+    "templates/studio_editor_session.js",
+    "templates/studio_editor_ui.js",
+)
 
 
 _LARGE_SYSTEM_ATOM_THRESHOLD = 400
@@ -613,6 +630,7 @@ def serialize_structure(
         out["category"] = category
     if description is not None:
         out["description"] = description
+    out.update(_serialize_editor_fields_compat(atoms_obj))
     _attach_studio_extras(
         out,
         atoms_obj,
@@ -1305,6 +1323,119 @@ def _build_viewer_tables() -> (
     return elem_table, pal_tables, presets_table
 
 
+_EDITOR_FIELD_KEYS: tuple[str, ...] = (
+    "site_ids", "occupancies", "site_species", "selective_dynamics",
+    "atom_labels", "charges", "magnetic_moments", "velocities", "forces",
+    "energies", "metadata",
+)
+
+
+def _read_optional_template(rel_path: str) -> str:
+    """Reads an optional template asset from ``xkcd_matchem.data``."""
+    try:
+        ref = importlib.resources.files("xkcd_matchem.data").joinpath(rel_path)
+        return ref.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def _serialize_editor_fields_compat(
+    atoms_obj: structure.AtomsData,
+) -> dict[str, Any]:
+    """Serializes M2/M3 lineage, occupancy, and dynamics fields cleanly."""
+    if _PAYLOAD_EXT is not None and hasattr(
+        _PAYLOAD_EXT, "serialize_editor_fields"
+    ):
+        res: dict[str, Any] = _PAYLOAD_EXT.serialize_editor_fields(atoms_obj)
+        return res
+    raw = editor.atoms_to_dict(atoms_obj)
+    out = {k: raw.get(k) for k in _EDITOR_FIELD_KEYS}
+    if out["site_ids"] is None:
+        out["site_ids"] = list(range(len(atoms_obj)))
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _fallback_periodic_table() -> list[dict[str, Any]]:
+    """Builds compact 118-element IUPAC grid records when helper is absent."""
+    rows: list[dict[str, Any]] = []
+    for z_num, rec in sorted(elements.ELEMENTS_BY_Z.items()):
+        row_idx, col_idx = (
+            (8, z_num - 54)
+            if 57 <= z_num <= 71
+            else (9, z_num - 86)
+            if 89 <= z_num <= 103
+            else (int(rec.period), int(rec.group))
+        )
+        en_val = (
+            round(float(rec.electronegativity), 3)
+            if rec.electronegativity is not None
+            else None
+        )
+        rows.append(
+            {
+                "z": int(z_num),
+                "symbol": rec.symbol,
+                "name": rec.name,
+                "row": row_idx,
+                "col": col_idx,
+                "category": rec.family,
+                "block": rec.block,
+                "mass": round(float(rec.atomic_mass), 4),
+                "cov": round(float(rec.covalent_radius), 4),
+                "vdw": round(float(rec.vdw_radius), 4),
+                "en": en_val,
+            }
+        )
+    return rows
+
+
+def _render_viewer_html_document(
+    active_payload: dict[str, Any],
+    samples: Sequence[dict[str, Any]] | None,
+) -> str:
+    """Assembles ``viewer.html`` with payload tables and M3 editor bundles."""
+    elem_table, pal_tables, presets_table = _build_viewer_tables()
+    sg_table: dict[str, Any] = (
+        _PAYLOAD_EXT.build_spacegroup_payload()
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "build_spacegroup_payload")
+        else {}
+    )
+    ptable: list[dict[str, Any]] = (
+        _PAYLOAD_EXT.build_periodic_table_payload()
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "build_periodic_table_payload")
+        else _fallback_periodic_table()
+    )
+    payload = {
+        "active": active_payload,
+        "samples": list(samples) if samples is not None else [active_payload],
+        "elements_table": elem_table,
+        "palettes": pal_tables,
+        "presets_table": presets_table,
+        "spacegroups_table": sg_table,
+        "periodic_table": ptable,
+    }
+    template = _read_optional_template("templates/viewer.html")
+    editor_css = _read_optional_template("templates/studio_editor_ui.css")
+    raw_js = "\n;\n".join(
+        p for p in (_read_optional_template(r) for r in _EDITOR_JS_ASSETS) if p
+    )
+    editor_js = re.sub(r"</script>", r"<\\/script>", raw_js, flags=re.I)
+    safe_font = _safe_css_font_family(
+        fonts.get_default_font() or "Patrick Hand"
+    )
+    return (
+        template.replace("__XM_TITLE__", _build_page_title(active_payload))
+        .replace("__XM_FONT_CSS__", _build_font_css(safe_font))
+        .replace("__XM_FONT_FAMILY__", html.escape(safe_font, quote=True))
+        .replace("__XM_EDITOR_CSS__", editor_css)
+        .replace("__XM_PAYLOAD__", _safe_json_for_script(payload))
+        .replace("__XM_EDITOR_JS__", editor_js)
+    )
+
+
 def build_interactive_html(
     atoms: (
         structure.AtomsData
@@ -1364,28 +1495,7 @@ def build_interactive_html(
         preset=preset,
         bond_scale=bond_scale,
     )
-    elem_table, pal_tables, presets_table = _build_viewer_tables()
-    payload = {
-        "active": active_payload,
-        "samples": list(samples) if samples is not None else [active_payload],
-        "elements_table": elem_table,
-        "palettes": pal_tables,
-        "presets_table": presets_table,
-    }
-    template = (
-        importlib.resources.files("xkcd_matchem.data")
-        .joinpath("templates/viewer.html")
-        .read_text(encoding="utf-8")
-    )
-    safe_font = _safe_css_font_family(
-        fonts.get_default_font() or "Patrick Hand"
-    )
-    return (
-        template.replace("__XM_TITLE__", _build_page_title(active_payload))
-        .replace("__XM_FONT_CSS__", _build_font_css(safe_font))
-        .replace("__XM_FONT_FAMILY__", html.escape(safe_font, quote=True))
-        .replace("__XM_PAYLOAD__", _safe_json_for_script(payload))
-    )
+    return _render_viewer_html_document(active_payload, samples)
 
 
 def _active_sample_filename(
