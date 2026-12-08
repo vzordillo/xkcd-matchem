@@ -24,10 +24,15 @@ from matplotlib import figure
 
 
 def _unsketch_canvas_patches(fig: figure.Figure) -> None:
-    """Disables path sketch on figure, subfigure, and axes background frames."""
+    """Disables path sketch on figure, subfigure, axes, and legend frames."""
     fig.patch.set_sketch_params(0.0, 0.0, 0.0)
     for ax in fig.get_axes():
         ax.patch.set_sketch_params(0.0, 0.0, 0.0)
+        leg = ax.get_legend()
+        if leg is not None:
+            frame = leg.get_frame()
+            if frame is not None:
+                frame.set_sketch_params(0.0, 0.0, 0.0)
     for subfig in getattr(fig, "subfigs", ()):
         _unsketch_canvas_patches(subfig)
 

@@ -25,6 +25,7 @@ import numpy as np
 
 from xkcd_matchem.core import geometry
 from xkcd_matchem.style import palettes
+from xkcd_matchem.style import theme
 
 
 _CELL_EDGE_PAIRS: tuple[tuple[int, int, str], ...] = (
@@ -60,16 +61,13 @@ def darken_hex(color: str, amount: float = 0.35) -> str:
 
 
 def contrast_text_color(bg_color: str) -> str:
-    """Returns dark ink or pure white depending on background luminance."""
-    r, g, b = mcolors.to_rgb(bg_color)
-    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-    return palettes.INK if lum > 0.45 else "#FFFFFF"
+    """Returns dark ink or pure white depending on WCAG contrast."""
+    return theme.best_contrast_text(bg_color)
 
 
 def is_dark_color(color: str) -> bool:
-    """Returns True when a color has dark perceptual luminance (< 0.35)."""
-    r, g, b = mcolors.to_rgb(color)
-    return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.35
+    """Returns True when a color has dark WCAG relative luminance (< 0.18)."""
+    return theme.relative_luminance(color) < 0.18
 
 
 def muted_surface_color(bg_color: str) -> str:
@@ -78,16 +76,8 @@ def muted_surface_color(bg_color: str) -> str:
 
 
 def ensure_readable_text_color(fg_color: str, bg_color: str) -> str:
-    """Adjusts ``fg_color`` to maintain high contrast against ``bg_color``."""
-    rf, gf, bf = mcolors.to_rgb(fg_color)
-    lum_fg = 0.2126 * rf + 0.7152 * gf + 0.0722 * bf
-    if is_dark_color(bg_color):
-        if lum_fg < 0.32:
-            return lighten_hex(fg_color, 0.58)
-        return fg_color
-    if lum_fg > 0.70:
-        return darken_hex(fg_color, 0.48)
-    return fg_color
+    """Adjusts ``fg_color`` to maintain WCAG contrast against ``bg_color``."""
+    return theme.ensure_wcag_color(fg_color, bg_color)
 
 
 def resolve_ink(color: str | None = None) -> str:
@@ -639,6 +629,122 @@ def _draw_edge_axis_labels(
         )
 
 
+def _foreshortened_label_unit(
+    vecs: np.ndarray,
+    idx: int,
+) -> tuple[float, float]:
+    """Finds open angular direction away from the other two triad vectors."""
+    vx, vy = float(vecs[idx, 0]), float(vecs[idx, 1])
+    other_angles = [
+        math.atan2(float(vecs[j, 1]), float(vecs[j, 0]))
+        for j in range(len(vecs))
+        if j != idx
+        and math.hypot(float(vecs[j, 0]), float(vecs[j, 1])) > 1e-4
+    ]
+    if not other_angles:
+        seg = math.hypot(vx, vy)
+        return (vx / seg, vy / seg) if seg > 1e-6 else (0.0, 1.0)
+    best_ang = (
+        math.atan2(vy, vx) if math.hypot(vx, vy) > 1e-6 else 0.5 * math.pi
+    )
+    best_clear = -1.0
+    for step in range(36):
+        cand = -math.pi + (2.0 * math.pi * step) / 36.0
+        min_sep = min(
+            abs(math.atan2(math.sin(cand - ang), math.cos(cand - ang)))
+            for ang in other_angles
+        )
+        if min_sep > best_clear:
+            best_clear = min_sep
+            best_ang = cand
+    return math.cos(best_ang), math.sin(best_ang)
+
+
+def draw_triad_axis(
+    ax: maxes.Axes,
+    origin_xy: tuple[float, float],
+    vecs: np.ndarray,
+    idx: int,
+    *,
+    depth_z: float,
+    full_len: float,
+    color: str,
+    label: str,
+    linewidth: float,
+    fontsize: float,
+    lbl_pad: float,
+    zorder: float,
+) -> None:
+    """Draws one triad axis arrow, or a foreshortened bullseye marker."""
+    vx, vy = float(vecs[idx, 0]), float(vecs[idx, 1])
+    seg_len = math.hypot(vx, vy)
+    tx, ty = origin_xy[0] + vx, origin_xy[1] + vy
+    ref_len = max(full_len, 1e-6)
+    if seg_len >= 0.34 * ref_len:
+        ax.annotate(
+            "",
+            xy=(tx, ty),
+            xytext=origin_xy,
+            arrowprops={
+                "arrowstyle": "-|>,head_length=0.32,head_width=0.20",
+                "color": color,
+                "lw": linewidth,
+            },
+            zorder=zorder,
+        )
+        lx = tx + lbl_pad * (vx / seg_len)
+        ly = ty + lbl_pad * (vy / seg_len)
+    else:
+        bg = str(matplotlib.rcParams.get("axes.facecolor", palettes.PAPER))
+        if seg_len >= 0.08 * ref_len:
+            shaft = patches.FancyArrowPatch(
+                origin_xy,
+                (tx, ty),
+                arrowstyle="-",
+                color=color,
+                linewidth=linewidth,
+                shrinkA=0.0,
+                shrinkB=0.0,
+                zorder=zorder,
+            )
+            shaft.set_sketch_params(0.0, 0.0, 0.0)
+            ax.add_patch(shaft)
+        r_ring = max(0.09 * ref_len, 0.045)
+        ring = patches.Circle(
+            (tx, ty),
+            radius=r_ring,
+            facecolor=bg if depth_z >= 0.0 else color,
+            edgecolor=color,
+            linewidth=max(0.95, 0.85 * linewidth),
+            zorder=zorder + 0.25,
+        )
+        ring.set_sketch_params(0.0, 0.0, 0.0)
+        ax.add_patch(ring)
+        if depth_z >= 0.0:
+            dot = patches.Circle(
+                (tx, ty),
+                radius=0.38 * r_ring,
+                facecolor=color,
+                edgecolor="none",
+                zorder=zorder + 0.30,
+            )
+            dot.set_sketch_params(0.0, 0.0, 0.0)
+            ax.add_patch(dot)
+        unit_xy = _foreshortened_label_unit(vecs, idx)
+        lx = tx + (lbl_pad + 0.55 * r_ring) * unit_xy[0]
+        ly = ty + (lbl_pad + 0.55 * r_ring) * unit_xy[1]
+    ax.text(
+        lx,
+        ly,
+        label,
+        fontsize=fontsize,
+        color=color,
+        ha="center",
+        va="center",
+        zorder=zorder + 0.6,
+    )
+
+
 def draw_origin_tripod(
     ax: maxes.Axes,
     cell: np.ndarray,
@@ -671,51 +777,52 @@ def draw_origin_tripod(
     tips_2d, depths = geometry.project_points(
         axis_tips, camera, center=proj_ctr, span=span
     )
-    axis_colors = ("#D55E00", "#009E73", "#0072B2")
+    bg = str(matplotlib.rcParams.get("axes.facecolor", palettes.PAPER))
+    raw_cols = (
+        ("#F59E0B", "#34D399", "#56B4E9")
+        if is_dark_color(bg)
+        else ("#D55E00", "#009E73", "#0072B2")
+    )
     axis_names = ("a", "b", "c")
+    ox, oy = float(tips_2d[0][0]), float(tips_2d[0][1])
     ax.scatter(
-        [float(tips_2d[0][0])],
-        [float(tips_2d[0][1])],
+        [ox],
+        [oy],
         s=18.0,
         color=_resolve_ink(),
         zorder=zorder + 0.3,
     )
+    vecs = np.asarray(tips_2d[1:] - tips_2d[0], dtype=np.float64)
+    d_depths = np.asarray(depths[1:] - depths[0], dtype=np.float64)
     order = sorted(range(3), key=lambda k: float(depths[k + 1]))
     leader_lw = round(
         max(
             1.05,
-            0.70 * float(matplotlib.rcParams.get("lines.linewidth", 1.8)),
+            0.60 * float(matplotlib.rcParams.get("lines.linewidth", 1.8)),
         ),
         2,
     )
     for rank, k in enumerate(order):
-        dx = float(tips_2d[k + 1][0] - tips_2d[0][0])
-        dy = float(tips_2d[k + 1][1] - tips_2d[0][1])
-        seg_len = math.hypot(dx, dy)
-        if seg_len > 0.12:
-            ax.annotate(
-                "",
-                xy=(float(tips_2d[k + 1][0]), float(tips_2d[k + 1][1])),
-                xytext=(float(tips_2d[0][0]), float(tips_2d[0][1])),
-                arrowprops={
-                    "arrowstyle": "-|>,head_length=0.35,head_width=0.22",
-                    "color": axis_colors[k],
-                    "lw": leader_lw,
-                },
-                zorder=zorder + 0.05 * rank,
-            )
-            ux, uy = dx / seg_len, dy / seg_len
-            pad_lbl = max(0.28, 0.20 * seg_len)
-            ax.text(
-                float(tips_2d[k + 1][0]) + pad_lbl * ux,
-                float(tips_2d[k + 1][1]) + pad_lbl * uy,
-                axis_names[k],
-                fontsize=10.0,
-                color=axis_colors[k],
-                ha="center",
-                va="center",
-                zorder=zorder + 0.6,
-            )
+        seg_len = math.hypot(float(vecs[k, 0]), float(vecs[k, 1]))
+        full_k = max(
+            math.sqrt(seg_len * seg_len + float(d_depths[k]) ** 2),
+            0.25,
+        )
+        col_k = ensure_readable_text_color(raw_cols[k], bg)
+        draw_triad_axis(
+            ax,
+            (ox, oy),
+            vecs,
+            k,
+            depth_z=float(d_depths[k]),
+            full_len=full_k,
+            color=col_k,
+            label=axis_names[k],
+            linewidth=leader_lw,
+            fontsize=10.0,
+            lbl_pad=max(0.28, 0.20 * max(seg_len, 0.5 * full_k)),
+            zorder=zorder + 0.05 * rank,
+        )
 
 
 def _crystal_axes_origin(
@@ -791,35 +898,47 @@ def draw_crystal_axes(
         2,
     )
 
+    bg = str(matplotlib.rcParams.get("axes.facecolor", palettes.PAPER))
     ax.scatter([ox], [oy], s=18.0, color=_resolve_ink(), zorder=zorder + 0.4)
-    for rank, k in enumerate(sorted(range(3), key=lambda i: float(proj[i, 2]))):
-        vx, vy = float(vecs[k, 0]), float(vecs[k, 1])
-        seg_len = math.hypot(vx, vy)
-        if seg_len < 1e-4:
-            continue
-        tx, ty = ox + vx, oy + vy
-        ax.annotate(
-            "",
-            xy=(tx, ty),
-            xytext=(ox, oy),
-            arrowprops={
-                "arrowstyle": "-|>,head_length=0.35,head_width=0.22",
-                "color": colors[k],
-                "lw": leader_lw,
-            },
+    lbl_pad = max(0.24 * arrow_len, 0.25)
+    for rank, k in enumerate(
+        sorted(range(3), key=lambda i: float(proj[i, 2]))
+    ):
+        col_k = ensure_readable_text_color(colors[k], bg)
+        draw_triad_axis(
+            ax,
+            (ox, oy),
+            vecs,
+            k,
+            depth_z=float(proj[k, 2]),
+            full_len=arrow_len,
+            color=col_k,
+            label=labels[k],
+            linewidth=leader_lw,
+            fontsize=10.5,
+            lbl_pad=lbl_pad,
             zorder=zorder + 0.05 * rank,
         )
-        lbl_pad = max(0.24 * arrow_len, 0.25)
-        ax.text(
-            tx + lbl_pad * (vx / seg_len),
-            ty + lbl_pad * (vy / seg_len),
-            labels[k],
-            fontsize=10.5,
-            color=colors[k],
-            ha="center",
-            va="center",
-            zorder=zorder + 0.6,
+
+
+def _resolve_back_edge_color(
+    ax: maxes.Axes,
+    preset: str | theme.ThemePreset | None = None,
+) -> str:
+    """Resolves theme-adapted unit-cell back-edge guide color."""
+    if preset is not None:
+        return theme.guide_color(preset)
+    try:
+        bg_hex = mcolors.to_hex(ax.get_facecolor())
+    except ValueError:
+        bg_hex = str(
+            matplotlib.rcParams.get("axes.facecolor", palettes.PAPER)
         )
+    if bg_hex.lower() == "#163a5f":
+        return theme.guide_color("blueprint")
+    if is_dark_color(bg_hex):
+        return theme.guide_color("dark_chalk")
+    return theme.guide_color("classic")
 
 
 def draw_unit_cell_box(
@@ -838,6 +957,7 @@ def draw_unit_cell_box(
     front_zorder: float = 500.0,
     *,
     span: float | None = None,
+    preset: str | theme.ThemePreset | None = None,
 ) -> list[np.ndarray]:
     """Draws a clean crystallographic unit cell with back/front depth splitting.
 
@@ -845,6 +965,7 @@ def draw_unit_cell_box(
       List of projected corner 2D coordinates for bounding-box sizing.
     """
     stroke = _resolve_ink(edgecolor)
+    back_col = _resolve_back_edge_color(ax, preset=preset)
     corners_2d, _, farthest_idx = geometry.cell_corners_projected(
         cell, camera, center=center, origin=origin, span=span
     )
@@ -866,7 +987,7 @@ def draw_unit_cell_box(
                 ax.plot(
                     [float(corners_2d[i_idx][0]), float(corners_2d[j_idx][0])],
                     [float(corners_2d[i_idx][1]), float(corners_2d[j_idx][1])],
-                    color="#777777",
+                    color=back_col,
                     linestyle=(0, (4, 3)),
                     linewidth=max(0.75, round(0.65 * linewidth, 2)),
                     zorder=1.0,

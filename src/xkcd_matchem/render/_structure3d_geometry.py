@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
+import math
 from typing import Any
 from typing import cast
 
@@ -162,6 +163,8 @@ class CellEdgePayload:
     p0: np.ndarray
     p1: np.ndarray
     linewidth: float
+    pts_2d: np.ndarray | None = None
+    clipped: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -430,3 +433,80 @@ def prepare_scene_geometry(
         atom_lw=atom_lw,
         cell_lw=cell_lw,
     )
+
+
+def _intervals_to_polyline(
+    p0: np.ndarray,
+    vec: np.ndarray,
+    blocked: list[tuple[float, float]],
+) -> tuple[np.ndarray, bool]:
+    """Merges blocked ``[0, 1]`` intervals and emits a NaN-broken polyline."""
+    blocked.sort(key=lambda iv: iv[0])
+    merged: list[tuple[float, float]] = [blocked[0]]
+    for lo, hi in blocked[1:]:
+        if lo <= merged[-1][1] + 1e-4:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+        else:
+            merged.append((lo, hi))
+    visible: list[tuple[float, float]] = []
+    cursor = 0.0
+    for lo, hi in merged:
+        if lo > cursor + 1e-3:
+            visible.append((cursor, lo))
+        cursor = max(cursor, hi)
+    if cursor < 1.0 - 1e-3:
+        visible.append((cursor, 1.0))
+    if not visible:
+        return np.array([[np.nan, np.nan]], dtype=np.float64), True
+    chunks: list[np.ndarray] = []
+    nan_sep = np.array([[np.nan, np.nan]], dtype=np.float64)
+    for seg_i, (s_t, e_t) in enumerate(visible):
+        if seg_i > 0:
+            chunks.append(nan_sep)
+        chunks.append(np.vstack([p0 + s_t * vec, p0 + e_t * vec]))
+    return np.vstack(chunks), True
+
+
+def clip_edge_against_atoms(
+    p0: np.ndarray,
+    p1: np.ndarray,
+    d0: float,
+    d1: float,
+    scene: SceneGeometry3D,
+    *,
+    protect_labels: bool = False,
+) -> tuple[np.ndarray, bool]:
+    """Clips one front cell edge against foreground/corner or labeled atoms."""
+    vec = p1 - p0
+    len_sq = float(np.dot(vec, vec))
+    if len_sq < 1e-10 or not scene.radii:
+        return np.vstack([p0, p1]), False
+    blocked: list[tuple[float, float]] = []
+    for idx, r_raw in enumerate(scene.radii):
+        radius = float(r_raw)
+        if radius <= 1e-4:
+            continue
+        t_near = float(
+            np.clip(np.dot(scene.xy[idx] - p0, vec) / len_sq, 0.0, 1.0)
+        )
+        z_edge = d0 + t_near * (d1 - d0)
+        if not (
+            float(scene.depth[idx]) >= z_edge - max(0.18, 0.45 * radius)
+            or protect_labels
+        ):
+            continue
+        w_vec = p0 - scene.xy[idx]
+        b_half = float(np.dot(w_vec, vec))
+        disc = b_half * b_half - len_sq * (
+            float(np.dot(w_vec, w_vec)) - (radius * 1.04) ** 2
+        )
+        if disc <= 0.0:
+            continue
+        sqrt_d = math.sqrt(disc)
+        t_lo = max(0.0, (-b_half - sqrt_d) / len_sq)
+        t_hi = min(1.0, (-b_half + sqrt_d) / len_sq)
+        if t_hi > t_lo + 1e-4:
+            blocked.append((t_lo, t_hi))
+    if not blocked:
+        return np.vstack([p0, p1]), False
+    return _intervals_to_polyline(p0, vec, blocked)

@@ -365,11 +365,11 @@ def _draw_barycenter_group(
     lvls: Sequence[tuple[str, float, int]],
     x_split_left: float,
     y_span: float,
-    ink_col: str,
-    bg_col: str,
+    colors: tuple[str, str, str],
     sw: theme.StrokeHierarchy,
 ) -> None:
     """Draws the unsplit barycenter rungs at E = 0 and dashed tie-lines."""
+    ink_col, bg_col, guide_col = colors
     n_orbs = sum(int(deg) for _, _, deg in lvls)
     rung_w = min(0.11, 0.52 / max(n_orbs, 1))
     gap = 0.03
@@ -404,7 +404,7 @@ def _draw_barycenter_group(
         ax.plot(
             [x_tie_start, x_tie_end],
             [0.0, float(eng)],
-            color=palettes.MUTED_GRAY,
+            color=guide_col,
             linestyle="--",
             lw=sw.guide,
             alpha=0.72,
@@ -442,19 +442,19 @@ def _draw_delta_callout(
     x_arrow: float,
     x_rung_edge: float,
     label_txt: str,
-    colors: tuple[str, str],
+    colors: tuple[str, str, str],
     sw: theme.StrokeHierarchy,
 ) -> None:
     """Draws the double-headed crystal-field splitting callout arrow."""
     e_lo, e_hi = e_bounds
     if abs(e_hi - e_lo) < 1e-9:
         return
-    ink_col, bg_col = colors
+    ink_col, bg_col, guide_col = colors
     for y_val in (e_lo, e_hi):
         ext = ax.plot(
             [min(x_arrow, x_rung_edge), max(x_arrow, x_rung_edge)],
             [y_val, y_val],
-            color=palettes.MUTED_GRAY,
+            color=guide_col,
             linestyle=":",
             lw=sw.guide,
             alpha=0.65,
@@ -564,6 +564,7 @@ def plot_crystal_field(
     colors = (
         theme.get_preset(preset).ink_color,
         theme.get_preset(preset).axes_facecolor,
+        theme.guide_color(preset),
     )
     sw = theme.stroke_weights(preset)
     all_e = [float(e) for _, e, _ in lvls] + ([0.0] if show_barycenter else [])
@@ -577,7 +578,7 @@ def plot_crystal_field(
 
         z_line = ax.axhline(
             0.0,
-            color=palettes.MUTED_GRAY,
+            color=colors[2],
             linestyle="--",
             lw=sw.guide,
             alpha=0.60,
@@ -601,7 +602,7 @@ def plot_crystal_field(
         )
         if show_barycenter:
             _draw_barycenter_group(
-                ax, lvls, x_left, y_span, colors[0], colors[1], sw
+                ax, lvls, x_left, y_span, colors, sw
             )
 
         geom_tag = (
@@ -636,6 +637,6 @@ def plot_crystal_field(
         theme.apply_xkcd_spines(ax, preset=preset)
         ax.spines["bottom"].set_visible(False)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=colors[0])
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax

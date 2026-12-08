@@ -28,6 +28,7 @@ from matplotlib import pyplot as plt
 import numpy as np
 
 from xkcd_matchem.core import bonding
+from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
 from xkcd_matchem.core import structure
 from xkcd_matchem.io import loader
@@ -39,7 +40,7 @@ from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
 
 
-def _coerce_atoms(
+def coerce_atoms(
     source: structure.AtomsData | str | pathlib.Path,
 ) -> structure.AtomsData:
     """Loads ``AtomsData`` when ``source`` is a path or sample name."""
@@ -51,10 +52,13 @@ def _coerce_atoms(
     ):
         return loaded.atoms
     if not isinstance(loaded, structure.AtomsData):
-        raise TypeError(
-            f"Expected AtomsData from {source!r}, got {type(loaded)}."
+        raise exceptions.StructureError(
+            f"Expected AtomsData from {source!r}, got {type(loaded).__name__}."
         )
     return loaded
+
+
+_coerce_atoms = coerce_atoms
 
 
 def _pad_structure_view(
@@ -76,7 +80,7 @@ def _pad_structure_view(
     ax.autoscale_view()
 
 
-def _trim_slab_vacuum(
+def trim_slab_vacuum(
     atoms: structure.AtomsData,
     vacuum_margin: float | None,
 ) -> tuple[structure.AtomsData, float]:
@@ -106,6 +110,9 @@ def _trim_slab_vacuum(
         new_cell[2] = ez * new_c_len
         trimmed.cell = new_cell
     return trimmed, true_vac
+
+
+_trim_slab_vacuum = trim_slab_vacuum
 
 
 def _slab_side_coordinates(
@@ -405,25 +412,30 @@ def _render_slab_side_view(
 
     dark_bg = theme.is_dark_background(preset_obj.axes_facecolor)
     ink = preset_obj.ink_color
-    vac_txt_col = ink if dark_bg else "#2E4A5A"
-    ax.text(
-        0.5 * period_y,
-        height_c - 0.45 * vacuum_margin,
-        "vacuum",
-        ha="center",
-        va="center",
-        fontsize=9.5,
-        color=vac_txt_col,
-        zorder=2.0 + 0.02 * (n_items + 2),
-    )
     if vacuum_callout:
         callouts.draw_callout(
             ax,
             f"Vacuum ~ {true_vac:.1f} A",
-            xy=(0.74 * period_y, height_c - 0.35 * vacuum_margin),
-            xytext=(0.74 * period_y, height_c + 0.065 * height_c),
+            xy=(0.72 * period_y, height_c - 0.35 * vacuum_margin),
+            xytext=(
+                0.72 * period_y,
+                height_c + max(1.05, 0.135 * height_c),
+            ),
             color=theme.accent_color(preset_obj),
             fontsize=9.0,
+            preset=preset_obj,
+        )
+    else:
+        vac_txt_col = ink if dark_bg else "#2E4A5A"
+        ax.text(
+            0.5 * period_y,
+            height_c - 0.45 * vacuum_margin,
+            "vacuum",
+            ha="center",
+            va="center",
+            fontsize=9.5,
+            color=vac_txt_col,
+            zorder=2.0 + 0.02 * (n_items + 2),
         )
     ax.text(
         0.5 * period_y,
@@ -445,7 +457,7 @@ def _render_slab_side_view(
     )
     x_pad = max(0.9, 0.14 * period_y)
     y_pad_bot = max(1.0, 0.16 * height_c)
-    y_pad_top = max(1.4, 0.25 * height_c) if vacuum_callout else y_pad_bot
+    y_pad_top = max(2.2, 0.33 * height_c) if vacuum_callout else y_pad_bot
     ax.set_xlim(-x_pad, period_y + x_pad)
     ax.set_ylim(-y_pad_bot - 0.12 * height_c, height_c + y_pad_top)
     ax.set_aspect("equal", adjustable="datalim")

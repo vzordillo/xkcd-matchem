@@ -75,35 +75,24 @@ def draw_bz_corner_axes(
         else ink_col
     )
     ax.scatter([ox], [oy], s=14.0, color=resolved_ink, zorder=6.2)
+    pad_lbl = max(0.24 * a_len, 0.22)
     for rank, idx in enumerate(
         sorted(range(3), key=lambda k: float(proj[k, 2]))
     ):
-        vx, vy = float(vecs[idx, 0]), float(vecs[idx, 1])
-        seg_len = math.hypot(vx, vy)
-        if seg_len < 1e-4:
-            continue
         col_i = primitives.ensure_readable_text_color(raw_cols[idx], bg_color)
-        ax.annotate(
-            "",
-            xy=(ox + vx, oy + vy),
-            xytext=(ox, oy),
-            arrowprops={
-                "arrowstyle": "-|>,head_width=0.20,head_length=0.26",
-                "color": col_i,
-                "lw": sw.leader,
-            },
-            zorder=5.5 + 0.05 * rank,
-        )
-        pad_lbl = max(0.24 * a_len, 0.22)
-        ax.text(
-            ox + vx + pad_lbl * (vx / seg_len),
-            oy + vy + pad_lbl * (vy / seg_len),
-            f"$b_{idx + 1}$",
-            fontsize=8.8,
+        primitives.draw_triad_axis(
+            ax,
+            (ox, oy),
+            vecs,
+            idx,
+            depth_z=float(proj[idx, 2]),
+            full_len=a_len,
             color=col_i,
-            ha="center",
-            va="center",
-            zorder=6.4,
+            label=f"$b_{idx + 1}$",
+            linewidth=sw.leader,
+            fontsize=8.8,
+            lbl_pad=pad_lbl,
+            zorder=5.5 + 0.05 * rank,
         )
 
 

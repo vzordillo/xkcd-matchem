@@ -84,18 +84,18 @@ def peak_label_offset(
     if xs_s.size < 2:
         return 0, 8, "center"
     x_span = max(float(xs_s[-1] - xs_s[0]), 1e-6)
-    win = 0.045 * x_span
+    win = 0.095 * x_span
     lo_mask = (xs_s >= pos - win) & (xs_s < pos)
     hi_mask = (xs_s > pos) & (xs_s <= pos + win)
     tall_lo = float(np.max(ys_s[lo_mask])) if np.any(lo_mask) else y_loc
     tall_hi = float(np.max(ys_s[hi_mask])) if np.any(hi_mask) else y_loc
-    thresh = y_loc + 0.10 * max(y_max, 1e-6)
+    thresh = y_loc + 0.09 * max(y_max, 1e-6)
     if tall_lo > thresh and tall_lo >= tall_hi:
-        dx = -6 if should_invert else 6
-        return dx, 9, ("right" if dx < 0 else "left")
+        dx = -14 if should_invert else 14
+        return dx, 12, ("right" if dx < 0 else "left")
     if tall_hi > thresh and tall_hi > tall_lo:
-        dx = 6 if should_invert else -6
-        return dx, 9, ("right" if dx < 0 else "left")
+        dx = 14 if should_invert else -14
+        return dx, 12, ("right" if dx < 0 else "left")
     return 0, 8, "center"
 
 
@@ -159,12 +159,12 @@ def _cluster_peak_candidates(
 def _repel_cluster_horizontal(
     cluster: list[_PeakCandidate],
     bounds_u: tuple[float, float],
-    gap_u: float = 0.014,
+    gap_u: float = 0.026,
 ) -> list[float]:
     """Repels horizontal label slots monotonically inside ``bounds_u``."""
     n_c = len(cluster)
     lo_u, hi_u = bounds_u
-    max_drift = min(0.18, 0.030 * float(n_c))
+    max_drift = min(0.20, 0.052 * float(n_c))
     u_pos = [float(np.clip(c.u_peak, lo_u, hi_u)) for c in cluster]
     if n_c <= 1:
         return u_pos
@@ -263,6 +263,18 @@ def _place_singleton_peak(
         ctx.y_max,
         ctx.should_invert,
     )
+    arrow_cfg = (
+        {
+            "arrowstyle": "-",
+            "color": ctx.ink_col,
+            "lw": ctx.lw_leader,
+            "alpha": 0.72,
+            "shrinkA": 1.5,
+            "shrinkB": 2.0,
+        }
+        if abs(dx_pt) >= 10
+        else None
+    )
     ann = ax.annotate(
         cand.label,
         xy=(cand.pos, cand.y_loc),
@@ -271,12 +283,15 @@ def _place_singleton_peak(
         ha=ha,
         fontsize=8.5,
         color=ctx.ink_col,
-        bbox=theme.label_halo_bbox(ctx.bg_color, pad=0.05, alpha=0.84),
+        bbox=theme.label_halo_bbox(ctx.bg_color, pad=0.05, alpha=0.88),
+        arrowprops=arrow_cfg,
         zorder=6.0,
     )
     patch = ann.get_bbox_patch()
     if patch is not None:
         patch.set_sketch_params(0.0, 0.0, 0.0)
+    if ann.arrow_patch is not None:
+        ann.arrow_patch.set_sketch_params(0.0, 0.0, 0.0)
     y_box = cand.y_loc + 0.055 * ctx.y_max
     return cand.y_loc + 0.08 * ctx.y_max, (cand.u_peak, y_box, cand.width_u)
 

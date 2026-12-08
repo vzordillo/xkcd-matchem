@@ -15,14 +15,14 @@
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
 import dataclasses
 import io
 import pathlib
-import shutil
 
 import matplotlib
 from matplotlib import pyplot as plt
-from matplotlib import text as mtext
 import numpy as np
 from PIL import Image
 
@@ -46,36 +46,18 @@ _SILICON_DEFECTS: dict[str, list[tuple[int, float]]] = {
 def _load_aligned_si_bands_dos() -> tuple[
     xm.BandStructure, xm.DensityOfStates
 ]:
-    """Loads QE Si bands and DOS aligned to the shared DOS Fermi energy."""
+    """Loads QE Si bands (VBM=0 eV, G-X-W-L ticks) & VBM-aligned DOS."""
     bands = xm.load("si_qe_bands.dat")
     dos = xm.load("si_qe_dos.dat")
-    aligned = dataclasses.replace(bands, fermi_energy=dos.fermi_energy)
+    n_val = max(1, int(bands.eigenvalues.shape[-1]) // 2)
+    vbm_e = float(np.max(bands.eigenvalues[:, :, :n_val]))
+    aligned = dataclasses.replace(
+        bands,
+        fermi_energy=vbm_e,
+        k_ticks=[0.0, 0.60, 0.90, 1.20],
+        k_labels=["G", "X", "W", "L"],
+    )
     return aligned, dos
-
-
-def _nudge_hull_labels(ax: matplotlib.axes.Axes) -> None:
-    """Adds subtle vertical clearance below convex-hull node labels."""
-    for txt in ax.texts:
-        if isinstance(txt, mtext.Annotation):
-            dx, dy = txt.xyann
-            if dy < -5:
-                txt.xyann = (dx, dy - 3.5)
-    y_lo, y_hi = ax.get_ylim()
-    span = max(y_hi - y_lo, 0.2)
-    ax.set_ylim(y_lo - 0.05 * span, y_hi)
-
-
-def _lift_slab_callout(ax: matplotlib.axes.Axes, lift: float = 0.72) -> None:
-    """Lifts the slab vacuum callout box cleanly above the unit-cell border."""
-    lifted = False
-    for txt in ax.texts:
-        if isinstance(txt, mtext.Annotation) and "Vacuum" in txt.get_text():
-            tx, ty = txt.xyann
-            txt.xyann = (tx, ty + lift)
-            lifted = True
-    if lifted:
-        y_lo, y_hi = ax.get_ylim()
-        ax.set_ylim(y_lo, y_hi + lift * 1.15)
 
 
 def _make_hydroxybenzoic_precursor() -> xm.AtomsData:
@@ -139,7 +121,6 @@ def _make_hero(out_dir: pathlib.Path) -> None:
             ax=axes[1, 2],
             title="Binary Convex Hull",
         )
-        _nudge_hull_labels(axes[1, 2])
         fig.suptitle(
             "xkcd-matchem: Playful Exploration for Molecules & Materials",
             fontsize=17,
@@ -214,7 +195,6 @@ def _make_crystals(out_dir: pathlib.Path) -> None:
             ax=axes[1],
             title="TiO2 (110) Slab Profile",
         )
-        _lift_slab_callout(axes[1], lift=0.72)
         xm.plot_xrd(
             "si_diamond.cif",
             two_theta_range=(20.0, 85.0),
@@ -273,51 +253,6 @@ def _make_electronic(out_dir: pathlib.Path) -> None:
         plt.close(fig_mo)
 
 
-def _polish_spectrum_labels(
-    ax: matplotlib.axes.Axes,
-    nudges: dict[str, tuple[float, float, str]],
-) -> None:
-    """Offsets crowded spectral peak tags with un-sketched halos and leaders."""
-    sw = xm.stroke_weights("classic")
-    halo = xm.style.theme.label_halo_bbox(xm.style.PAPER, pad=0.06, alpha=0.88)
-    existing = [t for t in ax.texts if isinstance(t, mtext.Annotation)]
-    for txt in existing:
-        label = txt.get_text().strip()
-        if label in nudges:
-            dx, dy, ha = nudges[label]
-            xy_pt = txt.xy
-            txt.remove()
-            ann = ax.annotate(
-                label,
-                xy=xy_pt,
-                xytext=(dx, dy),
-                textcoords="offset points",
-                ha=ha,
-                va="center",
-                fontsize=8.5,
-                color=xm.style.INK,
-                bbox=halo,
-                arrowprops={
-                    "arrowstyle": "-",
-                    "color": xm.style.INK,
-                    "lw": sw.leader * 0.85,
-                    "shrinkA": 2.0,
-                    "shrinkB": 3.0,
-                },
-                zorder=6,
-            )
-            if ann.arrow_patch is not None:
-                ann.arrow_patch.set_sketch_params(0.0, 0.0, 0.0)
-            patch = ann.get_bbox_patch()
-            if patch is not None:
-                patch.set_sketch_params(0.0, 0.0, 0.0)
-        else:
-            txt.set_bbox(halo)
-            patch = txt.get_bbox_patch()
-            if patch is not None:
-                patch.set_sketch_params(0.0, 0.0, 0.0)
-
-
 def _make_spectroscopy_reactions(out_dir: pathlib.Path) -> None:
     """Generates IR/UV-Vis spectroscopy and reaction/NEB figures."""
     h2o = xm.load("h2o_gaussian.log")
@@ -330,14 +265,12 @@ def _make_spectroscopy_reactions(out_dir: pathlib.Path) -> None:
             ax=axes[0],
             title="H2O IR Spectrum (Gaussian)",
         )
-        _polish_spectrum_labels(axes[0], {"3812": (24.0, 14.0, "left")})
         xm.plot_spectrum(
             benz.metadata["uvvis_spectrum"],
             ax=axes[1],
             title="Benzene UV-Vis Spectrum (ORCA)",
         )
         axes[1].set_xlim(145.0, 310.0)
-        _polish_spectrum_labels(axes[1], {"205.7 nm": (14.0, 12.0, "left")})
         fig_s.suptitle(
             "Vibrational (IR) & Optical (UV-Vis) Molecular Spectra",
             fontsize=15,
@@ -411,7 +344,6 @@ def _make_md_thermo(out_dir: pathlib.Path) -> None:
             ax=axes_t[0],
             title="Binary Convex Hull",
         )
-        _nudge_hull_labels(axes_t[0])
         vols = np.linspace(35.5, 45.0, 8)
         ev_per_a3_to_gpa = 160.2176634
         v0_si = 40.00
@@ -538,7 +470,6 @@ def _make_opt_in_poster(out_dir: pathlib.Path) -> None:
         ax=p3.axes,
         preset="poster",
     )
-    _lift_slab_callout(p3.axes, lift=0.82)
     xm.plot_pourbaix(
         [
             ("M(s)", [(0, -1.2), (14, -1.2), (14, -0.58), (0, -0.58)]),
@@ -556,12 +487,7 @@ def _make_opt_in_poster(out_dir: pathlib.Path) -> None:
 
 
 def _export_docs_assets() -> None:
-    """Exports offline interactive studio HTML and SIL OFL default font."""
-    fonts_dir = _BOOK_STATIC / "fonts"
-    fonts_dir.mkdir(parents=True, exist_ok=True)
-    ttf_src = xm.style.get_bundled_font_path("Patrick Hand")
-    shutil.copy2(ttf_src, fonts_dir / "PatrickHand-Regular.ttf")
-
+    """Exports offline interactive studio HTML with bundled sample datasets."""
     xm.export_interactive_html(
         "water_homo.cube",
         _BOOK_STATIC / "interactive_studio.html",
@@ -1168,9 +1094,6 @@ def _make_materials_informatics_gallery(out_dir: pathlib.Path) -> None:
             ax=axes[1],
             title="Space Group Sunburst (1-230)",
         )
-        for txt in axes[1].texts:
-            if txt.get_text() == "Orthorhombic":
-                txt.set_fontsize(7.1)
         xm.plot_histogram(
             gaps,
             bins=16,
@@ -1180,10 +1103,6 @@ def _make_materials_informatics_gallery(out_dir: pathlib.Path) -> None:
             ax=axes[2],
             title="Hatched Band-Gap Distribution",
         )
-        for ln in axes[2].lines:
-            if ln.get_linestyle() == "-" and len(ln.get_xdata()) > 20:
-                ln.set_color("#0072B2")
-                ln.set_linewidth(xm.stroke_weights("classic").overlay + 0.35)
         fig.suptitle(
             "Materials Informatics in xkcd Style (Inspired by pymatviz)",
             fontsize=15,
@@ -1223,7 +1142,7 @@ def _make_scrolls_and_grids_gallery(out_dir: pathlib.Path) -> None:
         74.0,
         title="Blueprint Grid + Crosshatch Pourbaix",
         preset="blueprint",
-        inner_pad_mm=(17.5, 5.5, 13.0, 14.5),
+        inner_pad_mm=(17.5, 5.5, 13.0, 16.0),
     )
     xm.plot_bar_comparison(
         ["PBE", "r2SCAN", "HSE06", "GW"],
@@ -2105,38 +2024,72 @@ def _make_electrochem_crystalfield_nmr_gallery(out_dir: pathlib.Path) -> None:
         plt.close(fig)
 
 
-def main() -> None:
+def _parse_cli_args(
+    argv: Sequence[str] | None = None,
+) -> argparse.Namespace:
+    """Parses CLI options for commercial-safe default vs. xkcd Script opt-in."""
+    parser = argparse.ArgumentParser(
+        description="Generate xkcd-matchem gallery figures and studio assets."
+    )
+    parser.add_argument(
+        "--xkcd-script",
+        action="store_true",
+        help=(
+            "Opt in to non-commercial xkcd Script font instead of the "
+            "commercial-safe SIL OFL 1.1 Patrick Hand default."
+        ),
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=pathlib.Path,
+        default=_OUT_DIR,
+        help="Destination directory for rendered gallery PNG and GIF assets.",
+    )
+    parser.add_argument(
+        "--skip-docs-assets",
+        action="store_true",
+        help="Skip regenerating book/_static/interactive_studio.html.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Generates all gallery PNGs, GIFs, and static interactive assets."""
+    args = _parse_cli_args(argv)
+    out_dir = pathlib.Path(args.out_dir)
     matplotlib.use("Agg")
-    _OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # Render front-facing gallery showcase figures with optional xkcd Script,
-    # while keeping commercial-safe SIL OFL Patrick Hand as the library &
-    # interactive 3D Studio default.
-    xm.use_xkcd_script()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Default to commercial-safe SIL OFL 1.1 Patrick Hand unless --xkcd-script
+    # is explicitly requested on the command line.
+    if args.xkcd_script:
+        xm.use_xkcd_script()
+    else:
+        xm.set_default_font(None)
     try:
-        _make_hero(_OUT_DIR)
-        _make_molecules(_OUT_DIR)
-        _make_crystals(_OUT_DIR)
-        _make_electronic(_OUT_DIR)
-        _make_spectroscopy_reactions(_OUT_DIR)
-        _make_md_thermo(_OUT_DIR)
-        _make_opt_in_poster(_OUT_DIR)
-        _make_periodic_table_gallery(_OUT_DIR)
-        _make_materials_informatics_gallery(_OUT_DIR)
-        _make_scrolls_and_grids_gallery(_OUT_DIR)
-        _make_icons_and_graphs_gallery(_OUT_DIR)
-        _make_crystal_graphs_2d_gallery(_OUT_DIR)
-        _make_flagship_features_gallery(_OUT_DIR)
-        _make_isosurface_shading_gallery(_OUT_DIR)
-        _make_brillouin_cohp_volcano_gallery(_OUT_DIR)
-        _make_xkcd_comics_gallery(_OUT_DIR)
-        _make_electrochem_crystalfield_nmr_gallery(_OUT_DIR)
-        _make_scicomm_templates_gallery(_OUT_DIR)
-        _make_readme_gifs(_OUT_DIR)
+        _make_hero(out_dir)
+        _make_molecules(out_dir)
+        _make_crystals(out_dir)
+        _make_electronic(out_dir)
+        _make_spectroscopy_reactions(out_dir)
+        _make_md_thermo(out_dir)
+        _make_opt_in_poster(out_dir)
+        _make_periodic_table_gallery(out_dir)
+        _make_materials_informatics_gallery(out_dir)
+        _make_scrolls_and_grids_gallery(out_dir)
+        _make_icons_and_graphs_gallery(out_dir)
+        _make_crystal_graphs_2d_gallery(out_dir)
+        _make_flagship_features_gallery(out_dir)
+        _make_isosurface_shading_gallery(out_dir)
+        _make_brillouin_cohp_volcano_gallery(out_dir)
+        _make_xkcd_comics_gallery(out_dir)
+        _make_electrochem_crystalfield_nmr_gallery(out_dir)
+        _make_scicomm_templates_gallery(out_dir)
+        _make_readme_gifs(out_dir)
     finally:
         xm.set_default_font(None)
-    _export_docs_assets()
-    print(f"Generated gallery images, GIFs, and studio in {_BOOK_STATIC}")
+    if not args.skip_docs_assets:
+        _export_docs_assets()
+    print(f"Generated gallery images and GIFs in {out_dir}")
 
 
 if __name__ == "__main__":
