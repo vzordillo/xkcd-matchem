@@ -43,7 +43,7 @@ from xkcd_matchem.style import theme
 
 _LAYER_Z: dict[str, float] = {
     "stage": -0.35, "leg": 0.00, "torso": 0.05, "clothing": 0.10,
-    "arm_back": 0.02, "arm": 0.16, "prop_back": 0.04, "prop": 0.24,
+    "arm_back": 0.14, "arm": 0.16, "prop_back": 0.12, "prop": 0.24,
     "head": 0.30, "hair": 0.36, "accessory": 0.42, "emote": 0.48,
 }
 
@@ -193,11 +193,64 @@ def resolve_rig_style(
     )
 
 
+class IsotropicHeadPatch(mpatches.Ellipse):
+    """Axes-space head ellipse dynamically synced to an exact pixel circle."""
+
+    def __init__(
+        self,
+        ax: maxes.Axes,
+        local_center: tuple[float, float],
+        local_radius: float,
+        rig_transform: IsotropicCharacterTransform,
+        **kwargs: Any,
+    ) -> None:
+        """Initializes head circle synced to ``ax.transAxes`` on draw."""
+        self._ax_ref = ax
+        self._local_center = local_center
+        self._local_radius = float(local_radius)
+        self._rig_transform = rig_transform
+        super().__init__(
+            (0.5, 0.5),
+            width=0.1,
+            height=0.1,
+            angle=0.0,
+            transform=ax.transAxes,
+            **kwargs,
+        )
+        self.sync_axes_geometry()
+
+    def sync_axes_geometry(self) -> None:
+        """Updates ``center``, ``width``, and ``height`` in ``ax.transAxes``."""
+        c_px = self._rig_transform.transform(self._local_center)
+        r_px = max(
+            1.0, self._local_radius * self._rig_transform.current_scale_px()
+        )
+        bb = self._ax_ref.bbox
+        bw = max(float(bb.width), 1.0)
+        bh = max(float(bb.height), 1.0)
+        self.set_center(
+            ((float(c_px[0]) - float(bb.x0)) / bw,
+             (float(c_px[1]) - float(bb.y0)) / bh)
+        )
+        self.width = (2.0 * r_px) / bw
+        self.height = (2.0 * r_px) / bh
+
+    def get_window_extent(self, renderer: Any = None) -> mtransforms.Bbox:
+        """Re-syncs exact circular pixel dimensions before bbox queries."""
+        self.sync_axes_geometry()
+        return super().get_window_extent(renderer=renderer)
+
+    def draw(self, renderer: Any) -> None:
+        """Re-syncs exact circularity right before Matplotlib draws."""
+        self.sync_axes_geometry()
+        super().draw(renderer)
+
+
 def _draw_one_primitive_mpl(
     ax: maxes.Axes, prim: dict[str, Any],
     transform: IsotropicCharacterTransform, style: ResolvedRigStyle,
     zorder: float, h_pt: float, lw_scale: float,
-) -> tuple[Any, mpatches.Circle | None]:
+) -> tuple[Any, mpatches.Ellipse | None]:
     kind, layer = str(prim["kind"]), str(prim.get("layer", "arm"))
     z_val = zorder + _LAYER_Z.get(layer, 0.20)
     edge = style.resolve_color(prim.get("color_role", "ink"))
@@ -208,20 +261,33 @@ def _draw_one_primitive_mpl(
         "zorder": z_val,
     }
     art: Any
-    head_c: mpatches.Circle | None = None
+    head_c: mpatches.Ellipse | None = None
     if kind == "circle":
-        art = mpatches.Circle(
-            (float(prim["cx"]), float(prim["cy"])), radius=float(prim["r"]),
-            facecolor=fill, edgecolor=edge,
-            linewidth=0.0 if edge == "none" else lw, **kw,
-        )
         if layer == "head":
+            art = IsotropicHeadPatch(
+                ax,
+                (float(prim["cx"]), float(prim["cy"])),
+                float(prim["r"]),
+                transform,
+                facecolor=fill,
+                edgecolor=edge,
+                linewidth=0.0 if edge == "none" else lw,
+                alpha=float(prim.get("alpha", 1.0)),
+                zorder=z_val,
+            )
             head_c = art
             if not style.precise:
                 art.set_sketch_params(
                     0.22 * style.sketch[0], max(110.0, style.sketch[1]),
                     style.sketch[2],
                 )
+        else:
+            art = mpatches.Circle(
+                (float(prim["cx"]), float(prim["cy"])),
+                radius=float(prim["r"]),
+                facecolor=fill, edgecolor=edge,
+                linewidth=0.0 if edge == "none" else lw, **kw,
+            )
         ax.add_patch(art)
     elif kind in ("ellipse", "arc"):
         pos = (float(prim["cx"]), float(prim["cy"]))
@@ -281,19 +347,23 @@ def draw_rig_primitives_mpl(
     ax: maxes.Axes, primitives_list: Sequence[dict[str, Any]],
     transform: IsotropicCharacterTransform, style: ResolvedRigStyle,
     zorder: float,
-) -> tuple[mpatches.Circle, tuple[Any, ...]]:
+) -> tuple[mpatches.Ellipse, tuple[Any, ...]]:
     """Renders transformed catalog primitives onto ``ax`` via ``transform``."""
     h_pt = transform.current_height_pt()
     lw_sc = float(np.clip(h_pt / 85.0, 0.72, 1.25))
+    ordered = sorted(
+        primitives_list,
+        key=lambda pr: 0 if pr.get("layer") == "head" else 1,
+    )
     pairs = [
         _draw_one_primitive_mpl(ax, pr, transform, style, zorder, h_pt, lw_sc)
-        for pr in primitives_list
+        for pr in ordered
     ]
     heads = [hc for _, hc in pairs if hc is not None]
     if heads:
         return heads[0], tuple(art for art, _ in pairs)
-    fb = mpatches.Circle(
-        (0.0, 0.88), radius=0.12, transform=transform, visible=False
+    fb = IsotropicHeadPatch(
+        ax, (0.0, 0.88), 0.12, transform, visible=False
     )
     ax.add_patch(fb)
     return fb, tuple(art for art, _ in pairs)
@@ -529,8 +599,8 @@ def _select_best_callout_route(
     eff_cl = max(float(clearance), 0.036)
     best: tuple[float, Any, Any, Any, Any] | None = None
     for ang in (
-        alpha_pref, 90.0, 108.0, 72.0, 124.0, 56.0,
-        140.0, 40.0, 156.0, 24.0, 170.0, 10.0,
+        alpha_pref, 76.0, 104.0, 62.0, 118.0, 90.0,
+        136.0, 44.0, 154.0, 26.0, 170.0, 10.0,
     ):
         ux, uy = math.cos(math.radians(ang)), math.sin(math.radians(ang))
         tail = _ray_tail_point(rig, ux, uy, eff_cl)
@@ -581,15 +651,18 @@ def _preferred_speech_angle(
             math.atan2(ly_s - rig.head_center[1], lx_s - rig.head_center[0])
         )
     if speech_offset is not None:
+        ox = float(speech_offset[0])
+        if abs(ox) <= 0.025:
+            ox = 0.045 * float(rig.facing_sign)
         return math.degrees(
             math.atan2(
                 max(0.14, abs(float(speech_offset[1]))),
-                float(speech_offset[0]) * 1.4,
+                ox * 1.4,
             )
         )
     if (rig.spec.right_prop or rig.spec.prop) in ("pointer", "laser_pointer"):
         return 104.0 if rig.facing_sign > 0.0 else 76.0
-    return 90.0
+    return 76.0 if rig.facing_sign > 0.0 else 104.0
 
 
 def _draw_callout_leader_mpl(

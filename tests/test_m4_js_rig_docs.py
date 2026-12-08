@@ -213,9 +213,9 @@ def test_js_fk_kinematics_limb_lengths_mirror_and_prop_grip(
         maxLenErr,
         Math.abs(dist(rig.hip, rig.neck) - 0.38),
         Math.abs(dist(rig.neck, rig.headCenter) - 0.12),
-        Math.abs(dist(rig.neck, rig.leftElbow) - 0.17),
+        Math.abs(dist(rig.shoulder, rig.leftElbow) - 0.17),
         Math.abs(dist(rig.leftElbow, rig.leftHand) - 0.16),
-        Math.abs(dist(rig.neck, rig.rightElbow) - 0.17),
+        Math.abs(dist(rig.shoulder, rig.rightElbow) - 0.17),
         Math.abs(dist(rig.rightElbow, rig.rightHand) - 0.16),
         Math.abs(dist(rig.hip, rig.leftKnee) - 0.20),
         Math.abs(dist(rig.leftKnee, rig.leftFoot) - 0.19),
@@ -242,7 +242,7 @@ def test_js_fk_kinematics_limb_lengths_mirror_and_prop_grip(
         Math.abs(rRight.rightHand[0] + rLeft.rightHand[0]),
         Math.abs(rRight.rightHand[1] - rLeft.rightHand[1]),
         Math.abs(rRight.headCenter[0] + rLeft.headCenter[0]),
-        Math.abs(dist(rRight.neck, rRight.rightElbow) - 0.17),
+        Math.abs(dist(rRight.shoulder, rRight.rightElbow) - 0.17),
         Math.abs(dist(rRight.rightElbow, rRight.rightHand) - 0.16)
       );
     }
@@ -424,7 +424,17 @@ def test_js_canvas_and_standalone_svg_across_all_9_presets(
     tmp_path: pathlib.Path,
 ) -> None:
     """Canvas 2D & standalone XML-valid SVG honor all 9 presets & precise."""
-    presets = list(xm.list_presets())
+    presets = [
+        "classic",
+        "notebook",
+        "poster",
+        "minimal",
+        "dark_chalk",
+        "blueprint",
+        "talk_16x9",
+        "talk_dark",
+        "graphical_abstract",
+    ]
     expected_sw = {
         name: dataclasses.asdict(theme.stroke_weights(name))
         if hasattr(theme.stroke_weights(name), "__dataclass_fields__")
@@ -546,6 +556,77 @@ def test_js_canvas_and_standalone_svg_across_all_9_presets(
         assert root_el.tag.endswith("svg")
         assert "Patrick Hand" in svg_str
         assert f'data-preset="{p_name}"' in svg_str
+
+
+def test_python_vs_js_fk_joint_parity_sub_1e9(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Python and JS FK solvers match joint coordinates to < 1e-9."""
+    poses = xm.list_poses()
+    exprs = xm.list_expressions()
+    cases: list[dict[str, Any]] = []
+    for idx, cid in enumerate((*ALL_17_CHARACTERS, *ROLE_ALIASES)):
+        cases.append(
+            {
+                "character": cid,
+                "pose": poses[idx % len(poses)],
+                "expression": exprs[idx % len(exprs)],
+                "facing": "left" if idx % 2 else "right",
+                "flip": idx % 5 == 0,
+                "prop": REQUIRED_20_PROPS[idx % len(REQUIRED_20_PROPS)],
+            }
+        )
+    for pose_id in (*poses, "celebrate"):
+        cases.append(
+            {
+                "character": "ponytail",
+                "pose": pose_id,
+                "expression": "curious" if pose_id == "think" else "neutral",
+                "facing": "right",
+                "prop": "pointer",
+            }
+        )
+    cases.append(
+        {
+            "character": "spectroscopist",
+            "pose": "operate_lab",
+            "expression": "exhausted",
+            "facing": "left",
+            "left_prop": "flask",
+            "right_prop": "pipette",
+            "joints": {
+                "torso_lean_deg": 7.5,
+                "head_tilt_deg": -3.25,
+                "right_shoulder_deg": 64.0,
+                "right_elbow_deg": 28.5,
+                "left_leg": [-22.0, 14.0],
+            },
+        }
+    )
+
+    py_joints_list = [
+        xm.solve_character_kinematics(**spec).joints for spec in cases
+    ]
+    script = """
+    const out = INP.cases.map(
+      (spec) => XMR.solveCharacterKinematicsJS(spec).joints
+    );
+    process.stdout.write(JSON.stringify({ joints: out }));
+    """
+    js_res = _run_node_rig(tmp_path, script, {"cases": cases})["joints"]
+    max_diff = 0.0
+    for py_j, js_j in zip(py_joints_list, js_res, strict=True):
+        for key, py_xy in py_j.items():
+            js_xy = js_j[key]
+            err = max(
+                abs(float(py_xy[0]) - float(js_xy[0])),
+                abs(float(py_xy[1]) - float(js_xy[1])),
+            )
+            max_diff = max(max_diff, err)
+            assert err < 1e-9, (
+                f"Joint {key} parity error {err}: {py_xy} vs {js_xy}"
+            )
+    assert max_diff < 1e-12
 
 
 def test_js_character_to_python_snippet_pep8_and_exec(

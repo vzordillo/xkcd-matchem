@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     CROMER_MANN_TABLE = data.CROMER_MANN_TABLE
     Camera = core.Camera
     Card = layout.Card
+    CharacterSpec = render.CharacterSpec
     CohpData = core.CohpData
     ComicPanel = layout.ComicPanel
     ComicStrip = layout.ComicStrip
@@ -68,6 +69,7 @@ if TYPE_CHECKING:
     InteractiveView = render.InteractiveView
     InterstitialCandidate = core.InterstitialCandidate
     IsosurfaceMesh = core.IsosurfaceMesh
+    IsotropicCharacterTransform = render.IsotropicCharacterTransform
     LayoutAuditReport = style.LayoutAuditReport
     MatchemError = core.MatchemError
     MechanismComicLayout = layout.MechanismComicLayout
@@ -80,12 +82,15 @@ if TYPE_CHECKING:
     Peak = core.Peak
     PhononBandStructure = core.PhononBandStructure
     RelaxationReport = core.RelaxationReport
+    RenderedCharacterMPL = render.RenderedCharacterMPL
+    RoutedSpeechCalloutMPL = render.RoutedSpeechCalloutMPL
     SHADE_STYLES = style.SHADE_STYLES
     ScatteringCoeffs = data.ScatteringCoeffs
     ScientificProvenance = core.ScientificProvenance
     ScrollCard = layout.ScrollCard
     SessionDiffSummary = core.SessionDiffSummary
     SlabTermination = core.SlabTermination
+    SolvedCharacterRig = render.SolvedCharacterRig
     SpaceGroupInfo = data.SpaceGroupInfo
     Spectrum = core.Spectrum
     StrokeHierarchy = style.StrokeHierarchy
@@ -153,6 +158,7 @@ if TYPE_CHECKING:
     draw_vector_arrow_2d = render.draw_vector_arrow_2d
     ensure_readable_text_color = render.ensure_readable_text_color
     enumerate_slab_terminations = core.enumerate_slab_terminations
+    export_character_svg = render.export_character_svg
     export_interactive_html = render.export_interactive_html
     extract_isosurface = core.extract_isosurface
     fetch_xkcd_script = style.fetch_xkcd_script
@@ -184,14 +190,19 @@ if TYPE_CHECKING:
     infer_hbonds = core.infer_hbonds
     is_dark_color = render.is_dark_color
     list_background_styles = style.list_background_styles
+    list_characters = render.list_characters
     list_element_palettes = style.list_element_palettes
+    list_expressions = render.list_expressions
     list_formats = io.list_formats
     list_icons = render.list_icons
+    list_poses = render.list_poses
     list_presets = style.list_presets
+    list_props = render.list_props
     list_samples = data.list_samples
     list_shade_styles = style.list_shade_styles
     load = io.load
     load_sample = io.load_sample
+    load_storytelling_catalog = render.load_storytelling_catalog
     load_trajectory = io.load_trajectory
     make_supercell = core.make_supercell
     muted_surface_color = render.muted_surface_color
@@ -201,6 +212,7 @@ if TYPE_CHECKING:
     plot_bar_comparison = plots.plot_bar_comparison
     plot_battery_profile = plots.plot_battery_profile
     plot_brillouin_zone = plots.plot_brillouin_zone
+    plot_character_atlas = render.plot_character_atlas
     plot_cohp = plots.plot_cohp
     plot_comic_strip = layout.plot_comic_strip
     plot_coordination = plots.plot_coordination
@@ -253,11 +265,13 @@ if TYPE_CHECKING:
     register_preset = style.register_preset
     relax_structure = core.relax_structure
     remove_sites = core.remove_sites
+    render_character_mpl = render.render_character_mpl
     render_scroll_list = layout.render_scroll_list
     render_structure_2d = render.render_structure_2d
     render_structure_3d = render.render_structure_3d
     resolve_hatch = style.resolve_hatch
     resolve_ink = render.resolve_ink
+    route_character_speech_mpl = render.route_character_speech_mpl
     save = io.save
     save_figure = layout.save_figure
     save_structure = io.save_structure
@@ -266,6 +280,7 @@ if TYPE_CHECKING:
     set_positions = core.set_positions
     set_selective_dynamics = core.set_selective_dynamics
     shade_between = style.shade_between
+    solve_character_kinematics = render.solve_character_kinematics
     space_group_operations = data.space_group_operations
     spacegroup_to_crystal_system = plots.spacegroup_to_crystal_system
     standardize_cell = core.standardize_cell
@@ -300,6 +315,7 @@ __all__ = [
     "CROMER_MANN_TABLE",
     "Camera",
     "Card",
+    "CharacterSpec",
     "CohpData",
     "ComicPanel",
     "ComicStrip",
@@ -321,6 +337,7 @@ __all__ = [
     "InteractiveView",
     "InterstitialCandidate",
     "IsosurfaceMesh",
+    "IsotropicCharacterTransform",
     "LayoutAuditReport",
     "MatchemError",
     "MechanismComicLayout",
@@ -333,12 +350,15 @@ __all__ = [
     "Peak",
     "PhononBandStructure",
     "RelaxationReport",
+    "RenderedCharacterMPL",
+    "RoutedSpeechCalloutMPL",
     "SHADE_STYLES",
     "ScatteringCoeffs",
     "ScientificProvenance",
     "ScrollCard",
     "SessionDiffSummary",
     "SlabTermination",
+    "SolvedCharacterRig",
     "SpaceGroupInfo",
     "Spectrum",
     "StrokeHierarchy",
@@ -409,6 +429,7 @@ __all__ = [
     "draw_vector_arrow_2d",
     "ensure_readable_text_color",
     "enumerate_slab_terminations",
+    "export_character_svg",
     "export_interactive_html",
     "extract_isosurface",
     "fetch_xkcd_script",
@@ -442,14 +463,19 @@ __all__ = [
     "is_dark_color",
     "layout",
     "list_background_styles",
+    "list_characters",
     "list_element_palettes",
+    "list_expressions",
     "list_formats",
     "list_icons",
+    "list_poses",
     "list_presets",
+    "list_props",
     "list_samples",
     "list_shade_styles",
     "load",
     "load_sample",
+    "load_storytelling_catalog",
     "load_trajectory",
     "make_supercell",
     "muted_surface_color",
@@ -459,6 +485,7 @@ __all__ = [
     "plot_bar_comparison",
     "plot_battery_profile",
     "plot_brillouin_zone",
+    "plot_character_atlas",
     "plot_cohp",
     "plot_comic_strip",
     "plot_coordination",
@@ -513,11 +540,13 @@ __all__ = [
     "relax_structure",
     "remove_sites",
     "render",
+    "render_character_mpl",
     "render_scroll_list",
     "render_structure_2d",
     "render_structure_3d",
     "resolve_hatch",
     "resolve_ink",
+    "route_character_speech_mpl",
     "save",
     "save_figure",
     "save_structure",
@@ -526,6 +555,7 @@ __all__ = [
     "set_positions",
     "set_selective_dynamics",
     "shade_between",
+    "solve_character_kinematics",
     "space_group_operations",
     "spacegroup_to_crystal_system",
     "standardize_cell",
@@ -576,6 +606,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "CROMER_MANN_TABLE": (_DATA, "CROMER_MANN_TABLE"),
     "Camera": (_CORE, "Camera"),
     "Card": (_LAYOUT, "Card"),
+    "CharacterSpec": (_RENDER, "CharacterSpec"),
     "CohpData": (_CORE, "CohpData"),
     "ComicPanel": (_LAYOUT, "ComicPanel"),
     "ComicStrip": (_LAYOUT, "ComicStrip"),
@@ -597,6 +628,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "InteractiveView": (_RENDER, "InteractiveView"),
     "InterstitialCandidate": (_CORE, "InterstitialCandidate"),
     "IsosurfaceMesh": (_CORE, "IsosurfaceMesh"),
+    "IsotropicCharacterTransform": (_RENDER, "IsotropicCharacterTransform"),
     "LayoutAuditReport": (_STYLE, "LayoutAuditReport"),
     "MatchemError": (_CORE, "MatchemError"),
     "MechanismComicLayout": (_LAYOUT, "MechanismComicLayout"),
@@ -609,12 +641,15 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "Peak": (_CORE, "Peak"),
     "PhononBandStructure": (_CORE, "PhononBandStructure"),
     "RelaxationReport": (_CORE, "RelaxationReport"),
+    "RenderedCharacterMPL": (_RENDER, "RenderedCharacterMPL"),
+    "RoutedSpeechCalloutMPL": (_RENDER, "RoutedSpeechCalloutMPL"),
     "SHADE_STYLES": (_STYLE, "SHADE_STYLES"),
     "ScatteringCoeffs": (_DATA, "ScatteringCoeffs"),
     "ScientificProvenance": (_CORE, "ScientificProvenance"),
     "ScrollCard": (_LAYOUT, "ScrollCard"),
     "SessionDiffSummary": (_CORE, "SessionDiffSummary"),
     "SlabTermination": (_CORE, "SlabTermination"),
+    "SolvedCharacterRig": (_RENDER, "SolvedCharacterRig"),
     "SpaceGroupInfo": (_DATA, "SpaceGroupInfo"),
     "Spectrum": (_CORE, "Spectrum"),
     "StrokeHierarchy": (_STYLE, "StrokeHierarchy"),
@@ -685,6 +720,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "draw_vector_arrow_2d": (_RENDER, "draw_vector_arrow_2d"),
     "ensure_readable_text_color": (_RENDER, "ensure_readable_text_color"),
     "enumerate_slab_terminations": (_CORE, "enumerate_slab_terminations"),
+    "export_character_svg": (_RENDER, "export_character_svg"),
     "export_interactive_html": (_RENDER, "export_interactive_html"),
     "extract_isosurface": (_CORE, "extract_isosurface"),
     "fetch_xkcd_script": (_STYLE, "fetch_xkcd_script"),
@@ -716,14 +752,19 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "infer_hbonds": (_CORE, "infer_hbonds"),
     "is_dark_color": (_RENDER, "is_dark_color"),
     "list_background_styles": (_STYLE, "list_background_styles"),
+    "list_characters": (_RENDER, "list_characters"),
     "list_element_palettes": (_STYLE, "list_element_palettes"),
+    "list_expressions": (_RENDER, "list_expressions"),
     "list_formats": (_IO, "list_formats"),
     "list_icons": (_RENDER, "list_icons"),
+    "list_poses": (_RENDER, "list_poses"),
     "list_presets": (_STYLE, "list_presets"),
+    "list_props": (_RENDER, "list_props"),
     "list_samples": (_DATA, "list_samples"),
     "list_shade_styles": (_STYLE, "list_shade_styles"),
     "load": (_IO, "load"),
     "load_sample": (_IO, "load_sample"),
+    "load_storytelling_catalog": (_RENDER, "load_storytelling_catalog"),
     "load_trajectory": (_IO, "load_trajectory"),
     "make_supercell": (_CORE, "make_supercell"),
     "muted_surface_color": (_RENDER, "muted_surface_color"),
@@ -733,6 +774,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "plot_bar_comparison": (_PLOTS, "plot_bar_comparison"),
     "plot_battery_profile": (_PLOTS, "plot_battery_profile"),
     "plot_brillouin_zone": (_PLOTS, "plot_brillouin_zone"),
+    "plot_character_atlas": (_RENDER, "plot_character_atlas"),
     "plot_cohp": (_PLOTS, "plot_cohp"),
     "plot_comic_strip": (_LAYOUT, "plot_comic_strip"),
     "plot_coordination": (_PLOTS, "plot_coordination"),
@@ -785,11 +827,13 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "register_preset": (_STYLE, "register_preset"),
     "relax_structure": (_CORE, "relax_structure"),
     "remove_sites": (_CORE, "remove_sites"),
+    "render_character_mpl": (_RENDER, "render_character_mpl"),
     "render_scroll_list": (_LAYOUT, "render_scroll_list"),
     "render_structure_2d": (_RENDER, "render_structure_2d"),
     "render_structure_3d": (_RENDER, "render_structure_3d"),
     "resolve_hatch": (_STYLE, "resolve_hatch"),
     "resolve_ink": (_RENDER, "resolve_ink"),
+    "route_character_speech_mpl": (_RENDER, "route_character_speech_mpl"),
     "save": (_IO, "save"),
     "save_figure": (_LAYOUT, "save_figure"),
     "save_structure": (_IO, "save_structure"),
@@ -798,6 +842,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "set_positions": (_CORE, "set_positions"),
     "set_selective_dynamics": (_CORE, "set_selective_dynamics"),
     "shade_between": (_STYLE, "shade_between"),
+    "solve_character_kinematics": (_RENDER, "solve_character_kinematics"),
     "space_group_operations": (_DATA, "space_group_operations"),
     "spacegroup_to_crystal_system": (
         _PLOTS,

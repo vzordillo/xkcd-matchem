@@ -292,14 +292,22 @@
     const key = String(presetNameOrObj || "classic")
       .trim()
       .toLowerCase();
-    if (!Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) {
-      throw new Error(
-        `Unknown theme preset "${presetNameOrObj}". Available: ${Object.keys(
-          THEME_PRESETS
-        ).join(", ")}`
-      );
+    if (Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) {
+      return THEME_PRESETS[key];
     }
-    return THEME_PRESETS[key];
+    const payloadPresets =
+      (root && root.XM_PAYLOAD && root.XM_PAYLOAD.presets_table) ||
+      (typeof window !== "undefined" &&
+        window.XM_PAYLOAD &&
+        window.XM_PAYLOAD.presets_table);
+    if (payloadPresets && payloadPresets[key]) {
+      return payloadPresets[key];
+    }
+    throw new Error(
+      `Unknown theme preset "${presetNameOrObj}". Available: ${Object.keys(
+        THEME_PRESETS
+      ).join(", ")}`
+    );
   }
 
   function strokeWeightsJS(presetOrLinewidth) {
@@ -435,7 +443,7 @@
   // 2. Built-In Procedural Apache-2.0 Bootstrap Catalog (1:1 Schema Fallback)
   // ---------------------------------------------------------------------------
 
-  const BOOTSTRAP_STORYTELLING_CATALOG = {
+  const BOOTSTRAP_STORYTELLING_CATALOG = /* @xm-standalone-start:null */ {
     schema_version: "1.0",
     license: "Apache-2.0",
     provenance:
@@ -1152,8 +1160,8 @@
       stand: {
         torso_lean_deg: 0,
         head_tilt_deg: 0,
-        left_arm: [-16, 8],
-        right_arm: [16, 8],
+        left_arm: [-24, 6],
+        right_arm: [24, -6],
         left_leg: [-13, 0],
         right_leg: [13, 0],
       },
@@ -1217,7 +1225,7 @@
       point: {
         torso_lean_deg: 2,
         head_tilt_deg: 2,
-        left_arm: [-16, 10],
+        left_arm: [-24, 6],
         right_arm: [78, 18],
         left_leg: [-13, 0],
         right_leg: [14, 0],
@@ -1225,15 +1233,15 @@
       point_up: {
         torso_lean_deg: 0,
         head_tilt_deg: 10,
-        left_arm: [-16, 10],
-        right_arm: [122, 22],
+        left_arm: [-24, 6],
+        right_arm: [108, 28],
         left_leg: [-13, 0],
         right_leg: [13, 0],
       },
       point_down: {
         torso_lean_deg: 4,
         head_tilt_deg: -10,
-        left_arm: [-16, 10],
+        left_arm: [-24, 6],
         right_arm: [42, 8],
         left_leg: [-13, 0],
         right_leg: [14, 0],
@@ -1249,7 +1257,7 @@
       whiteboard: {
         torso_lean_deg: 4,
         head_tilt_deg: 6,
-        left_arm: [-14, 14],
+        left_arm: [-24, 8],
         right_arm: [96, 26],
         left_leg: [-12, 0],
         right_leg: [15, 0],
@@ -1273,7 +1281,7 @@
       hold_one: {
         torso_lean_deg: 1,
         head_tilt_deg: 0,
-        left_arm: [-15, 10],
+        left_arm: [-24, 6],
         right_arm: [46, 48],
         left_leg: [-13, 0],
         right_leg: [13, 0],
@@ -1305,7 +1313,7 @@
       inspect: {
         torso_lean_deg: 10,
         head_tilt_deg: -10,
-        left_arm: [-18, 24],
+        left_arm: [-24, 8],
         right_arm: [54, 58],
         left_leg: [-14, 0],
         right_leg: [15, 0],
@@ -1313,8 +1321,8 @@
       cheer: {
         torso_lean_deg: 0,
         head_tilt_deg: 6,
-        left_arm: [-142, -16],
-        right_arm: [142, 16],
+        left_arm: [-112, -24],
+        right_arm: [112, 24],
         left_leg: [-16, 0],
         right_leg: [16, 0],
       },
@@ -1322,8 +1330,8 @@
         alias_of: "cheer",
         torso_lean_deg: 0,
         head_tilt_deg: 6,
-        left_arm: [-142, -16],
-        right_arm: [142, 16],
+        left_arm: [-112, -24],
+        right_arm: [112, 24],
         left_leg: [-16, 0],
         right_leg: [16, 0],
       },
@@ -1346,7 +1354,7 @@
       wave: {
         torso_lean_deg: 0,
         head_tilt_deg: 3,
-        left_arm: [-15, 8],
+        left_arm: [-24, 6],
         right_arm: [132, 28],
         left_leg: [-13, 0],
         right_leg: [13, 0],
@@ -1354,7 +1362,7 @@
       facepalm: {
         torso_lean_deg: 8,
         head_tilt_deg: -14,
-        left_arm: [-16, 12],
+        left_arm: [-24, 6],
         right_arm: [40, 146],
         left_leg: [-13, 0],
         right_leg: [13, 0],
@@ -1387,7 +1395,7 @@
         torso_lean_deg: -2,
         head_tilt_deg: 8,
         left_arm: [-38, 28],
-        right_arm: [148, 18],
+        right_arm: [112, 26],
         left_leg: [-15, 0],
         right_leg: [16, 0],
       },
@@ -3108,7 +3116,28 @@
         ],
       },
     },
-  };
+  } /* @xm-standalone-end */;
+
+  let _cachedNodeCatalog = null;
+  function _loadNodeSingleSourceCatalog() {
+    /* @xm-standalone-start:return null; */
+    if (_cachedNodeCatalog) return _cachedNodeCatalog;
+    if (typeof require === "function" && typeof __dirname === "string") {
+      try {
+        const fs = require("fs");
+        const path = require("path");
+        const p = path.join(__dirname, "..", "storytelling_catalog.json");
+        if (fs.existsSync(p)) {
+          _cachedNodeCatalog = JSON.parse(fs.readFileSync(p, "utf8"));
+          return _cachedNodeCatalog;
+        }
+      } catch (_err) {
+        return null;
+      }
+    }
+    return null;
+    /* @xm-standalone-end */
+  }
 
   function getCatalogJS(explicitCatalog) {
     if (
@@ -3133,6 +3162,24 @@
     ) {
       return window.XM_STORYTELLING_CATALOG;
     }
+    if (
+      root &&
+      root.XM_PAYLOAD &&
+      root.XM_PAYLOAD.storytelling_catalog &&
+      typeof root.XM_PAYLOAD.storytelling_catalog === "object"
+    ) {
+      return root.XM_PAYLOAD.storytelling_catalog;
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.XM_PAYLOAD &&
+      window.XM_PAYLOAD.storytelling_catalog &&
+      typeof window.XM_PAYLOAD.storytelling_catalog === "object"
+    ) {
+      return window.XM_PAYLOAD.storytelling_catalog;
+    }
+    const nodeCat = _loadNodeSingleSourceCatalog();
+    if (nodeCat) return nodeCat;
     return BOOTSTRAP_STORYTELLING_CATALOG;
   }
 
@@ -3252,8 +3299,11 @@
     const facingSign = opts.facingSign === -1 ? -1 : 1;
     const layer = opts.layer || "detail";
 
+    const gcx =
+      prim.glyph_cx != null && facingSign === -1 ? Number(prim.glyph_cx) : null;
     const mapPt = (pt) => {
-      const lx = (Number(pt[0]) - origin[0]) * scale;
+      const px = gcx !== null ? 2.0 * gcx - Number(pt[0]) : Number(pt[0]);
+      const lx = (px - origin[0]) * scale;
       const ly = (Number(pt[1]) - origin[1]) * scale;
       const r = rotDeg !== 0 ? rotatePoint2D([lx, ly], rotDeg) : [lx, ly];
       const tx = target[0] + r[0];
@@ -3485,12 +3535,14 @@
       specInput || {}
     );
 
+    const als = catalog.aliases || {};
     const charMatch = lookupWithAliases(
       catalog.characters,
-      catalog.character_aliases || {
-        theorist: "computationalist",
-        experimentalist: "spectroscopist",
-      },
+      als.characters ||
+        catalog.character_aliases || {
+          theorist: "computationalist",
+          experimentalist: "spectroscopist",
+        },
       spec.character || "cueball",
       "cueball"
     );
@@ -3500,7 +3552,7 @@
 
     const poseMatch = lookupWithAliases(
       catalog.poses,
-      catalog.pose_aliases || { celebrate: "cheer" },
+      als.poses || catalog.pose_aliases || { celebrate: "cheer" },
       spec.pose || "stand",
       "stand"
     );
@@ -3510,21 +3562,23 @@
 
     const exprKey =
       spec.emote != null &&
-      (!spec.expression || spec.expression === "neutral")
+      (!spec.expression || String(spec.expression).trim().toLowerCase() === "neutral")
         ? spec.emote
         : spec.expression || "neutral";
     const exprMatch = lookupWithAliases(
       catalog.expressions,
-      catalog.expression_aliases || {
-        "?": "curious",
-        "??": "confused",
-        "!": "surprised",
-        sparkles: "excited",
-        sweat: "worried",
-        zzz: "exhausted",
-        anger: "frustrated",
-        idea: "eureka",
-      },
+      als.expressions ||
+        catalog.expression_aliases || {
+          "?": "curious",
+          "??": "confused",
+          "!": "surprised",
+          sparkles: "excited",
+          "...": "skeptical",
+          sweat: "worried",
+          zzz: "exhausted",
+          anger: "frustrated",
+          idea: "eureka",
+        },
       exprKey,
       "neutral"
     );
@@ -3535,6 +3589,21 @@
     const charDef = charMatch.entry;
     const poseDef = poseMatch.entry;
     const exprDef = exprMatch.entry;
+
+    const propScale = Object.assign(
+      {},
+      charDef.proportions || {},
+      spec.proportions || {}
+    );
+    const tScale = Number(
+      propScale.torso_scale == null ? 1.0 : propScale.torso_scale
+    );
+    const lScale = Number(
+      propScale.limb_scale == null ? 1.0 : propScale.limb_scale
+    );
+    const hScale = Number(
+      propScale.head_scale == null ? 1.0 : propScale.head_scale
+    );
 
     const skel = Object.assign(
       {
@@ -3547,8 +3616,7 @@
         upper_leg: 0.2,
         lower_leg: 0.19,
       },
-      catalog.skeleton || {},
-      charDef.proportions || {}
+      catalog.skeleton || {}
     );
 
     const restHip = [Number(skel.hip[0]), Number(skel.hip[1])];
@@ -3557,19 +3625,25 @@
       Number(skel.head_center[0]),
       Number(skel.head_center[1]),
     ];
-    const headRadius = Number(skel.head_radius);
-    const torsoLen = Math.hypot(
-      restNeck[0] - restHip[0],
-      restNeck[1] - restHip[1]
-    );
-    const neckToHeadLen = Math.hypot(
-      restHead[0] - restNeck[0],
-      restHead[1] - restNeck[1]
-    );
-    const upperArmLen = Number(skel.upper_arm);
-    const lowerArmLen = Number(skel.lower_arm);
-    const upperLegLen = Number(skel.upper_leg);
-    const lowerLegLen = Number(skel.lower_leg);
+    const headRadius = Number(skel.head_radius) * hScale;
+    const baseTorsoLen =
+      skel.torso_length != null
+        ? Number(skel.torso_length)
+        : Math.hypot(restNeck[0] - restHip[0], restNeck[1] - restHip[1]);
+    const torsoLen = baseTorsoLen * tScale;
+    const shoulderTorsoRatio =
+      skel.shoulder_torso_ratio != null
+        ? Number(skel.shoulder_torso_ratio)
+        : 1.0;
+    const neckToHeadLen =
+      skel.torso_length != null
+        ? headRadius
+        : Math.hypot(restHead[0] - restNeck[0], restHead[1] - restNeck[1]) *
+          hScale;
+    const upperArmLen = Number(skel.upper_arm) * lScale;
+    const lowerArmLen = Number(skel.lower_arm) * lScale;
+    const upperLegLen = Number(skel.upper_leg) * lScale;
+    const lowerLegLen = Number(skel.lower_leg) * lScale;
 
     const conv = resolveAngleConvention(catalog);
     const jointOverrides = spec.joints || {};
@@ -3583,40 +3657,62 @@
     const facingSign =
       (facingStr === "left" ? -1 : 1) * (spec.flip ? -1 : 1);
 
+    const baseTorsoDeg =
+      Number(poseDef.torso_lean_deg || 0) +
+      Number(exprDef.torso_lean_delta_deg || exprDef.torso_lean_delta || 0);
     const torsoLeanDeg =
-      Number(
-        jointOverrides.torso_lean_deg != null
-          ? jointOverrides.torso_lean_deg
-          : jointOverrides.torso_lean != null
-          ? jointOverrides.torso_lean
-          : poseDef.torso_lean_deg || 0
-      ) + Number(exprDef.torso_lean_delta_deg || exprDef.torso_lean_delta || 0);
+      jointOverrides.torso_lean_deg != null
+        ? Number(jointOverrides.torso_lean_deg)
+        : jointOverrides.torso_lean != null
+        ? Number(jointOverrides.torso_lean)
+        : baseTorsoDeg;
 
+    const baseHeadDeg =
+      Number(poseDef.head_tilt_deg || 0) +
+      Number(exprDef.head_tilt_delta_deg || exprDef.head_tilt_delta || 0);
     const headTiltDeg =
-      Number(
-        jointOverrides.head_tilt_deg != null
-          ? jointOverrides.head_tilt_deg
-          : jointOverrides.head_tilt != null
-          ? jointOverrides.head_tilt
-          : poseDef.head_tilt_deg || 0
-      ) + Number(exprDef.head_tilt_delta_deg || exprDef.head_tilt_delta || 0);
+      jointOverrides.head_tilt_deg != null
+        ? Number(jointOverrides.head_tilt_deg)
+        : jointOverrides.head_tilt != null
+        ? Number(jointOverrides.head_tilt)
+        : baseHeadDeg;
 
-    const leftArmAngles =
-      jointOverrides.left_arm ||
-      jointOverrides.leftArm ||
-      poseDef.left_arm || [-16, 8];
-    const rightArmAngles =
-      jointOverrides.right_arm ||
-      jointOverrides.rightArm ||
-      poseDef.right_arm || [16, 8];
-    const leftLegAngles =
-      jointOverrides.left_leg ||
-      jointOverrides.leftLeg ||
-      poseDef.left_leg || [-13, 0];
-    const rightLegAngles =
-      jointOverrides.right_leg ||
-      jointOverrides.rightLeg ||
-      poseDef.right_leg || [13, 0];
+    const _pair = (baseArr, tupOverride, sKey, eKey) => {
+      const src = tupOverride || baseArr;
+      const a0 =
+        jointOverrides[sKey] != null
+          ? Number(jointOverrides[sKey])
+          : Number(src[0]);
+      const a1 =
+        jointOverrides[eKey] != null
+          ? Number(jointOverrides[eKey])
+          : Number(src[1]);
+      return [a0, a1];
+    };
+    const leftArmAngles = _pair(
+      poseDef.left_arm || [-16, 8],
+      jointOverrides.left_arm || jointOverrides.leftArm,
+      "left_shoulder_deg",
+      "left_elbow_deg"
+    );
+    const rightArmAngles = _pair(
+      poseDef.right_arm || [16, 8],
+      jointOverrides.right_arm || jointOverrides.rightArm,
+      "right_shoulder_deg",
+      "right_elbow_deg"
+    );
+    const leftLegAngles = _pair(
+      poseDef.left_leg || [-13, 0],
+      jointOverrides.left_leg || jointOverrides.leftLeg,
+      "left_hip_deg",
+      "left_knee_deg"
+    );
+    const rightLegAngles = _pair(
+      poseDef.right_leg || [13, 0],
+      jointOverrides.right_leg || jointOverrides.rightLeg,
+      "right_hip_deg",
+      "right_knee_deg"
+    );
 
     const hipOffset = poseDef.hip_offset || [0, 0];
     const unmirroredHip = [
@@ -3627,9 +3723,15 @@
     ];
 
     const torsoRad = torsoLeanDeg * DEG2RAD;
+    const utX = Math.sin(torsoRad);
+    const utY = Math.cos(torsoRad);
     const unmirroredNeck = [
-      unmirroredHip[0] + torsoLen * Math.sin(torsoRad),
-      unmirroredHip[1] + torsoLen * Math.cos(torsoRad),
+      unmirroredHip[0] + torsoLen * utX,
+      unmirroredHip[1] + torsoLen * utY,
+    ];
+    const unmirroredShoulder = [
+      unmirroredHip[0] + torsoLen * shoulderTorsoRatio * utX,
+      unmirroredHip[1] + torsoLen * shoulderTorsoRatio * utY,
     ];
 
     const headWorldAngleDeg = torsoLeanDeg + headTiltDeg;
@@ -3653,13 +3755,13 @@
     };
 
     const lArm = solveLimb(
-      unmirroredNeck,
+      unmirroredShoulder,
       leftArmAngles,
       upperArmLen,
       lowerArmLen
     );
     const rArm = solveLimb(
-      unmirroredNeck,
+      unmirroredShoulder,
       rightArmAngles,
       upperArmLen,
       lowerArmLen
@@ -3677,8 +3779,10 @@
       lowerLegLen
     );
 
-    const mir = (pt) => [facingSign * pt[0], pt[1]];
+    const norm0 = (v) => (v === 0 ? 0 : v);
+    const mir = (pt) => [norm0(facingSign * pt[0]), norm0(pt[1])];
     const hip = mir(unmirroredHip);
+    const shoulder = mir(unmirroredShoulder);
     const neck = mir(unmirroredNeck);
     const headCenter = mir(unmirroredHead);
     const leftElbow = mir(lArm.mid);
@@ -3692,24 +3796,8 @@
 
     const primitives = [];
 
-    // Back arm & back leg behind torso/clothing, front limbs & head on top
+    // Torso & legs behind clothing; both arms & head on top of torso clothing
     primitives.push(
-      {
-        kind: "polyline",
-        points: [hip, leftKnee, leftFoot],
-        closed: false,
-        color_role: "ink",
-        stroke_tier: "primary",
-        layer: "skeleton_back",
-      },
-      {
-        kind: "polyline",
-        points: [neck, leftElbow, leftHand],
-        closed: false,
-        color_role: "ink",
-        stroke_tier: "primary",
-        layer: "skeleton_back",
-      },
       {
         kind: "polyline",
         points: [hip, neck],
@@ -3717,6 +3805,14 @@
         color_role: "ink",
         stroke_tier: "primary",
         layer: "skeleton_torso",
+      },
+      {
+        kind: "polyline",
+        points: [hip, leftKnee, leftFoot],
+        closed: false,
+        color_role: "ink",
+        stroke_tier: "primary",
+        layer: "skeleton_back",
       },
       {
         kind: "polyline",
@@ -3733,55 +3829,97 @@
       spec.clothing != null ? spec.clothing : charDef.clothing || "none";
     const clothingMatch = lookupWithAliases(
       catalog.clothing,
-      { apron: "lab_apron", coat: "lab_coat", badge: "id_badge" },
+      als.clothing || { apron: "lab_apron", coat: "lab_coat", badge: "id_badge" },
       clothingKey,
       "none"
     );
     if (clothingMatch && clothingMatch.entry) {
       const cEntry = clothingMatch.entry;
       const cPrims = extractPrimitiveList(cEntry);
-      const cSpace = String(cEntry.coord_space || "torso_figure").toLowerCase();
-      for (const cp of cPrims) {
-        if (cSpace === "hands" || cp.socket) {
-          const sock =
-            cp.socket === "left_hand" ? unmirroredNeck : unmirroredNeck;
-          const handTarget =
-            cp.socket === "left_hand" ? lArm.end : rArm.end;
-          void sock;
+      const cAttach = String(cEntry.attach || "").toLowerCase();
+      const cSpace = String(cEntry.coord_space || "").toLowerCase();
+      if (cAttach === "hands") {
+        for (const armS of [lArm, rArm]) {
+          const fcDeg =
+            Math.atan2(
+              armS.end[1] - armS.mid[1],
+              armS.end[0] - armS.mid[0]
+            ) / DEG2RAD;
+          for (const gp of cPrims) {
+            primitives.push(
+              transformPrimitive2D(gp, {
+                origin: [0, 0],
+                target: armS.end,
+                rotDeg: fcDeg,
+                scale: lScale,
+                facingSign,
+                layer: "clothing",
+              })
+            );
+          }
+        }
+      } else if (cAttach === "torso") {
+        for (const cp of cPrims) {
           primitives.push(
             transformPrimitive2D(cp, {
               origin: [0, 0],
-              target: handTarget,
-              rotDeg: 0,
-              facingSign,
-              layer: "clothing",
-            })
-          );
-        } else {
-          const origin =
-            cSpace === "torso_local" ? [0, 0] : restNeck;
-          primitives.push(
-            transformPrimitive2D(cp, {
-              origin,
-              target: unmirroredNeck,
+              target: unmirroredHip,
               rotDeg: -torsoLeanDeg,
+              scale: tScale,
               facingSign,
               layer: "clothing",
             })
           );
         }
+      } else {
+        for (const cp of cPrims) {
+          if (cSpace === "hands" || cp.socket) {
+            const handTarget =
+              cp.socket === "left_hand" ? lArm.end : rArm.end;
+            primitives.push(
+              transformPrimitive2D(cp, {
+                origin: [0, 0],
+                target: handTarget,
+                rotDeg: 0,
+                facingSign,
+                layer: "clothing",
+              })
+            );
+          } else {
+            const origin = cSpace === "torso_local" ? [0, 0] : restNeck;
+            primitives.push(
+              transformPrimitive2D(cp, {
+                origin,
+                target: unmirroredNeck,
+                rotDeg: -torsoLeanDeg,
+                facingSign,
+                layer: "clothing",
+              })
+            );
+          }
+        }
       }
     }
 
-    // Front right arm
-    primitives.push({
-      kind: "polyline",
-      points: [neck, rightElbow, rightHand],
-      closed: false,
-      color_role: "ink",
-      stroke_tier: "primary",
-      layer: "skeleton_front",
-    });
+    // Back left arm & front right arm rendered on top of torso clothing
+    primitives.push(
+      {
+        kind: "polyline",
+        points: [shoulder, leftElbow, leftHand],
+        closed: false,
+        color_role: "ink",
+        stroke_tier: "primary",
+        layer: "skeleton_back",
+      },
+      {
+        kind: "polyline",
+        points: [shoulder, rightElbow, rightHand],
+        closed: false,
+        color_role: "ink",
+        stroke_tier: "primary",
+        layer: "skeleton_front",
+      }
+    );
 
     // Circular blank head (Pillar 6)
     const headPrim = {
@@ -3801,7 +3939,12 @@
     const hairKey = spec.hair != null ? spec.hair : charDef.hair || "none";
     const hairMatch = lookupWithAliases(
       catalog.hairstyles,
-      { megan: "short_bob", bob: "short_bob", bun: "top_bun" },
+      als.hairstyles ||
+        catalog.hairstyle_aliases || {
+          megan: "short_bob",
+          bob: "short_bob",
+          bun: "top_bun",
+        },
       hairKey,
       "none"
     );
@@ -3817,7 +3960,7 @@
           origin: hMode.origin,
           target: unmirroredHead,
           rotDeg: -headWorldAngleDeg,
-          scale: hMode.scale,
+          scale: hMode.scale * hScale,
           facingSign,
           layer: "hair",
         });
@@ -3831,7 +3974,11 @@
       spec.accessory != null ? spec.accessory : charDef.accessory || "none";
     const accMatch = lookupWithAliases(
       catalog.accessories,
-      { goggles: "safety_goggles", glasses: "round_glasses" },
+      als.accessories ||
+        catalog.accessory_aliases || {
+          goggles: "safety_goggles",
+          glasses: "round_glasses",
+        },
       accKey,
       "none"
     );
@@ -3846,7 +3993,7 @@
           origin: aMode.origin,
           target: unmirroredHead,
           rotDeg: -headWorldAngleDeg,
-          scale: aMode.scale,
+          scale: aMode.scale * hScale,
           facingSign,
           layer: "accessory",
         });
@@ -3864,7 +4011,7 @@
           origin: eMode.origin,
           target: unmirroredHead,
           rotDeg: -headWorldAngleDeg,
-          scale: eMode.scale,
+          scale: eMode.scale * hScale,
           facingSign,
           layer: "expression",
         });
@@ -3884,10 +4031,11 @@
       if (!propKey || String(propKey).toLowerCase() === "none") return;
       const pMatch = lookupWithAliases(
         catalog.props,
-        catalog.prop_aliases || {
-          coffee: "coffee_mug",
-          crystal_model: "molecular_model",
-        },
+        als.props ||
+          catalog.prop_aliases || {
+            coffee: "coffee_mug",
+            crystal_model: "crystal_sample",
+          },
         propKey,
         null
       );
@@ -3898,38 +4046,59 @@
       const gripOffsetDeg = Number(
         pDef.grip_offset_deg != null ? pDef.grip_offset_deg : 0.0
       );
-      const gripMode = String(
-        pDef.grip_mode || pDef.orientation || ""
-      ).toLowerCase();
       const forearmRad = Math.atan2(
-        armSolved.lowerDir[1],
-        armSolved.lowerDir[0]
+        armSolved.end[1] - armSolved.mid[1],
+        armSolved.end[0] - armSolved.mid[0]
       );
       const forearmDeg = forearmRad / DEG2RAD;
-      const isUpright =
-        gripMode === "upright" ||
-        gripMode === "world" ||
-        pDef.upright === true ||
-        pDef.world_aligned === true;
-      const rotDeg = isUpright
-        ? gripOffsetDeg
-        : forearmDeg +
-          (armSolved.lowerDir[0] < -1e-6 ? -gripOffsetDeg : gripOffsetDeg);
-      const gripOrigin = Array.isArray(pDef.grip_point)
-        ? [Number(pDef.grip_point[0]), Number(pDef.grip_point[1])]
-        : Array.isArray(pDef.anchor)
-        ? [Number(pDef.anchor[0]), Number(pDef.anchor[1])]
-        : [0, 0];
+      let targetPt = armSolved.end;
+      let gripOrigin = [0, 0];
+      let rotDeg = 0.0;
+      let layerTag = `prop_${handName}`;
+
+      if (pDef.anchor === "stage") {
+        const so = pDef.stage_origin || [0.46, 0.5];
+        targetPt = [Number(so[0]), Number(so[1])];
+        rotDeg = 0.0;
+        layerTag = "stage";
+      } else {
+        const alignMode = String(
+          pDef.align || pDef.grip_mode || pDef.orientation || ""
+        ).toLowerCase();
+        const isUpright =
+          alignMode === "upright" ||
+          alignMode === "world" ||
+          pDef.upright === true ||
+          pDef.world_aligned === true;
+        if (isUpright) {
+          rotDeg = handName === "left" ? -gripOffsetDeg : gripOffsetDeg;
+        } else if (pDef.align === "forearm") {
+          const lOut =
+            handName === "left" && armSolved.end[0] < armSolved.mid[0];
+          rotDeg = lOut
+            ? forearmDeg - gripOffsetDeg
+            : forearmDeg + gripOffsetDeg;
+        } else {
+          rotDeg =
+            forearmDeg +
+            (armSolved.lowerDir[0] < -1e-6 ? -gripOffsetDeg : gripOffsetDeg);
+        }
+        if (Array.isArray(pDef.grip_point)) {
+          gripOrigin = [Number(pDef.grip_point[0]), Number(pDef.grip_point[1])];
+        } else if (Array.isArray(pDef.anchor)) {
+          gripOrigin = [Number(pDef.anchor[0]), Number(pDef.anchor[1])];
+        }
+      }
 
       const handPrims = [];
       for (const pp of extractPrimitiveList(pDef)) {
         const tp = transformPrimitive2D(pp, {
           origin: gripOrigin,
-          target: armSolved.end,
+          target: targetPt,
           rotDeg,
-          scale: Number(pDef.scale || 1.0),
+          scale: Number(pDef.scale || 1.0) * lScale,
           facingSign,
-          layer: `prop_${handName}`,
+          layer: layerTag,
         });
         primitives.push(tp);
         propPrimitives.push(tp);
@@ -3981,6 +4150,7 @@
 
     const joints = {
       hip,
+      shoulder,
       neck,
       headCenter,
       leftElbow,
@@ -4002,6 +4172,20 @@
       right_foot: rightFoot,
     };
 
+    const rightPropEntry =
+      propAttachments.right &&
+      catalog.props &&
+      catalog.props[propAttachments.right.id]
+        ? catalog.props[propAttachments.right.id]
+        : null;
+    const defaultAccent = String(
+      spec.accent_color ||
+        spec.accentColor ||
+        (rightPropEntry && rightPropEntry.default_accent) ||
+        charDef.default_accent ||
+        "#0072B2"
+    );
+
     return {
       characterId: charMatch.id,
       poseId: poseMatch.id,
@@ -4009,12 +4193,14 @@
       hairId: hairMatch ? hairMatch.id : "none",
       accessoryId: accMatch ? accMatch.id : "none",
       clothingId: clothingMatch ? clothingMatch.id : "none",
+      defaultAccent,
       facing: facingSign === -1 ? "left" : "right",
       facingSign,
       headRadius,
       torsoLeanDeg,
       headTiltDeg,
       hip,
+      shoulder,
       neck,
       headCenter,
       leftElbow,
@@ -4740,7 +4926,9 @@
     if (!ctx || !rig) {
       throw new Error("renderCharacterCanvasJS requires ctx and solved rig.");
     }
-    const themeCtx = resolveThemeContextJS(themeOpts);
+    const themeCtx = resolveThemeContextJS(
+      Object.assign({ accent: rig.defaultAccent }, themeOpts || {})
+    );
     const mapper = buildPlacementMapper(placement);
     renderPrimitiveListCanvas(ctx, rig.primitives, mapper, themeCtx);
     const speechArg =
@@ -5042,7 +5230,9 @@
 
   function renderCharacterSVGJS(rig, placement, themeOpts) {
     if (!rig) throw new Error("renderCharacterSVGJS requires a solved rig.");
-    const themeCtx = resolveThemeContextJS(themeOpts);
+    const themeCtx = resolveThemeContextJS(
+      Object.assign({ accent: rig.defaultAccent }, themeOpts || {})
+    );
     const mapper = buildPlacementMapper(placement);
     const bodySvg = renderPrimitiveListSVG(rig.primitives, mapper, themeCtx);
     const speechArg =
@@ -5096,6 +5286,38 @@
     )}\n</g>`;
   }
 
+  let _cachedNodePatrickFontCss = null;
+  function _loadNodePatrickHandFontCss() {
+    /* @xm-standalone-start:return ""; */
+    if (_cachedNodePatrickFontCss !== null) return _cachedNodePatrickFontCss;
+    if (typeof require === "function" && typeof __dirname === "string") {
+      try {
+        const fs = require("fs");
+        const path = require("path");
+        const fp = path.join(
+          __dirname,
+          "..",
+          "fonts",
+          "PatrickHand-Regular.ttf"
+        );
+        if (fs.existsSync(fp)) {
+          const b64 = fs.readFileSync(fp).toString("base64");
+          _cachedNodePatrickFontCss =
+            "@font-face { font-family: 'Patrick Hand'; font-style: normal;" +
+            " font-weight: 400; src: url('data:font/ttf;base64," +
+            b64 +
+            "') format('truetype'); }";
+          return _cachedNodePatrickFontCss;
+        }
+      } catch (_err) {
+        _cachedNodePatrickFontCss = "";
+      }
+    }
+    _cachedNodePatrickFontCss = "";
+    return "";
+    /* @xm-standalone-end */
+  }
+
   function exportStandaloneCharacterSVGJS(specInput, explicitCatalog, optsInput) {
     const opts = Object.assign({ heightPx: 220, padPx: 22 }, optsInput || {});
     const catalog = getCatalogJS(explicitCatalog);
@@ -5103,7 +5325,11 @@
       specInput && specInput.primitives && specInput.boundingBox
         ? specInput
         : solveCharacterKinematicsJS(specInput, catalog);
-    const themeCtx = resolveThemeContextJS(opts);
+    const mergedThemeOpts = Object.assign(
+      { accent: rig.defaultAccent },
+      opts
+    );
+    const themeCtx = resolveThemeContextJS(mergedThemeOpts);
 
     let minX = rig.boundingBox.minX;
     let minY = rig.boundingBox.minY;
@@ -5147,11 +5373,15 @@
         ),
         speech: callout,
       },
-      opts
+      mergedThemeOpts
     );
 
     const fontCssBlocks = [];
-    if (
+    if (opts.fontCss) {
+      fontCssBlocks.push(String(opts.fontCss));
+    } else if (root && root.XM_FONT_CSS) {
+      fontCssBlocks.push(String(root.XM_FONT_CSS));
+    } else if (
       typeof document !== "undefined" &&
       typeof document.querySelectorAll === "function"
     ) {
@@ -5161,6 +5391,10 @@
         );
         if (matches) fontCssBlocks.push(...matches);
       }
+    }
+    if (!fontCssBlocks.length) {
+      const nodeFont = _loadNodePatrickHandFontCss();
+      if (nodeFont) fontCssBlocks.push(nodeFont);
     }
     const styleCss = [
       ...fontCssBlocks,

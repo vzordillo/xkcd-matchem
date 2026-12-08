@@ -56,8 +56,9 @@ All characters share the same normalized 7-joint FK skeleton (`y = 0.0` ground b
 | `spectroscopist` | `experimentalist` | Scientific Role | `wavy_shoulder` | `safety_goggles` | `gloves` | XRD, NMR, XPS, IR/Raman &amp; optical characterization |
 | `safety_lead` | — | Scientific Role | `top_bun` | `hard_hat` | `lab_coat` | EHS compliance callouts, SOP &amp; hazard warning badges |
 
-> [!TIP]
-> Every character's default appearance can be customized per call by passing `hair=`, `accessory=`, or `clothing=` overrides to `xm.draw_stick_scientist(...)` or `xm.CharacterSpec(...)`.
+:::{tip}
+Every character's default appearance can be customized per call by passing `hair=`, `accessory=`, or `clothing=` overrides to `xm.draw_stick_scientist(...)` or `xm.CharacterSpec(...)`.
+:::
 
 ---
 
@@ -71,7 +72,8 @@ Each named pose expands deterministically into 7 skeletal parameters: `torso_lea
 | :--- | :--- | :--- | :--- |
 | Ground anchor | `(0.00, 0.00)` | — | Midpoint between feet in `"stand"` (`coords="axes"` or `"data"`) |
 | `hip` | `(0.00, 0.38)` | `0.38 H` above ground | Root pivot for torso lean and left/right upper legs |
-| `neck` | `(0.00, 0.76)` | `0.38 H` torso | Shoulder socket for left/right upper arms &amp; head pivot |
+| `shoulder` | `(0.00, 0.70)` | `0.32 H` above hip | Shoulder socket for left/right upper arms |
+| `neck` | `(0.00, 0.76)` | `0.38 H` torso | Top of torso &amp; head-tilt pivot |
 | `head_center` (`headCenter`) | `(0.00, 0.88)` | `r = 0.12 H` | Isotropic circular head (`top = 1.00 H` at rest) |
 | `left_elbow` / `right_elbow` | Solved via FK | `0.17 H` upper arm | Connected smoothly to hands (`0.16 H` forearm) |
 | `left_hand` / `right_hand` | Solved via FK | `0.16 H` lower arm | Prop attachment sockets with `+28°` grip-angle offset |
@@ -323,8 +325,9 @@ svg_markup = xm.export_character_svg(
 
 ## 8. Procedural Provenance & Commercial-Safe Licensing
 
-> [!IMPORTANT]
-> **100% Original Procedural Apache-2.0 Vector Coordinates:** Every character skeleton, hairstyle, eyewear/PPE accessory, exterior emote, lab prop, and scientific icon in `storytelling_catalog.json`, `xkcd_matchem.render.character_rig`, `studio_character_rig.js`, `xkcd_matchem.layout.comic`, and `xkcd_matchem.render.icons` is constructed entirely from original procedural mathematical primitives (`circle`, `ellipse`, `polyline`, `arc`, `text`) authored for `xkcd-matchem` and licensed under **Apache License 2.0** (`LICENSE`, `NOTICE`). No scanned artwork, bitmap sprites, or third-party SVG paths are bundled.
+:::{important}
+**100% Original Procedural Apache-2.0 Vector Coordinates:** Every character skeleton, hairstyle, eyewear/PPE accessory, exterior emote, lab prop, and scientific icon in `storytelling_catalog.json`, `xkcd_matchem.render.character_rig`, `studio_character_rig.js`, `xkcd_matchem.layout.comic`, and `xkcd_matchem.render.icons` is constructed entirely from original procedural mathematical primitives (`circle`, `ellipse`, `polyline`, `arc`, `text`) authored for `xkcd-matchem` and licensed under **Apache License 2.0** (`LICENSE`, `NOTICE`). No scanned artwork, bitmap sprites, or third-party SVG paths are bundled.
+:::
 
 - **Classic Homage vs. Neutral Role Identifiers:** Classic identifiers (`cueball`, `ponytail`, `megan`, `beret`, `goggles`) are provided as minimal stick-figure homage names alongside neutral, domain-specific scientific role identifiers (`researcher`, `professor`, `grad_student`, `lab_scientist`, `computationalist` / `theorist`, `engineer`, `technician`, `reviewer`, `presenter`, `audience_member`, `spectroscopist` / `experimentalist`, `safety_lead`) for enterprise, educational, and journal workflows.
 - **Commercial-Safe Default Typography:** Character speech callouts, standalone SVG exports (`export_character_svg` and `XMCharacterRig.exportStandaloneCharacterSVGJS`), and default gallery builds use **SIL Open Font License 1.1 `Patrick Hand`** (with bundled **SIL OFL 1.1 `Comic Neue`** as an alternate). Non-commercial **CC BY-NC 3.0 `xkcd Script`** is never active unless explicitly requested via `xm.use_xkcd_script()` and is hard-blocked when `XM_COMMERCIAL_SAFE=1` is set (see [Citation & Scientific Attributions](reference/attributions.md)).

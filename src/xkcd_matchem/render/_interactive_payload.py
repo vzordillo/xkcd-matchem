@@ -22,11 +22,13 @@ from xkcd_matchem.core import _editor_codegen
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import _spacegroups_table
 from xkcd_matchem.data import elements
+from xkcd_matchem.render import character_rig
 
 
 __all__ = [
     "build_periodic_table_payload",
     "build_spacegroup_payload",
+    "build_storytelling_catalog_payload",
     "compact_bundled_js",
     "serialize_editor_fields",
 ]
@@ -126,6 +128,11 @@ def build_spacegroup_payload() -> dict[str, Any]:
         "hm_symbols": hm_symbols,
         "point_groups": point_groups,
     }
+
+
+def build_storytelling_catalog_payload() -> dict[str, Any]:
+    """Returns the single-source Milestone 4 storytelling vector catalog."""
+    return character_rig.load_storytelling_catalog()
 
 
 def _resolve_iupac_grid_position(

@@ -190,6 +190,18 @@ dl.py dd {
   margin: 0;
 }
 
+.xm-table-scroll > table.table.xm-wrapped-table:has(th:nth-child(4)) {
+  min-width: 520px;
+}
+
+.xm-table-scroll > table.table.xm-wrapped-table td:first-child code,
+.xm-table-scroll > table.table.xm-wrapped-table td:first-child code.docutils.literal span.pre,
+.xm-table-scroll > table.table.xm-wrapped-table th {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
 .bd-article table.table th,
 .bd-article table.table td {
   vertical-align: top;

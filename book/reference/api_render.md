@@ -39,6 +39,11 @@ Milestone 4 unifies Matplotlib character/icon rendering and Browser Studio Canva
 | `exportStandaloneCharacterSVGJS` | `(spec, catalog?, opts?) -> string` | Emits a complete standalone XML-valid `<svg>` document across all 9 light and dark presets. |
 | `characterToPythonSnippetJS` | `(spec, opts?) -> string` | Generates PEP-8 (`<= 80` col) `xm.draw_stick_scientist(...)` Python code reproducing the configured character. |
 
+```{eval-rst}
+.. automodule:: xkcd_matchem.render.character_rig
+   :members:
+```
+
 ## Interactive 3D Studio & HTML Export (`render.interactive`)
 
 ```{eval-rst}

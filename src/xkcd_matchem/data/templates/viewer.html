@@ -1165,6 +1165,9 @@ __XM_EDITOR_CSS__
 (() => {
   const PAYLOAD = __XM_PAYLOAD__;
   const ELEM_TABLE = PAYLOAD.elements_table || {};
+  if (PAYLOAD && PAYLOAD.storytelling_catalog) {
+    window.XM_STORYTELLING_CATALOG = PAYLOAD.storytelling_catalog;
+  }
   const PALETTES = PAYLOAD.palettes || {};
   const PRESETS_TABLE = PAYLOAD.presets_table || {
     classic: { bg: "#FFFFFF", wiggle: 1.0 },

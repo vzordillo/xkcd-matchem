@@ -61,6 +61,7 @@ except ImportError:
 _EDITOR_JS_ASSETS: tuple[str, ...] = (
     "templates/studio_crystallography_io.js",
     "templates/studio_editor_session.js",
+    "templates/studio_character_rig.js",
     "templates/studio_editor_ui.js",
 )
 
@@ -1408,6 +1409,12 @@ def _render_viewer_html_document(
         and hasattr(_PAYLOAD_EXT, "build_periodic_table_payload")
         else _fallback_periodic_table()
     )
+    story_cat: dict[str, Any] = (
+        _PAYLOAD_EXT.build_storytelling_catalog_payload()
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "build_storytelling_catalog_payload")
+        else {}
+    )
     payload = {
         "active": active_payload,
         "samples": list(samples) if samples is not None else [active_payload],
@@ -1416,6 +1423,7 @@ def _render_viewer_html_document(
         "presets_table": presets_table,
         "spacegroups_table": sg_table,
         "periodic_table": ptable,
+        "storytelling_catalog": story_cat,
     }
     template = _read_optional_template("templates/viewer.html")
     editor_css = _read_optional_template("templates/studio_editor_ui.css")

@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
@@ -40,6 +41,25 @@ _CATALOG_PATH = (
     pathlib.Path(__file__).resolve().parents[1]
     / "data" / "storytelling_catalog.json"
 )
+_PATRICK_HAND_PATH = (
+    pathlib.Path(__file__).resolve().parents[1]
+    / "data" / "fonts" / "PatrickHand-Regular.ttf"
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _patrick_hand_font_face_css() -> str:
+    """Returns cached ``@font-face`` CSS embedding ``Patrick Hand`` TTF."""
+    if not _PATRICK_HAND_PATH.is_file():
+        return ""
+    b64 = base64.b64encode(_PATRICK_HAND_PATH.read_bytes()).decode("ascii")
+    return (
+        "@font-face {"
+        " font-family: 'Patrick Hand';"
+        " font-style: normal; font-weight: 400;"
+        f" src: url('data:font/ttf;base64,{b64}') format('truetype');"
+        " }"
+    )
 
 
 @functools.lru_cache(maxsize=1)
@@ -169,7 +189,7 @@ class RenderedCharacterMPL:
 
     rig: SolvedCharacterRig
     transform: IsotropicCharacterTransform
-    head_patch: mpatches.Circle
+    head_patch: mpatches.Ellipse
     artists: tuple[Any, ...]
     speech_callout: RoutedSpeechCalloutMPL | None = None
 
@@ -307,10 +327,18 @@ def _transform_primitive(
                 out["theta1"], out["theta2"] = round(t1, 4), round(t2, 4)
                 out["angle_deg"] = 0.0
     elif kind == "polyline":
+        gcx = prim.get("glyph_cx")
         out["points"] = [
             list(
                 _rot_pt(
-                    float(p[0]), float(p[1]), origin_u, ccw_deg, scale, sign
+                    2.0 * float(gcx) - float(p[0])
+                    if (gcx is not None and sign < 0.0)
+                    else float(p[0]),
+                    float(p[1]),
+                    origin_u,
+                    ccw_deg,
+                    scale,
+                    sign,
                 )
             )
             for p in prim["points"]
@@ -441,10 +469,9 @@ def _build_rig_primitives(
             "stroke_tier": "primary", "layer": layer,
         })
 
+    _limb((j_u["hip"], j_u["neck"]), "torso")
     _limb((j_u["hip"], j_u["l_kn"], j_u["l_ft"]), "leg")
     _limb((j_u["hip"], j_u["r_kn"], j_u["r_ft"]), "leg")
-    _limb((j_u["hip"], j_u["neck"]), "torso")
-    _limb((j_u["shoulder"], j_u["l_el"], j_u["l_ha"]), "arm_back")
 
     cloth = catalog["clothing"][cfg["cloth"]]
     if cloth.get("attach") == "torso":
@@ -455,6 +482,7 @@ def _build_rig_primitives(
             )
             for cp in cloth["primitives"]
         )
+    _limb((j_u["shoulder"], j_u["l_el"], j_u["l_ha"]), "arm_back")
     _limb((j_u["shoulder"], j_u["r_el"], j_u["r_ha"]), "arm")
     if cloth.get("attach") == "hands":
         hpairs = ((j_u["l_ha"], j_u["l_el"]), (j_u["r_ha"], j_u["r_el"]))
@@ -551,11 +579,13 @@ def solve_character_kinematics(
 
     def _m(key: str) -> tuple[float, float]:
         pt = j_u[key]
-        return (round(float(pt[0]) * sign, 6), round(float(pt[1]), 6))
+        mx = float(pt[0]) * sign
+        my = float(pt[1])
+        return (0.0 if mx == 0.0 else mx, 0.0 if my == 0.0 else my)
 
     meta: dict[str, Any] = {
         "shoulder": _m("shoulder"),
-        "head_radius": round(float(j_u["head_r"]), 6),
+        "head_radius": float(j_u["head_r"]),
         "facing_sign": sign, "canonical_character": cfg["char"],
         "canonical_pose": cfg["pose"], "canonical_expression": cfg["expr"],
         "default_accent": cfg["accent"], "joint_angles": angles,
@@ -745,21 +775,24 @@ def _svg_speech_tags(
     speech: str, origin_scale: tuple[float, float, float],
 ) -> list[str]:
     vx0, vy1, sc = origin_scale
+    sign = float(rig.facing_sign)
     top_y = float(np.max(rig.metadata["head_contour_points"][:, 1])) + 0.04
-    tx_s = round((float(rig.head_center[0]) - vx0) * sc, 2)
+    x2_s = round((float(rig.head_center[0]) + 0.018 * sign - vx0) * sc, 2)
+    x1_s = round((float(rig.head_center[0]) + 0.074 * sign - vx0) * sc, 2)
     y1_s = round((vy1 - (top_y + 0.23)) * sc, 2)
     y2_s = round((vy1 - top_y) * sc, 2)
+    fs = round(max(11.0, 0.095 * sc), 1)
     out = [
-        f'  <line x1="{tx_s}" y1="{y1_s}" x2="{tx_s}" y2="{y2_s}" '
+        f'  <line x1="{x1_s}" y1="{y1_s}" x2="{x2_s}" y2="{y2_s}" '
         f'stroke="{style.ink}" stroke-width="{style.strokes.leader}" '
         f'stroke-linecap="round"/>'
     ]
     for idx, ln in enumerate(reversed(speech.splitlines() or [speech])):
-        ly_s = round((vy1 - (top_y + 0.28 + idx * 0.11)) * sc, 2)
+        ly_s = round((vy1 - (top_y + 0.285 + idx * 0.12)) * sc, 2)
         out.append(
-            f'  <text x="{tx_s}" y="{ly_s}" fill="{style.ink}" '
+            f'  <text x="{x1_s}" y="{ly_s}" fill="{style.ink}" '
             f'font-family="Patrick Hand, Comic Neue, sans-serif" '
-            f'font-size="14" text-anchor="middle">{html.escape(ln)}</text>'
+            f'font-size="{fs}" text-anchor="middle">{html.escape(ln)}</text>'
         )
     return out
 
@@ -775,16 +808,24 @@ def export_character_svg(
         None, preset, None,
         str(rig.metadata.get("default_accent", "#0072B2")), precise,
     )
-    sp_t = (0.34 + 0.12 * max(1, len(speech.splitlines()))) if speech else 0.0
-    vx0, vx1 = min(rig.bbox[0] - 0.14, -0.45), max(rig.bbox[2] + 0.14, 0.45)
+    sp_t = (0.36 + 0.12 * max(1, len(speech.splitlines()))) if speech else 0.0
+    vx0, vx1 = min(rig.bbox[0] - 0.16, -0.46), max(rig.bbox[2] + 0.16, 0.46)
     vy0 = min(rig.bbox[1] - 0.14, -0.10)
     vy1 = max(rig.bbox[3] + 0.14 + sp_t, 1.15 + sp_t)
     sc = float(height_px) / 1.25
     w_px = round(max(vx1 - vx0, 0.5) * sc, 1)
     h_px = round(max(vy1 - vy0, 1.0) * sc, 1)
+    font_css = _patrick_hand_font_face_css()
+    defs_tag = (
+        '  <defs><style type="text/css"><![CDATA[\n'
+        f"    {font_css}\n"
+        "    svg { font-family: 'Patrick Hand', 'Comic Neue', sans-serif; }\n"
+        "  ]]></style></defs>"
+    )
     elems = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w_px}" '
         f'height="{h_px}" viewBox="0 0 {w_px} {h_px}">',
+        defs_tag,
         f'  <rect x="0" y="0" width="{w_px}" height="{h_px}" '
         f'fill="{style.bg}"/>',
         *(_svg_primitive_tag(p, style, (vx0, vy1, sc)) for p in rig.primitives),
