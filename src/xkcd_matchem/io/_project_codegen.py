@@ -12,12 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """PEP-8 <=80-column Python script generator for .xkcdmc.json StudioProject."""
+# pylint: disable=too-many-lines
 
 from __future__ import annotations
 
 import ast
 from collections.abc import Mapping
 from collections.abc import Sequence
+import dataclasses
+import importlib
+import math
 import re
 import textwrap
 from typing import TYPE_CHECKING
@@ -495,6 +499,22 @@ def _emit_spectrum_ctor(
     return lines
 
 
+def _emit_arr_map_field(
+    key: str, tbl: Mapping[str, Any] | None, indent: int
+) -> list[str]:
+    """Formats an optional ``key={label: np.array(...)}`` ctor field."""
+    if not tbl:
+        return []
+    pad = " " * indent
+    out = [f"{pad}{key}={{"]
+    for lbl, arr in tbl.items():
+        out.extend(
+            _fmt_np_array(arr, indent + 4, prefix=f"{str(lbl)!r}: ", suffix=",")
+        )
+    out.append(f"{pad}}},")
+    return out
+
+
 def _emit_bands_ctor(
     lhs: str, data: Mapping[str, Any], indent: int
 ) -> list[str]:
@@ -502,15 +522,13 @@ def _emit_bands_ctor(
     pad = " " * indent
     k_dist = data.get("k_distances", data.get("k", [0.0, 1.0]))
     eigs = data.get("eigenvalues", [[[-1.0, 1.0], [-0.5, 1.5]]])
-    ef = float(data.get("fermi_energy", 0.0))
-    lines = [f"{pad}{lhs} = xm.BandStructure("]
-    lines.extend(
-        _fmt_np_array(k_dist, indent + 4, prefix="k_distances=", suffix=",")
-    )
-    lines.extend(
-        _fmt_np_array(eigs, indent + 4, prefix="eigenvalues=", suffix=",")
-    )
-    lines.append(f"{' ' * (indent + 4)}fermi_energy={ef!r},")
+    lines = [
+        f"{pad}{lhs} = xm.BandStructure(",
+        *_fmt_np_array(k_dist, indent + 4, prefix="k_distances=", suffix=","),
+        *_fmt_np_array(eigs, indent + 4, prefix="eigenvalues=", suffix=","),
+        f"{' ' * (indent + 4)}"
+        f"fermi_energy={float(data.get('fermi_energy', 0.0))!r},",
+    ]
     if data.get("k_labels"):
         lines.extend(
             _fmt_expr(
@@ -521,14 +539,8 @@ def _emit_bands_ctor(
             )
         )
     if data.get("k_ticks"):
-        lines.extend(
-            _fmt_expr(
-                [float(v) for v in data["k_ticks"]],
-                indent + 4,
-                prefix="k_ticks=",
-                suffix=",",
-            )
-        )
+        tks = [float(v) for v in data["k_ticks"]]
+        lines.extend(_fmt_expr(tks, indent + 4, prefix="k_ticks=", suffix=","))
     if data.get("occupations") is not None:
         lines.extend(
             _fmt_np_array(
@@ -538,15 +550,9 @@ def _emit_bands_ctor(
                 suffix=",",
             )
         )
-    if data.get("projections"):
-        lines.append(f"{' ' * (indent + 4)}projections={{")
-        for ch, arr in data["projections"].items():
-            lines.extend(
-                _fmt_np_array(
-                    arr, indent + 8, prefix=f"{str(ch)!r}: ", suffix=","
-                )
-            )
-        lines.append(f"{' ' * (indent + 4)}}},")
+    lines.extend(
+        _emit_arr_map_field("projections", data.get("projections"), indent + 4)
+    )
     lines.append(f"{pad})")
     return lines
 
@@ -558,15 +564,13 @@ def _emit_dos_ctor(
     pad = " " * indent
     energies = data.get("energies", [-2.0, 0.0, 2.0])
     tdos = data.get("total_dos", [1.0, 0.0, 1.2])
-    ef = float(data.get("fermi_energy", 0.0))
-    lines = [f"{pad}{lhs} = xm.DensityOfStates("]
-    lines.extend(
-        _fmt_np_array(energies, indent + 4, prefix="energies=", suffix=",")
-    )
-    lines.extend(
-        _fmt_np_array(tdos, indent + 4, prefix="total_dos=", suffix=",")
-    )
-    lines.append(f"{' ' * (indent + 4)}fermi_energy={ef!r},")
+    lines = [
+        f"{pad}{lhs} = xm.DensityOfStates(",
+        *_fmt_np_array(energies, indent + 4, prefix="energies=", suffix=","),
+        *_fmt_np_array(tdos, indent + 4, prefix="total_dos=", suffix=","),
+        f"{' ' * (indent + 4)}"
+        f"fermi_energy={float(data.get('fermi_energy', 0.0))!r},",
+    ]
     if data.get("spin_down_dos") is not None:
         lines.extend(
             _fmt_np_array(
@@ -576,15 +580,11 @@ def _emit_dos_ctor(
                 suffix=",",
             )
         )
-    if data.get("projected_dos"):
-        lines.append(f"{' ' * (indent + 4)}projected_dos={{")
-        for ch, arr in data["projected_dos"].items():
-            lines.extend(
-                _fmt_np_array(
-                    arr, indent + 8, prefix=f"{str(ch)!r}: ", suffix=","
-                )
-            )
-        lines.append(f"{' ' * (indent + 4)}}},")
+    lines.extend(
+        _emit_arr_map_field(
+            "projected_dos", data.get("projected_dos"), indent + 4
+        )
+    )
     lines.append(f"{pad})")
     return lines
 
@@ -594,26 +594,14 @@ def _emit_cohp_ctor(
 ) -> list[str]:
     """Emits ``lhs = xm.CohpData(...)``."""
     pad = " " * indent
-    lines = [f"{pad}{lhs} = xm.CohpData("]
-    lines.extend(
-        _fmt_np_array(
+    lines = [
+        f"{pad}{lhs} = xm.CohpData(",
+        *_fmt_np_array(
             data["energies"], indent + 4, prefix="energies=", suffix=","
-        )
-    )
+        ),
+    ]
     for key in ("cohp", "icohp", "spin_down_cohp", "spin_down_icohp"):
-        tbl = data.get(key)
-        if tbl:
-            lines.append(f"{' ' * (indent + 4)}{key}={{")
-            for b_lbl, arr in tbl.items():
-                lines.extend(
-                    _fmt_np_array(
-                        arr,
-                        indent + 8,
-                        prefix=f"{str(b_lbl)!r}: ",
-                        suffix=",",
-                    )
-                )
-            lines.append(f"{' ' * (indent + 4)}}},")
+        lines.extend(_emit_arr_map_field(key, data.get(key), indent + 4))
     ef = float(data.get("fermi_energy", 0.0))
     lines.append(f"{' ' * (indent + 4)}fermi_energy={ef!r},")
     if data.get("is_coop"):
@@ -631,26 +619,18 @@ def _emit_phonons_ctor(
     freqs = data.get("frequencies", [[0.0, 4.0], [2.0, 5.0]])
     q_lbls = data.get("q_labels", data.get("k_labels", []))
     q_tks = data.get("q_ticks", data.get("k_ticks", []))
-    lines = [f"{pad}{lhs} = xm.PhononBandStructure("]
-    lines.extend(
-        _fmt_np_array(q_dist, indent + 4, prefix="q_distances=", suffix=",")
-    )
-    lines.extend(
-        _fmt_np_array(freqs, indent + 4, prefix="frequencies=", suffix=",")
-    )
+    lines = [
+        f"{pad}{lhs} = xm.PhononBandStructure(",
+        *_fmt_np_array(q_dist, indent + 4, prefix="q_distances=", suffix=","),
+        *_fmt_np_array(freqs, indent + 4, prefix="frequencies=", suffix=","),
+    ]
     if q_lbls:
         lines.extend(
             _fmt_expr(list(q_lbls), indent + 4, prefix="q_labels=", suffix=",")
         )
     if q_tks:
-        lines.extend(
-            _fmt_expr(
-                [float(x) for x in q_tks],
-                indent + 4,
-                prefix="q_ticks=",
-                suffix=",",
-            )
-        )
+        tks = [float(x) for x in q_tks]
+        lines.extend(_fmt_expr(tks, indent + 4, prefix="q_ticks=", suffix=","))
     lines.append(f"{pad})")
     return lines
 
@@ -693,35 +673,18 @@ def _emit_trajectory_ctor(
 
 
 _JS_CAMEL_TO_SNAKE: dict[str, str] = {
-    "structureId": "structure_id",
-    "twoTheta": "two_theta",
-    "twoThetaRange": "two_theta_range",
-    "xMin": "x_min",
-    "xMax": "x_max",
-    "nPoints": "n_points",
-    "xLabel": "x_label",
-    "yLabel": "y_label",
-    "freqMHz": "spectrometer_mhz",
-    "spectrometerMhz": "spectrometer_mhz",
-    "ppmRange": "ppm_range",
-    "bindingEnergy": "binding_energy",
-    "kDistances": "k_distances",
-    "fermiEnergy": "fermi_energy",
-    "kLabels": "k_labels",
-    "kTicks": "k_ticks",
-    "totalDos": "total_dos",
-    "projectedDos": "projected_dos",
-    "spinDownDos": "spin_down_dos",
-    "qDistances": "q_distances",
-    "qLabels": "q_labels",
-    "qTicks": "q_ticks",
-    "currentDensity": "current_density",
-    "chargeVoltage": "charge_voltage",
-    "chargeCapacity": "charge_capacity",
-    "bandGap": "band_gap",
-    "fermiRange": "fermi_range",
-    "yTrue": "y_true",
-    "yPred": "y_pred",
+    "structureId": "structure_id", "twoTheta": "two_theta",
+    "twoThetaRange": "two_theta_range", "xMin": "x_min", "xMax": "x_max",
+    "nPoints": "n_points", "xLabel": "x_label", "yLabel": "y_label",
+    "freqMHz": "spectrometer_mhz", "spectrometerMhz": "spectrometer_mhz",
+    "ppmRange": "ppm_range", "bindingEnergy": "binding_energy",
+    "kDistances": "k_distances", "fermiEnergy": "fermi_energy",
+    "kLabels": "k_labels", "kTicks": "k_ticks", "totalDos": "total_dos",
+    "projectedDos": "projected_dos", "spinDownDos": "spin_down_dos",
+    "qDistances": "q_distances", "qLabels": "q_labels", "qTicks": "q_ticks",
+    "currentDensity": "current_density", "chargeVoltage": "charge_voltage",
+    "chargeCapacity": "charge_capacity", "bandGap": "band_gap",
+    "fermiRange": "fermi_range", "yTrue": "y_true", "yPred": "y_pred",
 }
 
 
@@ -836,10 +799,13 @@ def _emit_structure_2d_scene(
     struct_vars: Mapping[str, str],
     theme_cfg: project_mod.ProjectTheme,
     indent: int,
+    *,
+    target_ax: str | None = None,
 ) -> list[str]:
     """Emits 2D skeletal molecule or reaction-scheme plot calls."""
     p = dict(scene.params)
     ptype = (scene.plot_type or "").strip().lower()
+    lhs = None if target_ax is not None else ax_var
     kws: list[tuple[str, Any]] = []
     if ptype == "reaction_scheme" and "reactants" in p and "products" in p:
         r_ids = [
@@ -859,8 +825,10 @@ def _emit_structure_2d_scene(
         kws.append(("preset", theme_cfg.preset))
         if scene.title:
             kws.append(("title", scene.title))
+        if target_ax is not None:
+            kws.append(("ax", _RawExpr(target_ax)))
         return _fmt_call(
-            indent, ax_var, "xm.plot_reaction_scheme", [r_ids, p_ids], kws
+            indent, lhs, "xm.plot_reaction_scheme", [r_ids, p_ids], kws
         )
     kws.extend(
         [
@@ -871,7 +839,9 @@ def _emit_structure_2d_scene(
     )
     if scene.title:
         kws.append(("title", scene.title))
-    return _fmt_call(indent, ax_var, "xm.plot_molecule", [s_var], kws)
+    if target_ax is not None:
+        kws.append(("ax", _RawExpr(target_ax)))
+    return _fmt_call(indent, lhs, "xm.plot_molecule", [s_var], kws)
 
 
 def _emit_structure_scene(
@@ -880,6 +850,8 @@ def _emit_structure_scene(
     struct_vars: Mapping[str, str],
     theme_cfg: project_mod.ProjectTheme,
     indent: int,
+    *,
+    target_ax: str | None = None,
 ) -> list[str]:
     """Emits ``xm.plot_crystal`` / ``plot_molecule`` / ``plot_slab`` calls."""
     sid = scene.source_id
@@ -890,14 +862,20 @@ def _emit_structure_scene(
     s_var = _RawExpr(struct_vars[sid])
     if scene.kind == "structure_2d":
         return _emit_structure_2d_scene(
-            scene, ax_var, s_var, struct_vars, theme_cfg, indent
+            scene,
+            ax_var,
+            s_var,
+            struct_vars,
+            theme_cfg,
+            indent,
+            target_ax=target_ax,
         )
 
     p = dict(scene.params)
     ptype = (scene.plot_type or "").strip().lower()
     cam_expr = _camera_arg_expr(p.get("camera"))
     kws: list[tuple[str, Any]] = []
-    if "supercell" in p and ptype in ("slab", "crystal", ""):
+    if "supercell" in p and ptype in ("slab", "crystal", "plot_crystal", ""):
         sc = p["supercell"]
         kws.append(("supercell", (int(sc[0]), int(sc[1]), int(sc[2]))))
     pos_args: list[Any]
@@ -909,7 +887,7 @@ def _emit_structure_scene(
         if p.get("ligand") is not None:
             pos_args.append(str(p["ligand"]))
         fn_name = "xm.plot_coordination"
-    elif ptype == "molecule":
+    elif ptype in ("molecule", "plot_molecule"):
         kws.append(("mode", "3d"))
         kws.extend(
             _copy_known_kws(
@@ -939,7 +917,10 @@ def _emit_structure_scene(
     kws.append(("preset", theme_cfg.preset))
     if scene.title:
         kws.append(("title", scene.title))
-    return _fmt_call(indent, ax_var, fn_name, pos_args, kws)
+    if target_ax is not None:
+        kws.append(("ax", _RawExpr(target_ax)))
+    lhs = None if target_ax is not None else ax_var
+    return _fmt_call(indent, lhs, fn_name, pos_args, kws)
 
 
 def _copy_known_kws(
@@ -960,25 +941,15 @@ def _copy_known_kws(
 
 _TUPLE_PARAM_KEYS: frozenset[str] = frozenset(
     {
-        "two_theta_range",
-        "ppm_range",
-        "ylim",
-        "xlim",
-        "fit_range",
-        "fermi_range",
-        "corners",
-        "left_leg",
-        "right_leg",
+        "two_theta_range", "ppm_range", "ylim", "xlim", "fit_range",
+        "fermi_range", "corners", "left_leg", "right_leg",
     }
 )
 
 
 def _pick_key(data: Mapping[str, Any], candidates: Sequence[str]) -> str:
     """Returns the first present key in ``data`` from ``candidates``."""
-    for key in candidates:
-        if key in data:
-            return key
-    return candidates[0]
+    return next((k for k in candidates if k in data), candidates[0])
 
 
 _DIRECT_CONTAINER_PLOTTERS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -991,20 +962,12 @@ _DIRECT_CONTAINER_PLOTTERS: dict[str, tuple[str, tuple[str, ...]]] = {
         ("invert_x", "show_sticks", "annotate_peaks", "fill_under", "shade"),
     ),
     "bands": ("xm.plot_bands", ("ylim", "shift_fermi", "fatband")),
-    "dos": (
-        "xm.plot_dos",
-        ("orientation", "xlim", "shift_fermi", "shade"),
-    ),
+    "dos": ("xm.plot_dos", ("orientation", "xlim", "shift_fermi", "shade")),
     "cohp": (
         "xm.plot_cohp",
         (
-            "interactions",
-            "minus_cohp",
-            "integrated",
-            "xlim",
-            "ylim",
-            "orientation",
-            "shade_lobes",
+            "interactions", "minus_cohp", "integrated", "xlim", "ylim",
+            "orientation", "shade_lobes",
         ),
     ),
     "phonons": (
@@ -1013,7 +976,6 @@ _DIRECT_CONTAINER_PLOTTERS: dict[str, tuple[str, tuple[str, ...]]] = {
     ),
 }
 
-# (fn_name, x_cands, y_cands, ref_data_kws, copy_kws)
 _PAIR_DICT_PLOTTERS: dict[
     str,
     tuple[
@@ -1025,88 +987,51 @@ _PAIR_DICT_PLOTTERS: dict[
     ],
 ] = {
     "cv": (
-        "xm.plot_cyclic_voltammetry",
-        ("potential", "scans", "x"),
-        ("current", "y"),
-        (),
-        (
-            "convention",
-            "annotate_peaks",
-            "show_e_half",
-            "show_scan_arrows",
-            "scan_labels",
-        ),
+        "xm.plot_cyclic_voltammetry", ("potential", "scans", "x"),
+        ("current", "y"), (),
+        ("convention", "annotate_peaks", "show_e_half", "show_scan_arrows",
+         "scan_labels"),
     ),
     "tafel": (
-        "xm.plot_tafel",
-        ("overpotential", "eta", "y"),
-        ("current_density", "j", "x"),
-        (),
+        "xm.plot_tafel", ("overpotential", "eta", "y"),
+        ("current_density", "j", "x"), (),
         ("unit", "fit_range", "annotate_slope"),
     ),
     "battery": (
-        "xm.plot_battery_profile",
-        ("capacity", "x"),
-        ("voltage", "y"),
+        "xm.plot_battery_profile", ("capacity", "x"), ("voltage", "y"),
         ("charge_voltage", "charge_capacity", "cycle_labels"),
         ("plateau_shade", "capacity_unit"),
     ),
     "dqdv": (
-        "xm.plot_dqdv",
-        ("voltage", "x"),
-        ("capacity", "y"),
+        "xm.plot_dqdv", ("voltage", "x"), ("capacity", "y"),
         ("charge_voltage", "charge_capacity"),
         ("smooth_window", "annotate_peaks", "capacity_unit"),
     ),
     "hull_2d": (
-        "xm.plot_phase_diagram_2d",
-        ("compositions", "x"),
-        ("energies", "y"),
-        ("labels",),
-        ("xlabel",),
+        "xm.plot_phase_diagram_2d", ("compositions", "x"), ("energies", "y"),
+        ("labels",), ("xlabel",),
     ),
     "ternary": (
-        "xm.plot_ternary_phase_diagram",
-        ("compositions",),
-        None,
-        ("energies", "labels"),
-        ("corners", "show_grid", "shade"),
+        "xm.plot_ternary_phase_diagram", ("compositions",), None,
+        ("energies", "labels"), ("corners", "show_grid", "shade"),
     ),
     "eos": (
-        "xm.plot_eos",
-        ("volumes", "x"),
-        ("energies", "y"),
-        (),
+        "xm.plot_eos", ("volumes", "x"), ("energies", "y"), (),
         ("fit_birch_murnaghan", "energy_basis"),
     ),
     "volcano": (
-        "xm.plot_volcano",
-        ("descriptors", "x"),
-        ("activities", "y"),
+        "xm.plot_volcano", ("descriptors", "x"), ("activities", "y"),
         ("labels",),
-        (
-            "left_leg",
-            "right_leg",
-            "fit_legs",
-            "peak_shade",
-            "xlabel",
-            "ylabel",
-            "invert_y",
-        ),
+        ("left_leg", "right_leg", "fit_legs", "peak_shade", "xlabel", "ylabel",
+         "invert_y"),
     ),
     "rdf": (
-        "xm.plot_rdf",
-        ("r", "r_vals", "x"),
-        ("g", "g_vals", "y"),
-        (),
+        "xm.plot_rdf", ("r", "r_vals", "x"), ("g", "g_vals", "y"), (),
         ("unit",),
     ),
     "parity": (
-        "xm.plot_parity",
-        ("y_true", "reference", "x"),
-        ("y_pred", "predicted", "y"),
-        (),
-        ("unit", "show_metrics"),
+        "xm.plot_parity", ("y_true", "reference", "x"),
+        ("y_pred", "predicted", "y"), (), ("unit", "show_metrics"),
     ),
 }
 
@@ -1232,23 +1157,49 @@ def _emit_plot2d_from_dataset(
     theme_cfg: project_mod.ProjectTheme,
     title: str,
     indent: int,
+    *,
+    target_ax: str | None = None,
 ) -> list[str]:
     """Dispatches ``plot_2d`` scenes to the exact ``xm.plot_*`` function."""
+    lhs = None if target_ax is not None else ax_var
     tail_kws: list[tuple[str, Any]] = [("preset", theme_cfg.preset)]
     if title:
         tail_kws.append(("title", title))
-
-    if kind in _DIRECT_CONTAINER_PLOTTERS:
-        fn_name, allowed = _DIRECT_CONTAINER_PLOTTERS[kind]
-        kws = _copy_known_kws(params, allowed, _TUPLE_PARAM_KEYS)
-        return _fmt_call(
-            indent, ax_var, fn_name, [_RawExpr(ds_var)], kws + tail_kws
-        )
 
     if kind == "bands_dos":
         kws = _copy_known_kws(
             params, ("ylim", "shift_fermi"), _TUPLE_PARAM_KEYS
         )
+        if target_ax is not None:
+            pad = " " * indent
+            lines = [
+                f"{pad}{target_ax}.set_axis_off()",
+                f"{pad}_bd_b = {target_ax}.inset_axes((0.0, 0.0, 0.65, 1.0))",
+                f"{pad}_bd_d = {target_ax}.inset_axes((0.69, 0.0, 0.31, 1.0))",
+            ]
+            lines.extend(
+                _fmt_call(
+                    indent,
+                    None,
+                    "xm.plot_bands",
+                    [_RawExpr(f"{ds_var}[0]")],
+                    [*kws, *tail_kws, ("ax", _RawExpr("_bd_b"))],
+                )
+            )
+            lines.extend(
+                _fmt_call(
+                    indent,
+                    None,
+                    "xm.plot_dos",
+                    [_RawExpr(f"{ds_var}[1]")],
+                    [
+                        *kws,
+                        ("preset", theme_cfg.preset),
+                        ("ax", _RawExpr("_bd_d")),
+                    ],
+                )
+            )
+            return lines
         return _fmt_call(
             indent,
             ax_var,
@@ -1257,11 +1208,21 @@ def _emit_plot2d_from_dataset(
             kws + tail_kws,
         )
 
+    if target_ax is not None:
+        tail_kws.append(("ax", _RawExpr(target_ax)))
+
+    if kind in _DIRECT_CONTAINER_PLOTTERS:
+        fn_name, allowed = _DIRECT_CONTAINER_PLOTTERS[kind]
+        kws = _copy_known_kws(params, allowed, _TUPLE_PARAM_KEYS)
+        return _fmt_call(
+            indent, lhs, fn_name, [_RawExpr(ds_var)], kws + tail_kws
+        )
+
     if kind in ("nmr", "xps"):
         return _emit_nmr_or_xps_plot(
             kind,
             ds_var,
-            ax_var,
+            lhs or "",
             {**ds_data, **params},
             ds_data,
             tail_kws,
@@ -1286,10 +1247,10 @@ def _emit_plot2d_from_dataset(
         kws.extend(
             _copy_known_kws({**ds_data, **params}, copy_kws, _TUPLE_PARAM_KEYS)
         )
-        return _fmt_call(indent, ax_var, fn_name, pos, kws + tail_kws)
+        return _fmt_call(indent, lhs, fn_name, pos, kws + tail_kws)
 
     return _emit_special_tabular_plot(
-        kind, ds_var, ax_var, params, ds_data, tail_kws, indent
+        kind, ds_var, lhs or "", params, ds_data, tail_kws, indent
     )
 
 
@@ -1298,12 +1259,41 @@ def _emit_character_call(
     char_spec: Mapping[str, Any],
     preset: str,
     indent: int,
+    *,
+    board_dims: tuple[float, float] | None = None,
 ) -> list[str]:
     """Emits an ``xm.draw_stick_scientist(...)`` statement onto ``ax_expr``."""
-    xy_raw = char_spec.get("xy", (0.20, 0.12))
-    xy_tup = (float(xy_raw[0]), float(xy_raw[1]))
+    if "xy" in char_spec and char_spec["xy"] is not None:
+        xy_raw = char_spec["xy"]
+        xy_tup = (round(float(xy_raw[0]), 4), round(float(xy_raw[1]), 4))
+    elif board_dims is not None and (
+        "x_mm" in char_spec or "y_mm" in char_spec
+    ):
+        bw, bh = max(board_dims[0], 1.0), max(board_dims[1], 1.0)
+        cx_mm = float(char_spec.get("x_mm", 20.0)) + 0.5 * float(
+            char_spec.get("w_mm", 28.0)
+        )
+        by_mm = float(char_spec.get("y_mm", 20.0)) + 0.90 * float(
+            char_spec.get("h_mm", 42.0)
+        )
+        xy_tup = (
+            round(min(0.95, max(0.05, cx_mm / bw)), 4),
+            round(min(0.92, max(0.04, 1.0 - by_mm / bh)), 4),
+        )
+    else:
+        xy_tup = (0.20, 0.12)
+
     c_name = str(char_spec.get("character", "cueball"))
-    size = float(char_spec.get("size", 0.34))
+    if "size" in char_spec and char_spec["size"] is not None:
+        size = round(float(char_spec["size"]), 4)
+    elif "scale" in char_spec and char_spec["scale"] is not None:
+        size = round(float(char_spec["scale"]), 4)
+    elif board_dims is not None and "h_mm" in char_spec:
+        h_ratio = float(char_spec["h_mm"]) / max(board_dims[1], 1.0)
+        size = round(min(0.65, max(0.14, h_ratio)), 4)
+    else:
+        size = 0.34
+
     kws: list[tuple[str, Any]] = []
     for k in (
         "pose",
@@ -1312,11 +1302,15 @@ def _emit_character_call(
         "prop",
         "left_prop",
         "right_prop",
+        "hair",
+        "accessory",
+        "clothing",
         "expression",
         "emote",
         "speech",
         "bubble_kind",
         "coords",
+        "rotation_deg",
     ):
         if k in char_spec and char_spec[k] is not None:
             kws.append((k, char_spec[k]))
@@ -1346,14 +1340,19 @@ def _emit_trajectory_scene(
     datasets: Mapping[str, Mapping[str, Any]],
     theme_cfg: project_mod.ProjectTheme,
     indent: int,
+    *,
+    target_ax: str | None = None,
 ) -> list[str]:
     """Emits coupled trajectory sparkline/NEB plot and optional GIF export."""
     sid = scene.source_id
     p = dict(scene.params)
     ptype = (scene.plot_type or "").strip().lower()
+    lhs = None if target_ax is not None else ax_var
     tail_kws: list[tuple[str, Any]] = [("preset", theme_cfg.preset)]
     if scene.title:
         tail_kws.append(("title", scene.title))
+    if target_ax is not None:
+        tail_kws.append(("ax", _RawExpr(target_ax)))
     lines: list[str] = []
 
     if sid in ds_vars:
@@ -1367,16 +1366,14 @@ def _emit_trajectory_scene(
             )
             kws = _copy_known_kws(p, ("unit", "annotate_ts"))
             lines.extend(
-                _fmt_call(
-                    indent, ax_var, "xm.plot_neb", [src_arg], kws + tail_kws
-                )
+                _fmt_call(indent, lhs, "xm.plot_neb", [src_arg], kws + tail_kws)
             )
         elif "frames" in d_data:
             kws = _copy_known_kws(p, ("quantity", "running_window"))
             lines.extend(
                 _fmt_call(
                     indent,
-                    ax_var,
+                    lhs,
                     "xm.plot_md_timeseries",
                     [_RawExpr(d_var)],
                     kws + tail_kws,
@@ -1384,19 +1381,26 @@ def _emit_trajectory_scene(
             )
             if p.get("out_path"):
                 akws = _copy_known_kws(p, ("fps", "stride", "ping_pong"))
+                akws.append(("preset", theme_cfg.preset))
                 lines.extend(
                     _fmt_call(
                         indent,
                         None,
                         "xm.animate_trajectory",
                         [_RawExpr(d_var), str(p["out_path"])],
-                        akws + tail_kws,
+                        akws,
                     )
                 )
         else:
             lines.extend(
                 _emit_special_tabular_plot(
-                    "md_timeseries", d_var, ax_var, p, d_data, tail_kws, indent
+                    "md_timeseries",
+                    d_var,
+                    lhs or "",
+                    p,
+                    d_data,
+                    tail_kws,
+                    indent,
                 )
             )
         return lines
@@ -1406,7 +1410,7 @@ def _emit_trajectory_scene(
         lines.extend(
             _fmt_call(
                 indent,
-                ax_var,
+                lhs,
                 "xm.plot_crystal",
                 [_RawExpr(s_var)],
                 [
@@ -1417,13 +1421,14 @@ def _emit_trajectory_scene(
         )
         if p.get("out_path"):
             okws = _copy_known_kws(p, ("n_frames", "fps", "elevation"))
+            okws.append(("preset", theme_cfg.preset))
             lines.extend(
                 _fmt_call(
                     indent,
                     None,
                     "xm.animate_orbit",
                     [_RawExpr(s_var), str(p["out_path"])],
-                    okws + tail_kws,
+                    okws,
                 )
             )
         else:
@@ -1450,6 +1455,9 @@ def _emit_scene_lines(
     theme_cfg: project_mod.ProjectTheme,
     used_ids: set[str],
     indent: int,
+    *,
+    target_ax: str | None = None,
+    assign_scenes_dict: bool = True,
 ) -> list[str]:
     """Emits Python statements rendering one ``ProjectScene``."""
     lines = _wrap_comment(
@@ -1458,11 +1466,17 @@ def _emit_scene_lines(
         indent=indent,
     )
     ptype = (scene.plot_type or "").strip().lower()
+    eff_ax = target_ax if target_ax is not None else ax_var
 
     if scene.kind in ("structure_3d", "structure_2d"):
         lines.extend(
             _emit_structure_scene(
-                scene, ax_var, struct_vars, theme_cfg, indent
+                scene,
+                ax_var,
+                struct_vars,
+                theme_cfg,
+                indent,
+                target_ax=target_ax,
             )
         )
     elif scene.kind == "trajectory":
@@ -1475,26 +1489,28 @@ def _emit_scene_lines(
                 datasets,
                 theme_cfg,
                 indent,
+                target_ax=target_ax,
             )
         )
     elif scene.kind == "plot_2d":
         if ptype == "character":
-            fig_var = _safe_ident("fig", scene.scene_id, used_ids)
-            lines.extend(
-                _fmt_call(
-                    indent,
-                    f"{fig_var}, {ax_var}",
-                    "plt.subplots",
-                    [],
-                    [("figsize", (5.4, 4.2))],
+            if target_ax is None:
+                fig_var = _safe_ident("fig", scene.scene_id, used_ids)
+                lines.extend(
+                    _fmt_call(
+                        indent,
+                        f"{fig_var}, {ax_var}",
+                        "plt.subplots",
+                        [],
+                        [("figsize", (5.4, 4.2))],
+                    )
                 )
-            )
-            lines.append(f"{' ' * indent}{ax_var}.set_axis_off()")
+            lines.append(f"{' ' * indent}{eff_ax}.set_axis_off()")
             c_spec = scene.params.get("character_spec", scene.params)
             if isinstance(c_spec, Mapping):
                 lines.extend(
                     _emit_character_call(
-                        ax_var, c_spec, theme_cfg.preset, indent
+                        eff_ax, c_spec, theme_cfg.preset, indent
                     )
                 )
         elif scene.source_id in struct_vars and (ptype in ("", "xrd")):
@@ -1521,9 +1537,15 @@ def _emit_scene_lines(
             pkws.append(("preset", theme_cfg.preset))
             if scene.title:
                 pkws.append(("title", scene.title))
+            if target_ax is not None:
+                pkws.append(("ax", _RawExpr(target_ax)))
             lines.extend(
                 _fmt_call(
-                    indent, ax_var, "xm.plot_xrd", [_RawExpr(xrd_var)], pkws
+                    indent,
+                    None if target_ax is not None else ax_var,
+                    "xm.plot_xrd",
+                    [_RawExpr(xrd_var)],
+                    pkws,
                 )
             )
         elif scene.source_id in ds_vars:
@@ -1539,6 +1561,7 @@ def _emit_scene_lines(
                     theme_cfg,
                     scene.title,
                     indent,
+                    target_ax=target_ax,
                 )
             )
         else:
@@ -1563,25 +1586,30 @@ def _emit_scene_lines(
                 indent,
                 None,
                 "xm.apply_background_grid",
-                [_RawExpr(ax_var)],
+                [_RawExpr(eff_ax)],
                 [("style", bg_style)],
             )
         )
 
     for c_item in scene.params.get("characters", ()):
         if isinstance(c_item, Mapping):
-            target_ax = (
-                f"{ax_var}[1][0]" if ptype == "bands_dos" else ax_var
+            c_target = (
+                f"{ax_var}[1][0]"
+                if (ptype == "bands_dos" and target_ax is None)
+                else eff_ax
             )
             lines.extend(
                 _emit_character_call(
-                    target_ax, c_item, theme_cfg.preset, indent
+                    c_target, c_item, theme_cfg.preset, indent
                 )
             )
 
-    lines.extend(
-        _fmt_call_dict_assign("scenes", scene.scene_id, ax_var, indent=indent)
-    )
+    if assign_scenes_dict:
+        lines.extend(
+            _fmt_call_dict_assign(
+                "scenes", scene.scene_id, eff_ax, indent=indent
+            )
+        )
     return lines
 
 
@@ -1669,6 +1697,1285 @@ def _emit_composition_characters(
     return lines
 
 
+_M6_BOARD_TEMPLATES: frozenset[str] = frozenset(
+    {
+        "board",
+        "custom_board",
+        "graphical_abstract",
+        "talk_slide_16x9",
+        "conference_poster",
+        "lab_workflow",
+    }
+)
+
+
+def _explainer_api_prefix() -> tuple[str, str | None]:
+    """Resolves ``xm.`` vs ``xm_explainer.`` prefix for M6 layout helpers."""
+    xm_pkg = importlib.import_module("xkcd_matchem")
+    if hasattr(xm_pkg, "create_vertical_explainer"):
+        return "xm.", None
+    return (
+        "xm_explainer.",
+        "from xkcd_matchem.layout import explainer as xm_explainer",
+    )
+
+
+def _norm_eq_text(raw: str) -> str:
+    r"""Wraps math equations in ``$...$`` and maps ``\le``/``\ge``."""
+    clean = str(raw).strip()
+    if not clean:
+        return ""
+    if "$" not in clean:
+        clean = f"${clean}$"
+    clean = re.sub(r"\\le(?![a-zA-Z])", r"\\leq", clean)
+    return re.sub(r"\\ge(?![a-zA-Z])", r"\\geq", clean)
+
+
+def _comp_opt(comp: Mapping[str, Any], key: str, default: Any = None) -> Any:
+    """Reads ``key`` from ``comp`` or nested ``comp['template_config']``."""
+    if key in comp and comp[key] is not None:
+        return comp[key]
+    tcfg = comp.get("template_config")
+    if isinstance(tcfg, Mapping) and key in tcfg and tcfg[key] is not None:
+        return tcfg[key]
+    return default
+
+
+def _node_target_id(node: Mapping[str, Any]) -> str:
+    """Extracts target panel/scene/step identifier from a composer node."""
+    for key in ("panel_id", "target_panel_id", "target_scene_id", "step_id"):
+        val = node.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
+def _unpack_m6_composition(
+    comp: Mapping[str, Any],
+) -> tuple[
+    str,
+    float,
+    float,
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
+    """Extracts deduplicated M6 panels, characters, annotations, & steps."""
+    tmpl = str(comp.get("template", "single_panel")).strip().lower()
+    w_mm = float(comp.get("width_mm", 180.0))
+    h_mm = float(comp.get("height_mm", 120.0))
+    panels = [dict(p) for p in comp.get("panels", []) if isinstance(p, Mapping)]
+    chars = [
+        dict(c) for c in comp.get("characters", []) if isinstance(c, Mapping)
+    ]
+    anns = [
+        dict(a) for a in comp.get("annotations", []) if isinstance(a, Mapping)
+    ]
+    steps = [
+        dict(s)
+        for s in comp.get("explainer_steps", [])
+        if isinstance(s, Mapping)
+    ]
+    extra_rasters: list[dict[str, Any]] = []
+
+    raw_nodes = [
+        dict(n)
+        for n in comp.get("nodes", [])
+        if isinstance(n, Mapping) and bool(n.get("visible", True))
+    ]
+    raw_nodes.sort(key=lambda n: float(n.get("z_index", 0.0)))
+    seen_p = {
+        str(p.get("panel_id", p.get("node_id", "")))
+        for p in panels
+        if p.get("panel_id") or p.get("node_id")
+    }
+    seen_c = {
+        str(c.get("node_id", "")) for c in chars if c.get("node_id")
+    }
+    seen_a = {
+        str(a.get("node_id", "")) for a in anns if a.get("node_id")
+    }
+    for node in raw_nodes:
+        n_kind = str(node.get("kind", "")).strip().lower()
+        nid = str(node.get("node_id", node.get("panel_id", "")))
+        if n_kind == "scientific_panel" and (not nid or nid not in seen_p):
+            panels.append(node)
+        elif n_kind == "character" and (not nid or nid not in seen_c):
+            chars.append(node)
+        elif n_kind == "annotation" and (not nid or nid not in seen_a):
+            anns.append(node)
+        elif n_kind == "raster_import":
+            extra_rasters.append(node)
+    return tmpl, w_mm, h_mm, panels, chars, anns, steps, extra_rasters
+
+
+def _is_active_m6_composition(
+    tmpl: str,
+    panels: Sequence[Mapping[str, Any]],
+    steps: Sequence[Mapping[str, Any]],
+    anns: Sequence[Mapping[str, Any]],
+) -> bool:
+    """Returns True when ``project.composition`` defines an M6 multi-layout."""
+    if steps or panels:
+        return True
+    if tmpl in (
+        *_M6_BOARD_TEMPLATES,
+        "vertical_explainer",
+        "mechanism_storyboard",
+        "storyboard",
+        "comic_strip_3p",
+        "comic_strip",
+    ):
+        return True
+    return any(
+        str(a.get("subkind", a.get("kind", ""))).strip().lower()
+        in ("scroll_card", "scrollcard", "colorbar")
+        for a in anns
+    )
+
+
+def _resolve_node_scene(
+    node: Mapping[str, Any],
+    project: project_mod.StudioProject,
+    scenes_by_id: Mapping[str, project_mod.ProjectScene],
+    consumed: set[str],
+    idx: int,
+) -> project_mod.ProjectScene | None:
+    """Resolves a ``ProjectScene`` from ``scene_id`` or inline panel fields."""
+    from xkcd_matchem.io import project as proj_rt  # noqa: PLC0415
+
+    sc_id = str(node.get("scene_id", "")).strip()
+    if sc_id and sc_id in scenes_by_id:
+        consumed.add(sc_id)
+        return scenes_by_id[sc_id]
+
+    s_ref = str(
+        node.get(
+            "structure_id",
+            node.get("dataset_id", node.get("source_id", "")),
+        )
+    ).strip()
+    if not s_ref:
+        return None
+    s_kind = str(node.get("scene_kind", "")).strip().lower()
+    if not s_kind:
+        s_kind = "structure_3d" if s_ref in project.structures else "plot_2d"
+    p_params = dict(node.get("plot_params", node.get("params", {})))
+    for k_opt in ("camera", "style", "supercell", "show_cell", "show_legend"):
+        if k_opt in node and k_opt not in p_params:
+            p_params[k_opt] = node[k_opt]
+    fallback_id = node.get("panel_id", node.get("node_id", f"panel_{idx}"))
+    syn_id = sc_id or str(fallback_id)
+    return proj_rt.ProjectScene(
+        scene_id=syn_id,
+        kind=s_kind,
+        title=str(node.get("scene_title", "")),
+        source_id=s_ref,
+        plot_type=str(node.get("plot_type", "")),
+        params=p_params,
+        preserve_physical_scale=bool(node.get("preserve_physical_scale", True)),
+    )
+
+
+def _chars_for_node(
+    node: Mapping[str, Any],
+    idx: int,
+    all_chars: Sequence[Mapping[str, Any]],
+    matched_char_idxs: set[int],
+) -> list[dict[str, Any]]:
+    """Collects inline and targeted characters belonging to a panel/step."""
+    out = [
+        dict(c) for c in node.get("characters", ()) if isinstance(c, Mapping)
+    ]
+    if "character" in node and not out:
+        out.append(
+            {
+                "character": node["character"],
+                "pose": node.get("pose", "point"),
+                "speech": node.get("speech"),
+                "prop": node.get("prop"),
+                "bubble_kind": node.get("bubble_kind", "line"),
+            }
+        )
+    keys = {
+        str(v)
+        for v in (
+            node.get("panel_id"),
+            node.get("node_id"),
+            node.get("step_id"),
+            node.get("scene_id"),
+            f"panel_{idx}",
+            str(idx),
+        )
+        if v is not None and str(v) != ""
+    }
+    for c_i, ch in enumerate(all_chars):
+        tgt = _node_target_id(ch)
+        if tgt and tgt in keys:
+            matched_char_idxs.add(c_i)
+            skip_k = (
+                "panel_id",
+                "target_panel_id",
+                "target_scene_id",
+                "step_id",
+                "kind",
+                "node_id",
+            )
+            clean_c = {k: v for k, v in ch.items() if k not in skip_k}
+            out.append(clean_c)
+    return out
+
+
+def _mm_box_to_fig_tuple(
+    node: Mapping[str, Any],
+    board_dims: tuple[float, float],
+    default_mm: tuple[float, float, float, float] = (15.0, 15.0, 60.0, 40.0),
+) -> tuple[float, float, float, float]:
+    """Converts ``x_mm, y_mm, w_mm, h_mm`` into ``(left, bottom, w, h)``."""
+    bw, bh = max(board_dims[0], 1.0), max(board_dims[1], 1.0)
+    xm_v = float(node.get("x_mm", default_mm[0]))
+    ym_v = float(node.get("y_mm", default_mm[1]))
+    wm_v = float(node.get("w_mm", default_mm[2]))
+    hm_v = float(node.get("h_mm", default_mm[3]))
+    return (
+        round(xm_v / bw, 4),
+        round((bh - (ym_v + hm_v)) / bh, 4),
+        round(max(0.02, wm_v / bw), 4),
+        round(max(0.02, hm_v / bh), 4),
+    )
+
+
+def _ann_xy_norm(
+    ann: Mapping[str, Any],
+    board_dims: tuple[float, float] | None,
+    default_xy: tuple[float, float] = (0.50, 0.78),
+) -> tuple[float, float]:
+    """Resolves normalized ``(x, y)`` from ``xy`` or millimeter bounds."""
+    if "xy" in ann and ann["xy"] is not None:
+        xy_r = ann["xy"]
+        return (round(float(xy_r[0]), 4), round(float(xy_r[1]), 4))
+    if board_dims is not None and ("x_mm" in ann or "y_mm" in ann):
+        bw, bh = max(board_dims[0], 1.0), max(board_dims[1], 1.0)
+        cx = float(ann.get("x_mm", 20.0)) + 0.5 * float(ann.get("w_mm", 20.0))
+        cy = float(ann.get("y_mm", 20.0)) + 0.5 * float(ann.get("h_mm", 12.0))
+        return (
+            round(min(0.96, max(0.04, cx / bw)), 4),
+            round(min(0.96, max(0.04, 1.0 - cy / bh)), 4),
+        )
+    return default_xy
+
+
+@dataclasses.dataclass(frozen=True)
+class _M6CompCtx:
+    """Shared codegen context for M6 multi-node composition emitters."""
+
+    project: project_mod.StudioProject
+    scenes_by_id: Mapping[str, project_mod.ProjectScene]
+    consumed: set[str]
+    struct_vars: Mapping[str, str]
+    ds_vars: Mapping[str, str]
+    used_ids: set[str]
+    exp_pref: str
+    indent: int = 4
+
+
+def _emit_m6_scroll_card_ann(
+    ann: Mapping[str, Any],
+    *,
+    txt: str,
+    board_var: str,
+    used_ids: set[str],
+    indent: int,
+) -> list[str]:
+    """Emits ``board.add_scroll_card(...)`` (and optional checklist)."""
+    bounds = [
+        float(ann.get("x_mm", 12.0)),
+        float(ann.get("y_mm", 18.0)),
+        float(ann.get("w_mm", 76.0)),
+        float(ann.get("h_mm", 64.0)),
+    ]
+    sc_var = _safe_ident("scroll", str(ann.get("node_id", "note")), used_ids)
+    kws: list[tuple[str, Any]] = [
+        ("orientation", str(ann.get("orientation", "portrait"))),
+        ("background_grid", ann.get("background_grid", "ruled")),
+    ]
+    if ann.get("title"):
+        kws.append(("title", str(ann["title"])))
+    if ann.get("subtitle"):
+        kws.append(("subtitle", str(ann["subtitle"])))
+    items = ann.get("items", [txt] if txt else None)
+    chk = ann.get("checklist")
+    if items and not chk:
+        kws.append(("items", list(items)))
+        if "bullet" in ann:
+            kws.append(("bullet", ann["bullet"]))
+    out = _fmt_call(
+        indent,
+        sc_var if chk else None,
+        f"{board_var}.add_scroll_card",
+        bounds,
+        kws,
+    )
+    if chk:
+        out.extend(
+            _fmt_call(
+                indent, None, f"{sc_var}.write_checklist", [list(chk)], []
+            )
+        )
+    return out
+
+
+def _emit_m6_colorbar_ann(
+    ann: Mapping[str, Any],
+    *,
+    txt: str,
+    fig_expr: str,
+    board_dims: tuple[float, float] | None,
+    used_ids: set[str],
+    indent: int,
+) -> list[str]:
+    """Emits a standalone ``ScalarMappable`` colorbar axis on ``fig_expr``."""
+    nid = str(ann.get("node_id", "cbar"))
+    cax_v = _safe_ident("cax", nid, used_ids)
+    sm_v = _safe_ident("sm", nid, used_ids)
+    raw_r = ann.get("rect", (0.88, 0.20, 0.03, 0.60))
+    rect = (
+        _mm_box_to_fig_tuple(ann, board_dims, (145.0, 22.0, 8.0, 68.0))
+        if board_dims is not None
+        else tuple(float(v) for v in raw_r)
+    )
+    vmin = float(ann.get("vmin", 0.0))
+    vmax = float(ann.get("vmax", 1.0))
+    norm_expr = _RawExpr(f"plt.Normalize({vmin!r}, {vmax!r})")
+    cmap_s = str(ann.get("cmap", ann.get("colormap", "viridis")))
+    out = _fmt_call(indent, cax_v, f"{fig_expr}.add_axes", [rect], [])
+    out.extend(
+        _fmt_call(
+            indent,
+            sm_v,
+            "plt.cm.ScalarMappable",
+            [],
+            [("norm", norm_expr), ("cmap", cmap_s)],
+        )
+    )
+    cb_kws: list[tuple[str, Any]] = [
+        ("cax", _RawExpr(cax_v)),
+        ("orientation", str(ann.get("orientation", "vertical"))),
+    ]
+    lbl = str(ann.get("label", ann.get("units", txt)))
+    if lbl:
+        cb_kws.append(("label", lbl))
+    out.extend(
+        _fmt_call(
+            indent, None, f"{fig_expr}.colorbar", [_RawExpr(sm_v)], cb_kws
+        )
+    )
+    return out
+
+
+def _mm_pt_to_norm(
+    pt: Any,
+    board_dims: tuple[float, float] | None,
+) -> tuple[float, float] | None:
+    """Converts ``[x_mm, y_mm]`` to normalized figure/stage ``(x, y)``."""
+    if (
+        board_dims is None
+        or not isinstance(pt, Sequence)
+        or isinstance(pt, (str, bytes))
+        or len(pt) != 2
+    ):
+        return None
+    bw, bh = max(board_dims[0], 1.0), max(board_dims[1], 1.0)
+    return (
+        round(min(0.98, max(0.02, float(pt[0]) / bw)), 4),
+        round(min(0.98, max(0.02, 1.0 - float(pt[1]) / bh)), 4),
+    )
+
+
+def _emit_m6_arrow_ann(
+    ann: Mapping[str, Any],
+    *,
+    sub: str,
+    txt: str,
+    ax_expr: str,
+    board_dims: tuple[float, float] | None,
+    preset: str,
+    indent: int,
+) -> list[str]:
+    """Emits ``xm.draw_callout`` or ``xm.draw_curved_arrow``."""
+    end_mm = _mm_pt_to_norm(ann.get("end_mm"), board_dims)
+    end_xy = (
+        end_mm
+        if end_mm is not None
+        else _ann_xy_norm(ann, board_dims, (0.55, 0.55))
+    )
+    start_mm = _mm_pt_to_norm(ann.get("start_mm"), board_dims)
+    t_raw = ann.get("tail_xy", ann.get("xytext", ann.get("start")))
+    def_s = (
+        round(max(0.06, end_xy[0] - 0.18), 4),
+        round(min(0.92, end_xy[1] + 0.16), 4),
+    )
+    if start_mm is not None:
+        start_xy = start_mm
+    elif isinstance(t_raw, Sequence) and len(t_raw) == 2:
+        start_xy = (round(float(t_raw[0]), 4), round(float(t_raw[1]), 4))
+    else:
+        start_xy = def_s
+    lbl = txt or str(ann.get("label", ""))
+    if lbl and sub == "callout":
+        return _fmt_call(
+            indent,
+            None,
+            "xm.draw_callout",
+            [_RawExpr(ax_expr), lbl, end_xy, start_xy],
+            [("preset", preset)],
+        )
+    akws: list[tuple[str, Any]] = [
+        ("rad", float(ann.get("rad", 0.18))),
+        ("preset", preset),
+    ]
+    if lbl:
+        akws.append(("label", lbl))
+    return _fmt_call(
+        indent,
+        None,
+        "xm.draw_curved_arrow",
+        [_RawExpr(ax_expr), start_xy, end_xy],
+        akws,
+    )
+
+
+def _emit_m6_axes_overlay_ann(
+    ann: Mapping[str, Any],
+    *,
+    sub: str,
+    txt: str,
+    ax_expr: str,
+    board_dims: tuple[float, float] | None,
+    preset: str,
+    indent: int,
+) -> list[str]:
+    """Emits axes-level icon, equation, text, or speech-bubble annotations."""
+    out: list[str] = []
+    if sub in ("icon", "icon_prop"):
+        icon_id = str(ann.get("icon", ann.get("name", "flask")))
+        xy_i = _ann_xy_norm(ann, board_dims, (0.50, 0.50))
+        out = _fmt_call(
+            indent,
+            None,
+            "xm.draw_icon",
+            [_RawExpr(ax_expr), icon_id, xy_i],
+            [("size", float(ann.get("size", 0.16))), ("preset", preset)],
+        )
+    elif sub in ("equation", "text"):
+        is_eq = sub == "equation"
+        xy_t = _ann_xy_norm(
+            ann, board_dims, (0.50, 0.50) if is_eq else (0.50, 0.85)
+        )
+        raw_eq = ann.get("equation", ann.get("latex", txt))
+        content = _norm_eq_text(str(raw_eq)) if is_eq else txt
+        fs_def = 11.5 if is_eq else 10.5
+        fs_v = float(ann.get("fontsize", ann.get("font_size_pt", fs_def)))
+        ha_v = "center" if is_eq else str(ann.get("ha", "center"))
+        va_v = "center" if is_eq else str(ann.get("va", "center"))
+        out = _fmt_call(
+            indent,
+            None,
+            f"{ax_expr}.text",
+            [xy_t[0], xy_t[1], content],
+            [
+                ("transform", _RawExpr(f"{ax_expr}.transAxes")),
+                ("ha", ha_v),
+                ("va", va_v),
+                ("fontsize", fs_v),
+            ],
+        )
+    elif txt:
+        xy_b = _ann_xy_norm(ann, board_dims, (0.66, 0.80))
+        valid_b = ("line", "speech", "thought", "narration")
+        bkws: list[tuple[str, Any]] = [
+            ("xy", xy_b),
+            ("kind", sub if sub in valid_b else "line"),
+            ("preset", preset),
+        ]
+        if ann.get("tail_xy") is not None:
+            tr = ann["tail_xy"]
+            t_pt = (round(float(tr[0]), 4), round(float(tr[1]), 4))
+            bkws.insert(1, ("tail_xy", t_pt))
+        out = _fmt_call(
+            indent,
+            None,
+            "xm.draw_speech_bubble",
+            [_RawExpr(ax_expr), txt],
+            bkws,
+        )
+    return out
+
+
+def _emit_m6_annotation(
+    ann: Mapping[str, Any],
+    *,
+    ax_expr: str,
+    board_var: str | None,
+    fig_expr: str,
+    board_dims: tuple[float, float] | None,
+    preset: str,
+    used_ids: set[str],
+    indent: int,
+) -> list[str]:
+    """Emits Python statements for one M6 annotation node."""
+    sub = str(ann.get("subkind", ann.get("kind", "line"))).strip().lower()
+    txt = str(ann.get("text", ann.get("title", "")))
+    if sub in ("scroll_card", "scrollcard") and board_var is not None:
+        return _emit_m6_scroll_card_ann(
+            ann,
+            txt=txt,
+            board_var=board_var,
+            used_ids=used_ids,
+            indent=indent,
+        )
+    if sub == "colorbar":
+        return _emit_m6_colorbar_ann(
+            ann,
+            txt=txt,
+            fig_expr=fig_expr,
+            board_dims=board_dims,
+            used_ids=used_ids,
+            indent=indent,
+        )
+    if sub == "badge" and board_var is not None and board_dims is not None:
+        bx = float(ann.get("x_mm", 14.0))
+        by = float(ann.get("y_mm", 14.0))
+        return _fmt_call(
+            indent, None, f"{board_var}.add_badge", [bx, by, txt or "Note"], []
+        )
+    if sub in ("arrow", "callout"):
+        return _emit_m6_arrow_ann(
+            ann,
+            sub=sub,
+            txt=txt,
+            ax_expr=ax_expr,
+            board_dims=board_dims,
+            preset=preset,
+            indent=indent,
+        )
+    return _emit_m6_axes_overlay_ann(
+        ann,
+        sub=sub,
+        txt=txt,
+        ax_expr=ax_expr,
+        board_dims=board_dims,
+        preset=preset,
+        indent=indent,
+    )
+
+
+def _emit_plot_cb_helper(
+    cb_name: str,
+    sc: project_mod.ProjectScene,
+    ctx: _M6CompCtx,
+) -> list[str]:
+    """Emits ``def cb_name(ax): ...`` wrapping a 2D plot ``ProjectScene``."""
+    pad = " " * ctx.indent
+    body = _emit_scene_lines(
+        sc,
+        "ax",
+        ctx.struct_vars,
+        ctx.ds_vars,
+        ctx.project.datasets,
+        ctx.project.theme,
+        ctx.used_ids,
+        ctx.indent + 4,
+        target_ax="ax",
+        assign_scenes_dict=True,
+    )
+    return [f"{pad}def {cb_name}(ax):", *body]
+
+
+def _emit_one_explainer_step(
+    ctx: _M6CompCtx,
+    idx: int,
+    st: Mapping[str, Any],
+    all_chars: Sequence[Mapping[str, Any]],
+    matched_c: set[int],
+) -> tuple[list[str], _RawExpr]:
+    """Emits code for a single ``ExplainerStep`` definition."""
+    lines: list[str] = []
+    sc = _resolve_node_scene(
+        st, ctx.project, ctx.scenes_by_id, ctx.consumed, idx
+    )
+    s_chars = _chars_for_node(st, idx, all_chars, matched_c)
+    kws: list[tuple[str, Any]] = [
+        ("title", str(st.get("title", f"Step {idx + 1}"))),
+    ]
+    body_v = st.get("body", st.get("text", st.get("caption", "")))
+    if body_v:
+        kws.append(("body", body_v))
+    if st.get("equation"):
+        kws.append(("equation", _norm_eq_text(str(st["equation"]))))
+    if s_chars:
+        kws.append(("characters", s_chars))
+    if sc is not None and sc.kind in ("structure_3d", "structure_2d"):
+        if sc.source_id not in ctx.struct_vars:
+            raise exceptions.StructureError(
+                "Explainer step references unknown structure "
+                f"{sc.source_id!r}."
+            )
+        kws.append(("atoms", _RawExpr(ctx.struct_vars[sc.source_id])))
+    elif sc is not None:
+        cb_fn = _safe_ident("_step_plot", str(idx + 1), ctx.used_ids)
+        lines.extend(_emit_plot_cb_helper(cb_fn, sc, ctx))
+        kws.append(("plot_callback", _RawExpr(cb_fn)))
+    if st.get("badge") or st.get("label"):
+        kws.append(("badge", str(st.get("badge", st.get("label")))))
+    if st.get("backdrop"):
+        kws.append(("backdrop", str(st["backdrop"])))
+
+    st_var = _safe_ident("step", str(idx + 1), ctx.used_ids)
+    lines.extend(
+        _fmt_call(ctx.indent, st_var, f"{ctx.exp_pref}ExplainerStep", [], kws)
+    )
+    return lines, _RawExpr(st_var)
+
+
+def _enrich_explainer_steps(
+    raw_steps: Sequence[Mapping[str, Any]],
+    panels: Sequence[Mapping[str, Any]],
+    anns: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Merges panel narrative and standalone scroll/equation annotations."""
+    enriched: list[dict[str, Any]] = []
+    for idx, st in enumerate(raw_steps):
+        d_st = dict(st)
+        if idx < len(panels):
+            p_src = panels[idx]
+            for pk in ("panel_id", "node_id", "narration", "caption"):
+                if pk not in d_st and p_src.get(pk):
+                    d_st[pk] = p_src[pk]
+        enriched.append(d_st)
+
+    if not enriched:
+        return enriched
+
+    for ann in anns:
+        sub = str(ann.get("subkind", ann.get("kind", ""))).strip().lower()
+        if sub in ("scroll_card", "scrollcard") and ann.get("items"):
+            tgt = next(
+                (
+                    s
+                    for s in enriched
+                    if not s.get("body")
+                    and not s.get("text")
+                    and not s.get("caption")
+                ),
+                enriched[0],
+            )
+            if not tgt.get("body"):
+                tgt["body"] = list(ann["items"])
+        elif sub == "equation":
+            eq_raw = ann.get("equation", ann.get("latex", ann.get("text", "")))
+            if eq_raw:
+                tgt = next(
+                    (s for s in enriched if not s.get("equation")),
+                    enriched[0],
+                )
+                if not tgt.get("equation"):
+                    tgt["equation"] = str(eq_raw)
+    return enriched
+
+
+def _emit_m6_explainer_comp(
+    ctx: _M6CompCtx,
+    comp: Mapping[str, Any],
+    raw_steps: Sequence[Mapping[str, Any]],
+    panels: Sequence[Mapping[str, Any]],
+    all_chars: Sequence[Mapping[str, Any]],
+    anns: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    """Emits ``create_vertical_explainer(...)`` from ``composition``."""
+    lines = [
+        "",
+        *_wrap_comment("Vertical scientific explainer composition", ctx.indent),
+    ]
+    eff_steps = _enrich_explainer_steps(raw_steps, panels, anns)
+    matched_c: set[int] = set()
+    for idx, st in enumerate(eff_steps):
+        _chars_for_node(st, idx, all_chars, matched_c)
+    for c_i, ch_m in enumerate(all_chars):
+        if c_i not in matched_c and eff_steps:
+            t_idx = min(c_i, len(eff_steps) - 1)
+            cur_c = list(eff_steps[t_idx].get("characters", ()))
+            skip_k = (
+                "panel_id",
+                "target_panel_id",
+                "target_scene_id",
+                "step_id",
+                "kind",
+                "node_id",
+            )
+            cur_c.append({k: v for k, v in ch_m.items() if k not in skip_k})
+            eff_steps[t_idx]["characters"] = cur_c
+            matched_c.add(c_i)
+
+    emit_matched: set[int] = set()
+    step_exprs: list[_RawExpr] = []
+    for idx, st in enumerate(eff_steps):
+        st_lines, st_expr = _emit_one_explainer_step(
+            ctx, idx, st, all_chars, emit_matched
+        )
+        lines.extend(st_lines)
+        step_exprs.append(st_expr)
+
+    fig_var = _safe_ident("fig", "explainer", ctx.used_ids)
+    w_in = round(float(comp.get("width_mm", 215.9)) / 25.4, 2)
+    def_sh = max(
+        2.8,
+        float(comp.get("height_mm", 240.0)) / (25.4 * max(len(eff_steps), 1)),
+    )
+    sh_in = round(float(_comp_opt(comp, "step_height_in", def_sh)), 2)
+    num_s = bool(
+        _comp_opt(comp, "number_steps", _comp_opt(comp, "number_panels", True))
+    )
+    ekws: list[tuple[str, Any]] = [
+        ("title", str(comp.get("title", ctx.project.metadata.title))),
+        ("preset", ctx.project.theme.preset),
+        ("width_in", w_in),
+        ("step_height_in", sh_in),
+        ("number_steps", num_s),
+    ]
+    if comp.get("subtitle"):
+        ekws.insert(1, ("subtitle", str(comp["subtitle"])))
+    lines.extend(
+        _fmt_call(
+            ctx.indent,
+            fig_var,
+            f"{ctx.exp_pref}create_vertical_explainer",
+            [step_exprs],
+            ekws,
+        )
+    )
+    lines.extend(
+        _fmt_call_dict_assign("scenes", "composition", fig_var, ctx.indent)
+    )
+    return lines
+
+
+def _emit_one_storyboard_panel_spec(
+    ctx: _M6CompCtx,
+    idx: int,
+    p_node: Mapping[str, Any],
+    all_chars: Sequence[Mapping[str, Any]],
+    matched_c: set[int],
+) -> tuple[list[str], _RawExpr]:
+    """Emits code for a single storyboard panel dict variable."""
+    lines: list[str] = []
+    sc = _resolve_node_scene(
+        p_node, ctx.project, ctx.scenes_by_id, ctx.consumed, idx
+    )
+    p_chars = _chars_for_node(p_node, idx, all_chars, matched_c)
+    p_dict: dict[str, Any] = {"framed": bool(p_node.get("framed", True))}
+    for key_name in ("title", "narration", "caption", "backdrop"):
+        if p_node.get(key_name):
+            p_dict[key_name] = str(p_node[key_name])
+    lbl = p_node.get("label", p_node.get("panel_label"))
+    if lbl:
+        p_dict["label"] = str(lbl)
+    if p_node.get("equation"):
+        p_dict["equation"] = _norm_eq_text(str(p_node["equation"]))
+    if sc is not None and sc.kind in ("structure_3d", "structure_2d"):
+        if sc.source_id not in ctx.struct_vars:
+            raise exceptions.StructureError(
+                "Storyboard panel references unknown structure "
+                f"{sc.source_id!r}."
+            )
+        p_dict["atoms"] = _RawExpr(ctx.struct_vars[sc.source_id])
+        if sc.kind == "structure_2d":
+            p_dict["structure_mode"] = "2d"
+        cam = _camera_arg_expr(sc.params.get("camera"))
+        if cam is not None:
+            p_dict["camera"] = cam
+    elif sc is not None:
+        cb_fn = _safe_ident("_panel_plot", str(idx + 1), ctx.used_ids)
+        lines.extend(_emit_plot_cb_helper(cb_fn, sc, ctx))
+        p_dict["plot_callback"] = _RawExpr(cb_fn)
+    if p_chars:
+        p_dict["characters"] = p_chars
+
+    pv = _safe_ident("panel_spec", str(idx + 1), ctx.used_ids)
+    lines.extend(_fmt_expr(p_dict, indent=ctx.indent, prefix=f"{pv} = "))
+    return lines, _RawExpr(pv)
+
+
+def _emit_m6_storyboard_comp(
+    ctx: _M6CompCtx,
+    comp: Mapping[str, Any],
+    panels: Sequence[Mapping[str, Any]],
+    all_chars: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    """Emits ``create_storyboard(...)`` from ``composition``."""
+    lines = [
+        "",
+        *_wrap_comment("Multi-panel scientific storyboard", ctx.indent),
+    ]
+    matched_c: set[int] = set()
+    p_vars: list[_RawExpr] = []
+
+    for idx, p_node in enumerate(panels):
+        p_lines, p_expr = _emit_one_storyboard_panel_spec(
+            ctx, idx, p_node, all_chars, matched_c
+        )
+        lines.extend(p_lines)
+        p_vars.append(p_expr)
+
+    n_p = max(1, len(p_vars))
+    cols = int(_comp_opt(comp, "cols", min(2, n_p)))
+    rows = int(_comp_opt(comp, "rows", math.ceil(n_p / max(cols, 1))))
+    skws: list[tuple[str, Any]] = [
+        ("rows", rows),
+        ("cols", cols),
+        ("preset", ctx.project.theme.preset),
+        ("number_panels", bool(_comp_opt(comp, "number_panels", True))),
+        (
+            "unify_physical_scale",
+            bool(_comp_opt(comp, "unify_physical_scale", True)),
+        ),
+    ]
+    col_r = _comp_opt(comp, "col_ratios")
+    row_r = _comp_opt(comp, "row_ratios")
+    if col_r:
+        skws.insert(2, ("col_ratios", [float(x) for x in col_r]))
+    if row_r:
+        skws.insert(3, ("row_ratios", [float(x) for x in row_r]))
+    if comp.get("title"):
+        skws.insert(0, ("title", str(comp["title"])))
+    fig_v = _safe_ident("fig", "storyboard", ctx.used_ids)
+    lines.extend(
+        _fmt_call(
+            ctx.indent,
+            fig_v,
+            f"{ctx.exp_pref}create_storyboard",
+            [p_vars],
+            skws,
+        )
+    )
+    lines.extend(
+        _fmt_call_dict_assign("scenes", "composition", fig_v, ctx.indent)
+    )
+    return lines
+
+
+def _emit_one_comic_panel_body(
+    ctx: _M6CompCtx,
+    *,
+    strip_v: str,
+    idx: int,
+    p_node: Mapping[str, Any],
+    all_chars: Sequence[Mapping[str, Any]],
+    matched_c: set[int],
+    panel_ax_map: dict[str, str],
+) -> list[str]:
+    """Emits backdrop, scene plot/structure, and characters for comic panel."""
+    pad = " " * ctx.indent
+    pax_v = _safe_ident("ax_p", str(idx + 1), ctx.used_ids)
+    lines = [f"{pad}{pax_v} = {strip_v}.panel({idx})"]
+    for k_id in ("panel_id", "node_id", "scene_id"):
+        if p_node.get(k_id):
+            panel_ax_map[str(p_node[k_id])] = pax_v
+    b_drop = str(p_node.get("backdrop", "")).strip()
+    if b_drop and b_drop.lower() != "clean":
+        lines.extend(
+            _fmt_call(
+                ctx.indent,
+                None,
+                f"{ctx.exp_pref}draw_scene_backdrop",
+                [_RawExpr(pax_v), b_drop],
+                [("preset", ctx.project.theme.preset)],
+            )
+        )
+    p_chars = _chars_for_node(p_node, idx, all_chars, matched_c)
+    sc = _resolve_node_scene(
+        p_node, ctx.project, ctx.scenes_by_id, ctx.consumed, idx
+    )
+    if sc is not None:
+        t_ax = pax_v
+        if p_chars:
+            t_ax = _safe_ident("ax_in", str(idx + 1), ctx.used_ids)
+            lines.append(
+                f"{pad}{t_ax} = {pax_v}.inset_axes((0.40, 0.22, 0.56, 0.70))"
+            )
+        lines.extend(
+            _emit_scene_lines(
+                sc,
+                t_ax,
+                ctx.struct_vars,
+                ctx.ds_vars,
+                ctx.project.datasets,
+                ctx.project.theme,
+                ctx.used_ids,
+                ctx.indent,
+                target_ax=t_ax,
+            )
+        )
+    for ch in p_chars:
+        lines.extend(
+            _emit_character_call(
+                pax_v, ch, ctx.project.theme.preset, ctx.indent
+            )
+        )
+    return lines
+
+
+def _emit_m6_comic_comp(
+    ctx: _M6CompCtx,
+    comp: Mapping[str, Any],
+    panels: Sequence[Mapping[str, Any]],
+    all_chars: Sequence[Mapping[str, Any]],
+    anns: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    """Emits ``xm.plot_comic_strip(...)`` composition from ``panels``."""
+    lines = [
+        "",
+        *_wrap_comment("Multi-panel xkcd ComicStrip composition", ctx.indent),
+    ]
+    eff_panels = list(panels) or [{"title": "Panel 1"}, {"title": "Panel 2"}]
+    cp_vars: list[_RawExpr] = []
+    for idx, p_node in enumerate(eff_panels):
+        pkws: list[tuple[str, Any]] = [
+            (k, str(p_node[k]))
+            for k in ("title", "caption", "narration")
+            if p_node.get(k)
+        ]
+        if not bool(p_node.get("framed", True)):
+            pkws.append(("framed", False))
+        lbl = p_node.get("label", p_node.get("panel_label"))
+        if lbl:
+            pkws.append(("panel_number", str(lbl)))
+        cp_v = _safe_ident("cpanel", str(idx + 1), ctx.used_ids)
+        lines.extend(_fmt_call(ctx.indent, cp_v, "xm.ComicPanel", [], pkws))
+        cp_vars.append(_RawExpr(cp_v))
+
+    cols = int(_comp_opt(comp, "cols", min(3, len(cp_vars))))
+    ckws: list[tuple[str, Any]] = [
+        ("ncols", cols),
+        ("number_panels", bool(_comp_opt(comp, "number_panels", False))),
+        ("preset", ctx.project.theme.preset),
+    ]
+    col_r = _comp_opt(comp, "col_ratios")
+    row_r = _comp_opt(comp, "row_ratios")
+    if col_r:
+        ckws.insert(1, ("col_ratios", [float(x) for x in col_r]))
+    if row_r:
+        ckws.insert(2, ("row_ratios", [float(x) for x in row_r]))
+    if comp.get("title"):
+        ckws.append(("title", str(comp["title"])))
+    strip_v = _safe_ident("strip", "comic", ctx.used_ids)
+    lines.extend(
+        _fmt_call(ctx.indent, strip_v, "xm.plot_comic_strip", [cp_vars], ckws)
+    )
+
+    matched_c: set[int] = set()
+    panel_ax_map: dict[str, str] = {}
+    for idx, p_node in enumerate(eff_panels):
+        lines.extend(
+            _emit_one_comic_panel_body(
+                ctx,
+                strip_v=strip_v,
+                idx=idx,
+                p_node=p_node,
+                all_chars=all_chars,
+                matched_c=matched_c,
+                panel_ax_map=panel_ax_map,
+            )
+        )
+
+    default_ax = f"{strip_v}.panel(0)"
+    for c_i, ch_m in enumerate(all_chars):
+        if c_i not in matched_c:
+            lines.extend(
+                _emit_character_call(
+                    default_ax, ch_m, ctx.project.theme.preset, ctx.indent
+                )
+            )
+    for ann in anns:
+        tgt = _node_target_id(ann)
+        lines.extend(
+            _emit_m6_annotation(
+                ann,
+                ax_expr=panel_ax_map.get(tgt, default_ax),
+                board_var=None,
+                fig_expr=f"{strip_v}.figure",
+                board_dims=None,
+                preset=ctx.project.theme.preset,
+                used_ids=ctx.used_ids,
+                indent=ctx.indent,
+            )
+        )
+    lines.extend(
+        _fmt_call_dict_assign("scenes", "composition", strip_v, ctx.indent)
+    )
+    return lines
+
+
+def _emit_one_board_panel(
+    ctx: _M6CompCtx,
+    *,
+    board_v: str,
+    board_dims: tuple[float, float],
+    has_board_title: bool,
+    def_w: float,
+    idx: int,
+    p_node: Mapping[str, Any],
+    all_chars: Sequence[Mapping[str, Any]],
+    matched_c: set[int],
+    panel_ax_map: dict[str, str],
+) -> list[str]:
+    """Emits one ``Board.add_card`` (or frameless axes) panel and contents."""
+    lines: list[str] = []
+    px = float(p_node.get("x_mm", 10.0 + idx * (def_w + 6.0)))
+    py = float(p_node.get("y_mm", 22.0 if has_board_title else 10.0))
+    pw = float(p_node.get("w_mm", def_w))
+    ph = float(p_node.get("h_mm", max(30.0, board_dims[1] - py - 10.0)))
+
+    if bool(p_node.get("framed", True)):
+        card_v = _safe_ident("card", str(idx + 1), ctx.used_ids)
+        ckws = [
+            (k, str(p_node[k]))
+            for k in ("title", "subtitle")
+            if p_node.get(k)
+        ]
+        lines.extend(
+            _fmt_call(
+                ctx.indent,
+                card_v,
+                f"{board_v}.add_card",
+                [px, py, pw, ph],
+                ckws,
+            )
+        )
+        pax_v = f"{card_v}.axes"
+    else:
+        pax_v = _safe_ident("ax_free", str(idx + 1), ctx.used_ids)
+        f_rect = _mm_box_to_fig_tuple(
+            {"x_mm": px, "y_mm": py, "w_mm": pw, "h_mm": ph}, board_dims
+        )
+        lines.extend(
+            _fmt_call(
+                ctx.indent, pax_v, f"{board_v}.figure.add_axes", [f_rect], []
+            )
+        )
+        lines.append(f"{' ' * ctx.indent}for _sp in {pax_v}.spines.values():")
+        lines.append(f"{' ' * (ctx.indent + 4)}_sp.set_visible(False)")
+
+    for k_id in ("panel_id", "node_id", "scene_id"):
+        if p_node.get(k_id):
+            panel_ax_map[str(p_node[k_id])] = pax_v
+
+    lbl = str(p_node.get("label", p_node.get("panel_label", ""))).strip()
+    if lbl:
+        lines.extend(
+            _fmt_call(
+                ctx.indent,
+                None,
+                f"{board_v}.add_badge",
+                [round(px + 5.5, 2), round(py + 4.8, 2), lbl],
+                [],
+            )
+        )
+
+    b_drop = str(p_node.get("backdrop", "")).strip()
+    if b_drop and b_drop.lower() != "clean":
+        lines.extend(
+            _fmt_call(
+                ctx.indent,
+                None,
+                f"{ctx.exp_pref}draw_scene_backdrop",
+                [_RawExpr(pax_v), b_drop],
+                [("preset", ctx.project.theme.preset)],
+            )
+        )
+
+    sc = _resolve_node_scene(
+        p_node, ctx.project, ctx.scenes_by_id, ctx.consumed, idx
+    )
+    if sc is not None:
+        lines.extend(
+            _emit_scene_lines(
+                sc,
+                pax_v,
+                ctx.struct_vars,
+                ctx.ds_vars,
+                ctx.project.datasets,
+                ctx.project.theme,
+                ctx.used_ids,
+                ctx.indent,
+                target_ax=pax_v,
+            )
+        )
+
+    for ch in _chars_for_node(p_node, idx, all_chars, matched_c):
+        lines.extend(
+            _emit_character_call(
+                pax_v, ch, ctx.project.theme.preset, ctx.indent
+            )
+        )
+    return lines
+
+
+def _emit_board_overlays(
+    ctx: _M6CompCtx,
+    *,
+    board_v: str,
+    board_dims: tuple[float, float],
+    panel_ax_map: Mapping[str, str],
+    all_chars: Sequence[Mapping[str, Any]],
+    matched_c: set[int],
+    anns: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    """Emits board-level free characters and annotation nodes."""
+    lines: list[str] = []
+    stage_ax: str | None = None
+
+    def _ensure_stage_ax() -> str:
+        nonlocal stage_ax
+        if stage_ax is None:
+            stage_ax = _safe_ident("ax", "board_overlay_stage", ctx.used_ids)
+            lines.extend(
+                _fmt_call(
+                    ctx.indent,
+                    stage_ax,
+                    f"{board_v}.figure.add_axes",
+                    [(0.0, 0.0, 1.0, 1.0)],
+                    [],
+                )
+            )
+            pad = " " * ctx.indent
+            lines.append(f"{pad}{stage_ax}.patch.set_visible(False)")
+            lines.append(f"{pad}{stage_ax}.set_axis_off()")
+        return stage_ax
+
+    preset = ctx.project.theme.preset
+    for c_i, ch_m in enumerate(all_chars):
+        if c_i in matched_c:
+            continue
+        tgt = _node_target_id(ch_m)
+        if tgt and tgt in panel_ax_map:
+            lines.extend(
+                _emit_character_call(
+                    panel_ax_map[tgt], ch_m, preset, ctx.indent
+                )
+            )
+        else:
+            lines.extend(
+                _emit_character_call(
+                    _ensure_stage_ax(),
+                    ch_m,
+                    preset,
+                    ctx.indent,
+                    board_dims=board_dims,
+                )
+            )
+
+    for ann in anns:
+        sub = str(ann.get("subkind", ann.get("kind", "line"))).strip().lower()
+        tgt = _node_target_id(ann)
+        if sub in ("scroll_card", "scrollcard", "colorbar", "badge"):
+            a_ax = f"{board_v}.overlay"
+            b_dims: tuple[float, float] | None = board_dims
+        elif tgt and tgt in panel_ax_map:
+            a_ax = panel_ax_map[tgt]
+            b_dims = None
+        else:
+            a_ax = _ensure_stage_ax()
+            b_dims = board_dims
+        lines.extend(
+            _emit_m6_annotation(
+                ann,
+                ax_expr=a_ax,
+                board_var=board_v,
+                fig_expr=f"{board_v}.figure",
+                board_dims=b_dims,
+                preset=preset,
+                used_ids=ctx.used_ids,
+                indent=ctx.indent,
+            )
+        )
+    return lines
+
+
+def _emit_m6_board_comp(
+    ctx: _M6CompCtx,
+    comp: Mapping[str, Any],
+    tmpl: str,
+    board_dims: tuple[float, float],
+    panels: Sequence[Mapping[str, Any]],
+    all_chars: Sequence[Mapping[str, Any]],
+    anns: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    """Emits millimeter ``xm.Board(...)`` multi-panel composition."""
+    w_mm, h_mm = board_dims
+    lines = [
+        "",
+        *_wrap_comment(
+            f"Millimeter Board composition (template={tmpl!r}, "
+            f"{w_mm:.1f}x{h_mm:.1f} mm)",
+            ctx.indent,
+        ),
+    ]
+    board_v = _safe_ident("board", tmpl or "comp", ctx.used_ids)
+    bkws: list[tuple[str, Any]] = [
+        ("width_mm", w_mm),
+        ("height_mm", h_mm),
+        ("preset", ctx.project.theme.preset),
+    ]
+    for key_name in ("title", "subtitle"):
+        if comp.get(key_name):
+            bkws.append((key_name, str(comp[key_name])))
+    bg_s = ctx.project.theme.background.strip().lower()
+    if bg_s in patterns.BACKGROUND_STYLES and bg_s not in ("none", "paper"):
+        bkws.append(("background_style", bg_s))
+    lines.extend(_fmt_call(ctx.indent, board_v, "xm.Board", [], bkws))
+
+    matched_c: set[int] = set()
+    panel_ax_map: dict[str, str] = {}
+    n_p = max(1, len(panels))
+    def_w = round((w_mm - 20.0 - 6.0 * (n_p - 1)) / n_p, 2)
+    has_title = bool(comp.get("title"))
+
+    for idx, p_node in enumerate(panels):
+        lines.extend(
+            _emit_one_board_panel(
+                ctx,
+                board_v=board_v,
+                board_dims=board_dims,
+                has_board_title=has_title,
+                def_w=def_w,
+                idx=idx,
+                p_node=p_node,
+                all_chars=all_chars,
+                matched_c=matched_c,
+                panel_ax_map=panel_ax_map,
+            )
+        )
+
+    lines.extend(
+        _emit_board_overlays(
+            ctx,
+            board_v=board_v,
+            board_dims=board_dims,
+            panel_ax_map=panel_ax_map,
+            all_chars=all_chars,
+            matched_c=matched_c,
+            anns=anns,
+        )
+    )
+    lines.extend(
+        _fmt_call_dict_assign("scenes", "composition", board_v, ctx.indent)
+    )
+    return lines
+
+
 def _emit_non_api_diagnostics(
     project: project_mod.StudioProject,
     *,
@@ -1676,6 +2983,11 @@ def _emit_non_api_diagnostics(
 ) -> list[str]:
     """Emits ``# NOTE [GUI-ONLY OPERATION]:`` comments & optional warnings."""
     comments: list[str] = []
+    seen_gt = {
+        (gt.target_id, gt.operation) for gt in project.gui_only_transforms
+    }
+    seen_ra = {ra.asset_id for ra in project.raster_imports}
+
     for gt in project.gui_only_transforms:
         detail = (
             f"target={gt.target_id!r} operation={gt.operation!r} "
@@ -1714,6 +3026,62 @@ def _emit_non_api_diagnostics(
                 ProjectReproducibilityWarning,
                 stacklevel=3,
             )
+
+    _, _, _, panels, _, _, _, extra_rasters = _unpack_m6_composition(
+        project.composition
+    )
+    for idx, p_node in enumerate(panels):
+        pid = str(
+            p_node.get("panel_id", p_node.get("node_id", f"panel_{idx}"))
+        )
+        unlocked = (
+            p_node.get("preserve_physical_scale") is False
+            or bool(p_node.get("visual_stretch", False))
+        )
+        if unlocked and (pid, "visual_stretch") not in seen_gt:
+            seen_gt.add((pid, "visual_stretch"))
+            msg = (
+                f"target={pid!r} operation='visual_stretch' "
+                "(non-uniform GUI physical-scale unlock has no 1:1 A API)"
+            )
+            comments.extend(
+                _wrap_comment(
+                    msg, indent=0, tag="# NOTE [GUI-ONLY OPERATION]: "
+                )
+            )
+            if emit_warnings:
+                warnings.warn(
+                    f"GUI-only operation 'visual_stretch' on target {pid!r} "
+                    "cannot be reproduced 1:1 via unified physical-scale API.",
+                    ProjectReproducibilityWarning,
+                    stacklevel=3,
+                )
+
+    for idx, r_node in enumerate(extra_rasters):
+        aid = str(
+            r_node.get("asset_id", r_node.get("node_id", f"raster_{idx}"))
+        )
+        if aid not in seen_ra:
+            seen_ra.add(aid)
+            nm = str(r_node.get("name", "image/png"))
+            w_p = int(r_node.get("natural_w", r_node.get("width_px", 0)))
+            h_p = int(r_node.get("natural_h", r_node.get("height_px", 0)))
+            msg = (
+                f"raster_import={aid!r} ({nm}, {w_p}x{h_p}px, "
+                "locked_aspect=True) is a flattened external raster asset."
+            )
+            comments.extend(
+                _wrap_comment(
+                    msg, indent=0, tag="# NOTE [GUI-ONLY OPERATION]: "
+                )
+            )
+            if emit_warnings:
+                warnings.warn(
+                    f"External raster import {aid!r} ({nm}) cannot be "
+                    "reproduced as a quantitative scientific Python scene.",
+                    ProjectReproducibilityWarning,
+                    stacklevel=3,
+                )
     return comments
 
 
@@ -1771,6 +3139,76 @@ def _build_style_context_lines(
     ctx_call[0] = f"with {ctx_call[0]}"
     ctx_call[-1] = f"{ctx_call[-1]}:"
     return [*pre_lines, *ctx_call]
+
+
+def _prepare_m6_composition_codegen(
+    project: project_mod.StudioProject,
+    struct_vars: Mapping[str, str],
+    ds_vars: Mapping[str, str],
+    used_ids: set[str],
+) -> tuple[bool, str | None, set[str], list[str]]:
+    """Dispatches active M6 composition codegen and tracks consumed scenes."""
+    tmpl, w_mm, h_mm, panels, chars, anns, steps, _ = _unpack_m6_composition(
+        project.composition
+    )
+    use_m6 = _is_active_m6_composition(tmpl, panels, steps, anns)
+    exp_pref, exp_import = _explainer_api_prefix()
+    if exp_import is not None:
+        used_ids.add("xm_explainer")
+
+    consumed: set[str] = set()
+    if not use_m6:
+        return False, exp_import, consumed, []
+
+    ctx = _M6CompCtx(
+        project=project,
+        scenes_by_id={sc.scene_id: sc for sc in project.scenes},
+        consumed=consumed,
+        struct_vars=struct_vars,
+        ds_vars=ds_vars,
+        used_ids=used_ids,
+        exp_pref=exp_pref,
+        indent=4,
+    )
+    if tmpl == "vertical_explainer" or steps:
+        comp_lines = _emit_m6_explainer_comp(
+            ctx,
+            project.composition,
+            steps if steps else panels,
+            panels,
+            chars,
+            anns,
+        )
+    elif tmpl in ("mechanism_storyboard", "storyboard"):
+        comp_lines = _emit_m6_storyboard_comp(
+            ctx, project.composition, panels, chars
+        )
+    elif tmpl in ("comic_strip_3p", "comic_strip"):
+        comp_lines = _emit_m6_comic_comp(
+            ctx, project.composition, panels, chars, anns
+        )
+    else:
+        comp_lines = _emit_m6_board_comp(
+            ctx,
+            project.composition,
+            tmpl,
+            (w_mm, h_mm),
+            panels,
+            chars,
+            anns,
+        )
+    return True, exp_import, consumed, comp_lines
+
+
+def _wrap_script_body_lines(lines: Sequence[str]) -> list[str]:
+    """Re-wraps any non-comment body lines exceeding ``_MAX_COL`` columns."""
+    out: list[str] = []
+    for raw_ln in lines:
+        if len(raw_ln) <= _MAX_COL or raw_ln.lstrip().startswith("#"):
+            out.append(raw_ln)
+        else:
+            out.extend(_rewrap_indented_line(raw_ln))
+    return out
 
 
 def project_to_python(
@@ -1835,8 +3273,14 @@ def project_to_python(
             _emit_dataset_lines(did, ds_entry, d_var, struct_vars, indent=4)
         )
 
+    use_m6, exp_import, consumed, m6_lines = _prepare_m6_composition_codegen(
+        project, struct_vars, ds_vars, used_ids
+    )
+
     scene_ax_vars: dict[str, tuple[str, str]] = {}
     for sc in project.scenes:
+        if sc.scene_id in consumed:
+            continue
         ax_var = _safe_ident("ax", sc.scene_id, used_ids)
         eff_ptype = (sc.plot_type or "").strip().lower()
         if not eff_ptype and sc.source_id in project.datasets:
@@ -1856,10 +3300,16 @@ def project_to_python(
             )
         )
 
-    inner.extend(
-        _emit_composition_characters(project, scene_ax_vars, used_ids, indent=4)
-    )
-    body_lines = [*ctx_head, *inner]
+    if use_m6:
+        inner.extend(m6_lines)
+    else:
+        inner.extend(
+            _emit_composition_characters(
+                project, scene_ax_vars, used_ids, indent=4
+            )
+        )
+
+    body_lines = _wrap_script_body_lines([*ctx_head, *inner])
     body_text = "\n".join(body_lines)
 
     imports: list[str] = []
@@ -1870,6 +3320,8 @@ def project_to_python(
     if "np." in body_text:
         imports.append("import numpy as np")
     imports.append("import xkcd_matchem as xm")
+    if exp_import is not None and "xm_explainer." in body_text:
+        imports.append(exp_import)
 
     header = _wrap_comment(
         f"Reproducible xkcd-matchem project: {project.metadata.title} "

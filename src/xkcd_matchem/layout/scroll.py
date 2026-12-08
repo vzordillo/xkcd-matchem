@@ -11,14 +11,19 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Old-parchment scroll card templates in portrait and landscape views."""
+"""Theme-adaptive parchment/vellum scroll cards with ruled word-wrapping."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
+import re
+import textwrap
+from typing import Any
 
 from matplotlib import axes as maxes
+from matplotlib import colors as mcolors
 from matplotlib import figure
 from matplotlib import patches
 from matplotlib import pyplot as plt
@@ -33,6 +38,8 @@ PARCHMENT_LIGHT = "#F6ECD4"
 PARCHMENT_ROLLER = "#E2C896"
 PARCHMENT_SHADOW = "#C9A86C"
 PARCHMENT_INK = "#3A2618"
+
+_DEFAULT_SCROLL_TRIPLE = (PARCHMENT_LIGHT, PARCHMENT_ROLLER, PARCHMENT_INK)
 _GRID_LINE_STYLES = (
     "lines",
     "ruled",
@@ -43,6 +50,204 @@ _GRID_LINE_STYLES = (
     "blueprint",
 )
 _SQUARE_GRID_STYLES = ("grid", "graph", "dots", "dotgrid", "blueprint")
+_MATH_OR_WORD_RE = re.compile(r"\$[^$]+\$|\S+")
+_TEX_CMD_RE = re.compile(r"\\[a-zA-Z]+")
+
+
+@dataclasses.dataclass(frozen=True)
+class _ScrollPalette:
+    """Resolved theme-adaptive colors for parchment, rollers, rules, & ink."""
+
+    parchment: str
+    roller: str
+    shadow: str
+    ink: str
+    rule: str
+    subtitle: str
+    accent: str
+
+
+def _resolve_scroll_palette(
+    preset: str | theme.ThemePreset = "classic",
+    scroll_colors: tuple[str, str, str] | None = None,
+) -> _ScrollPalette:
+    """Resolves WCAG-compliant scroll colors across light, dark, & blueprint."""
+    preset_obj = theme.get_preset(preset)
+    is_default = (
+        scroll_colors is None or tuple(scroll_colors) == _DEFAULT_SCROLL_TRIPLE
+    )
+    bg_hex = preset_obj.axes_facecolor.strip().lower()
+    is_blueprint = (
+        preset_obj.name.strip().lower() == "blueprint"
+        or bg_hex == patterns.BLUEPRINT_BG.lower()
+    )
+    is_dark = theme.is_dark_background(preset_obj.axes_facecolor)
+
+    if not is_default and scroll_colors is not None:
+        parch = scroll_colors[0]
+        roller = scroll_colors[1]
+        dark_p = theme.is_dark_background(parch)
+        shad = "#0D131A" if dark_p else PARCHMENT_SHADOW
+        ink = theme.ensure_wcag_color(scroll_colors[2], parch, min_ratio=4.5)
+        rule = "#8FA8C0" if dark_p else "#A68452"
+        sub_seed = "#CBD5E1" if dark_p else "#6D5039"
+        acc_seed = "#F2C14E" if dark_p else "#9E3A26"
+        return _ScrollPalette(
+            parchment=parch,
+            roller=roller,
+            shadow=shad,
+            ink=ink,
+            rule=rule,
+            subtitle=theme.ensure_wcag_color(sub_seed, parch, min_ratio=4.5),
+            accent=theme.ensure_wcag_color(acc_seed, parch, min_ratio=4.5),
+        )
+
+    if is_blueprint:
+        parch = theme.blend_colors(preset_obj.axes_facecolor, "#FFFFFF", 0.08)
+        roller = theme.blend_colors(preset_obj.axes_facecolor, "#56B4E9", 0.24)
+        return _ScrollPalette(
+            parchment=parch,
+            roller=roller,
+            shadow="#0A1E34",
+            ink=theme.ensure_wcag_color(
+                preset_obj.ink_color, parch, min_ratio=4.5
+            ),
+            rule=patterns.BLUEPRINT_GRID,
+            subtitle=theme.ensure_wcag_color("#B8D9F2", parch, min_ratio=4.5),
+            accent=theme.ensure_wcag_color("#7FD3FF", parch, min_ratio=4.5),
+        )
+
+    if is_dark:
+        parch = theme.blend_colors(preset_obj.axes_facecolor, "#EADDC4", 0.09)
+        roller = theme.blend_colors(preset_obj.axes_facecolor, "#C9A86C", 0.24)
+        return _ScrollPalette(
+            parchment=parch,
+            roller=roller,
+            shadow="#0E0F11",
+            ink=theme.ensure_wcag_color(
+                preset_obj.ink_color, parch, min_ratio=4.5
+            ),
+            rule="#94A3B8",
+            subtitle=theme.ensure_wcag_color("#CBD5E1", parch, min_ratio=4.5),
+            accent=theme.ensure_wcag_color("#F2C14E", parch, min_ratio=4.5),
+        )
+
+    return _ScrollPalette(
+        parchment=PARCHMENT_LIGHT,
+        roller=PARCHMENT_ROLLER,
+        shadow=PARCHMENT_SHADOW,
+        ink=theme.ensure_wcag_color(
+            PARCHMENT_INK, PARCHMENT_LIGHT, min_ratio=4.5
+        ),
+        rule="#A68452",
+        subtitle=theme.ensure_wcag_color(
+            "#6D5039", PARCHMENT_LIGHT, min_ratio=4.5
+        ),
+        accent=theme.ensure_wcag_color(
+            "#9E3A26", PARCHMENT_LIGHT, min_ratio=4.5
+        ),
+    )
+
+
+def normalize_mathtext_macros(text: str) -> str:
+    r"""Normalizes LaTeX shorthands (``\le``, ``\ge``) for Matplotlib."""
+    if "$" not in text:
+        return text
+    text = re.sub(r"\\le(?![a-zA-Z])", r"\\leq", text)
+    return re.sub(r"\\ge(?![a-zA-Z])", r"\\geq", text)
+
+
+_normalize_mathtext_macros = normalize_mathtext_macros
+
+
+def _visual_token_len(token: str) -> int:
+    """Estimates rendered character width of plain or ``$...$`` math tokens."""
+    if len(token) >= 2 and token.startswith("$") and token.endswith("$"):
+        inner = token[1:-1]
+        inner = _TEX_CMD_RE.sub("X", inner)
+        inner = inner.replace("{", "").replace("}", "").replace(" ", "")
+        return max(1, len(inner))
+    return len(token)
+
+
+def compute_scroll_max_chars(
+    inner_width_mm: float,
+    fontsize: float = 10.5,
+    *,
+    x_text: float = 0.04,
+    right_margin: float = 0.045,
+) -> int:
+    """Computes safe character budget per line from physical scroll width."""
+    span_frac = max(0.22, 1.0 - float(right_margin) - float(x_text))
+    avail_mm = max(8.0, float(inner_width_mm) * span_frac)
+    avail_pt = avail_mm * (72.0 / 25.4)
+    char_pt = max(2.5, 0.53 * float(fontsize))
+    return max(10, int(avail_pt // char_pt))
+
+
+def wrap_scroll_text(text: str, max_chars: int) -> list[str]:
+    """Word-wraps ``text`` to ``max_chars`` without splitting ``$...$`` math."""
+    norm = _normalize_mathtext_macros(str(text))
+    limit = max(8, int(max_chars))
+    if not norm:
+        return [""]
+
+    out_lines: list[str] = []
+    for raw_para in norm.splitlines() or [""]:
+        para = raw_para.strip()
+        if not para:
+            out_lines.append("")
+            continue
+        tokens = _MATH_OR_WORD_RE.findall(para)
+        cur_tokens: list[str] = []
+        cur_len = 0
+        for tok in tokens:
+            t_len = _visual_token_len(tok)
+            is_math = tok.startswith("$") and tok.endswith("$")
+            if not is_math and t_len > limit:
+                if cur_tokens:
+                    out_lines.append(" ".join(cur_tokens))
+                    cur_tokens = []
+                    cur_len = 0
+                chunks = textwrap.wrap(
+                    tok,
+                    width=limit,
+                    break_long_words=True,
+                    break_on_hyphens=False,
+                )
+                out_lines.extend(chunks[:-1])
+                cur_tokens = [chunks[-1]]
+                cur_len = len(chunks[-1])
+                continue
+            sep = 1 if cur_tokens else 0
+            if cur_tokens and (cur_len + sep + t_len) > limit:
+                out_lines.append(" ".join(cur_tokens))
+                cur_tokens = [tok]
+                cur_len = t_len
+            else:
+                cur_tokens.append(tok)
+                cur_len += sep + t_len
+        if cur_tokens:
+            out_lines.append(" ".join(cur_tokens))
+    return out_lines or [""]
+
+
+def _estimate_axes_width_mm(ax: maxes.Axes) -> float:
+    """Estimates physical width in millimeters of an arbitrary ``Axes``."""
+    fig = ax.get_figure()
+    pos = ax.get_position()
+    if fig is not None and hasattr(fig, "get_size_inches"):
+        fw_in = float(fig.get_size_inches()[0])
+        return max(15.0, fw_in * float(pos.width) * 25.4)
+    return 95.0
+
+
+def _axes_bg_hex(ax: maxes.Axes, fallback: str = PARCHMENT_LIGHT) -> str:
+    """Resolves hex background color of ``ax`` for WCAG contrast clamping."""
+    try:
+        return mcolors.to_hex(ax.get_facecolor())
+    except ValueError:
+        return fallback
 
 
 def _normalize_grid_style(style: str | None) -> str | None:
@@ -153,10 +358,11 @@ def _prepare_text_axes(ax: maxes.Axes) -> None:
 
 @dataclasses.dataclass
 class ScrollCard:
-    """Old-parchment scroll card owning an inner Matplotlib ``Axes``.
+    """Theme-adaptive parchment/vellum scroll card owning a child ``Axes``.
 
     Provides notebook-style line and grid helpers (``line_y``, ``grid_x``,
-    ``write_line``, ``write_lines``) plus dynamic grid management
+    ``write_line``, ``write_lines``, ``write_checklist``) with automatic
+    physical-width word wrapping and dynamic grid management
     (``set_background_grid``, ``clear_background_grid``).
 
     Attributes:
@@ -176,6 +382,10 @@ class ScrollCard:
       margin_line: Whether a ruled notebook left margin line is active.
       inner_size_mm: Inner ``Axes`` physical ``(width_mm, height_mm)``.
       ink_color: Primary text and rule ink color.
+      parchment_color: Resolved sheet background color.
+      roller_color: Resolved cylinder roller fill color.
+      accent_color: Resolved WCAG-compliant bullet/marker accent color.
+      rule_color: Resolved ruled/grid line stroke color.
     """
 
     axes: maxes.Axes
@@ -192,6 +402,30 @@ class ScrollCard:
     margin_line: bool = False
     inner_size_mm: tuple[float, float] = (100.0, 100.0)
     ink_color: str = PARCHMENT_INK
+    _palette: _ScrollPalette = dataclasses.field(
+        default_factory=lambda: _resolve_scroll_palette("classic"),
+        repr=False,
+    )
+
+    @property
+    def parchment_color(self) -> str:
+        """Returns resolved sheet background hex color."""
+        return self._palette.parchment
+
+    @property
+    def roller_color(self) -> str:
+        """Returns resolved cylinder roller hex color."""
+        return self._palette.roller
+
+    @property
+    def accent_color(self) -> str:
+        """Returns resolved WCAG-compliant bullet/marker accent color."""
+        return self._palette.accent
+
+    @property
+    def rule_color(self) -> str:
+        """Returns resolved ruled/grid line stroke color."""
+        return self._palette.rule
 
     def line_y(self, row: int) -> float:
         """Returns the axes-fraction ``y`` coordinate of notebook line ``row``.
@@ -209,7 +443,9 @@ class ScrollCard:
             )
             if idx < 0:
                 return self.line_ys[0] - idx * step
-            return self.line_ys[-1] - (idx - len(self.line_ys) + 1) * step
+            return max(
+                0.04, self.line_ys[-1] - (idx - len(self.line_ys) + 1) * step
+            )
         step = self.grid_spacing or 0.12
         return max(0.05, 0.88 - idx * step)
 
@@ -230,12 +466,31 @@ class ScrollCard:
         base = 0.135 if self.margin_line else 0.04
         return min(0.96, base + idx * 0.08)
 
+    def max_chars_for(
+        self,
+        fontsize: float = 10.5,
+        *,
+        has_bullet: bool = False,
+        col: int = 0,
+        x: float | None = None,
+    ) -> int:
+        """Computes dynamic wrapping column width for ``self.inner_size_mm``."""
+        if x is not None:
+            x_txt = float(x) + (0.10 if has_bullet else 0.0)
+        else:
+            _, x_txt = _resolve_horizontal_columns(
+                self.grid_xs, self.margin_line, has_bullet, col=col
+            )
+        return compute_scroll_max_chars(
+            self.inner_size_mm[0], fontsize=fontsize, x_text=x_txt
+        )
+
     def set_background_grid(
         self,
         style: str | None,
         *,
         spacing: float | None = None,
-        color: str = "#A68452",
+        color: str | None = None,
         alpha: float = 0.38,
         margin_line: bool = False,
         square_grid: bool = True,
@@ -258,10 +513,11 @@ class ScrollCard:
             square_grid=square_grid,
         )
         eff_y = 0.08 if step_y is None else step_y
+        eff_col = self.rule_color if color is None else color
         patterns.apply_background_grid(
             self.axes,
             style=key,
-            color=color,
+            color=eff_col,
             alpha=alpha,
             spacing=eff_y,
             spacing_x=step_x,
@@ -291,53 +547,63 @@ class ScrollCard:
         x: float | None = None,
         prefix: str | None = None,
         color: str | None = None,
-        accent_color: str = "#9E3A26",
+        accent_color: str | None = None,
         fontsize: float = 10.5,
         align_to_grid: bool = True,
         baseline_offset: float | None = None,
+        auto_wrap: bool = True,
+        max_chars: int | None = None,
     ) -> maxes.Axes:
-        """Writes one text line resting cleanly on notebook line ``row``."""
+        """Writes a text entry starting on line ``row`` with auto-wrapping."""
         _prepare_text_axes(self.axes)
-        use_baseline = align_to_grid and bool(self.line_ys)
-        y_base = self.line_y(row)
-        y_pos = (
-            y_base + _baseline_lift(self.line_ys, baseline_offset)
-            if use_baseline
-            else y_base
-        )
-        va = "baseline" if use_baseline else "center"
-        has_pref = bool(prefix)
+        use_base = align_to_grid and bool(self.line_ys)
+        va = "baseline" if use_base else "center"
         x_pref, x_txt = _resolve_horizontal_columns(
             self.grid_xs if align_to_grid else (),
             self.margin_line,
-            has_pref,
+            bool(prefix),
             col=col,
         )
         if x is not None:
-            x_txt = float(x)
             x_pref = float(x)
-        ink = self.ink_color if color is None else color
+            x_txt = float(x) + (0.10 if prefix else 0.0)
+
+        bg_hex = _axes_bg_hex(self.axes, self.parchment_color)
+        ink = theme.ensure_wcag_color(
+            self.ink_color if color is None else color, bg_hex, min_ratio=4.5
+        )
+        acc = theme.ensure_wcag_color(
+            self.accent_color if accent_color is None else accent_color,
+            bg_hex,
+            min_ratio=4.5,
+        )
+        wrapped = (
+            wrap_scroll_text(
+                text,
+                int(max_chars)
+                if max_chars is not None
+                else compute_scroll_max_chars(
+                    self.inner_size_mm[0], fontsize=fontsize, x_text=x_txt
+                ),
+            )
+            if auto_wrap
+            else [normalize_mathtext_macros(str(text))]
+        )
+        ys = _resolve_row_sequence_ys(
+            int(row),
+            len(wrapped),
+            self.line_ys,
+            self.grid_spacing,
+            _baseline_lift(self.line_ys, baseline_offset) if use_base else 0.0,
+        )
         if prefix:
             self.axes.text(
-                x_pref,
-                y_pos,
-                prefix,
-                fontsize=fontsize,
-                color=accent_color,
-                va=va,
-                ha="left",
+                x_pref, ys[0], prefix, fontsize=fontsize, color=acc, va=va
             )
-            if x is not None:
-                x_txt = float(x) + 0.10
-        self.axes.text(
-            x_txt,
-            y_pos,
-            text,
-            fontsize=fontsize,
-            color=ink,
-            va=va,
-            ha="left",
-        )
+        for line_txt, y_pos in zip(wrapped, ys, strict=True):
+            self.axes.text(
+                x_txt, y_pos, line_txt, fontsize=fontsize, color=ink, va=va
+            )
         return self.axes
 
     def write_lines(
@@ -349,17 +615,21 @@ class ScrollCard:
         col: int = 0,
         bullet: str | None = "check",
         ink_color: str | None = None,
-        accent_color: str = "#9E3A26",
+        accent_color: str | None = None,
         fontsize: float = 10.5,
         align_to_grid: bool = True,
+        auto_wrap: bool = True,
+        max_chars: int | None = None,
     ) -> maxes.Axes:
-        """Writes notebook lines or checklist entries on the scroll."""
+        """Writes wrapped notebook lines or bulleted entries on the scroll."""
         return render_scroll_list(
             self.axes,
             items,
             bullet=bullet,
             ink_color=self.ink_color if ink_color is None else ink_color,
-            accent_color=accent_color,
+            accent_color=(
+                self.accent_color if accent_color is None else accent_color
+            ),
             fontsize=fontsize,
             align_to_grid=align_to_grid,
             line_ys=self.line_ys if align_to_grid else None,
@@ -368,7 +638,125 @@ class ScrollCard:
             line_stride=line_stride,
             col=col,
             margin_line=self.margin_line,
+            auto_wrap=auto_wrap,
+            max_chars=max_chars,
+            inner_width_mm=self.inner_size_mm[0],
+            bg_color=self.parchment_color,
         )
+
+    def write_checklist(
+        self,
+        items: Sequence[
+            str | tuple[str, str] | tuple[str, bool] | Mapping[str, Any]
+        ],
+        *,
+        checked: Sequence[bool] | bool = False,
+        start_line: int = 0,
+        line_stride: int = 1,
+        col: int = 0,
+        ink_color: str | None = None,
+        accent_color: str | None = None,
+        fontsize: float = 10.5,
+        align_to_grid: bool = True,
+        auto_wrap: bool = True,
+        max_chars: int | None = None,
+    ) -> maxes.Axes:
+        """Writes a ruled ``[ ]`` / ``[x]`` checklist with word-wrapping."""
+        parsed_texts: list[str] = []
+        parsed_checks: list[bool] = []
+        default_chk_seq = (
+            list(checked) if isinstance(checked, Sequence) else None
+        )
+        for idx, entry in enumerate(items):
+            fallback_chk = (
+                bool(default_chk_seq[idx])
+                if (default_chk_seq is not None and idx < len(default_chk_seq))
+                else (bool(checked) if isinstance(checked, bool) else False)
+            )
+            if isinstance(entry, Mapping):
+                lbl = str(entry.get("text", entry.get("label", "")))
+                det = str(entry.get("detail", "")).strip()
+                txt = f"{lbl}:  {det}" if (lbl and det) else (lbl or det)
+                is_chk = bool(entry.get("checked", fallback_chk))
+            elif (
+                isinstance(entry, tuple)
+                and len(entry) == 2
+                and isinstance(entry[1], bool)
+            ):
+                txt = str(entry[0])
+                is_chk = bool(entry[1])
+            elif isinstance(entry, tuple) and len(entry) == 2:
+                txt = f"{entry[0]}:  {entry[1]}"
+                is_chk = fallback_chk
+            else:
+                txt = str(entry)
+                is_chk = fallback_chk
+            parsed_texts.append(txt)
+            parsed_checks.append(is_chk)
+
+        prefixes = ["[x]" if flag else "[ ]" for flag in parsed_checks]
+        return _render_wrapped_entries(
+            self.axes,
+            parsed_texts,
+            prefixes=prefixes,
+            ink_color=self.ink_color if ink_color is None else ink_color,
+            accent_color=(
+                self.accent_color if accent_color is None else accent_color
+            ),
+            fontsize=fontsize,
+            align_to_grid=align_to_grid,
+            line_ys=self.line_ys if align_to_grid else None,
+            grid_xs=self.grid_xs if align_to_grid else None,
+            start_line=start_line,
+            line_stride=line_stride,
+            col=col,
+            margin_line=self.margin_line,
+            baseline_offset=None,
+            auto_wrap=auto_wrap,
+            max_chars=max_chars,
+            inner_width_mm=self.inner_size_mm[0],
+            bg_color=self.parchment_color,
+        )
+
+
+def _resolve_row_sequence_ys(
+    start_row: int,
+    n_rows: int,
+    line_ys: Sequence[float],
+    grid_spacing: float | None,
+    lift: float,
+) -> list[float]:
+    """Resolves non-overflowing y coordinates for ``n_rows`` starting at row."""
+    if n_rows <= 0:
+        return []
+    if line_ys:
+        lines = [float(y) for y in line_ys]
+        step = (
+            abs(lines[0] - lines[1])
+            if len(lines) >= 2
+            else (grid_spacing or 0.10)
+        )
+        raw: list[float] = []
+        for k in range(n_rows):
+            r_idx = start_row + k
+            if 0 <= r_idx < len(lines):
+                y_val = lines[r_idx]
+            elif r_idx < 0:
+                y_val = lines[0] - r_idx * step
+            else:
+                y_val = lines[-1] - (r_idx - len(lines) + 1) * step
+            raw.append(y_val + lift)
+        if raw[-1] < 0.05 and n_rows > 1:
+            top_y = min(0.92, max(raw[0], 0.20))
+            return [float(v) for v in np.linspace(top_y, 0.06, n_rows)]
+        return [max(0.05, y_v) for y_v in raw]
+
+    step_f = grid_spacing or 0.11
+    y0 = max(0.14, 0.88 - start_row * step_f)
+    raw_f = [y0 - k * step_f for k in range(n_rows)]
+    if raw_f[-1] < 0.06 and n_rows > 1:
+        return [float(v) for v in np.linspace(y0, 0.06, n_rows)]
+    return [max(0.06, y_v) for y_v in raw_f]
 
 
 def _draw_spiral_cap(
@@ -379,6 +767,7 @@ def _draw_spiral_cap(
     ry: float,
     ink_color: str,
     roller_color: str,
+    sw: theme.StrokeHierarchy,
     zorder: float,
 ) -> None:
     """Draws a rolled spiral end-cap on one tip of a parchment cylinder."""
@@ -388,7 +777,7 @@ def _draw_spiral_cap(
         height=2.0 * ry,
         facecolor=roller_color,
         edgecolor=ink_color,
-        linewidth=1.4,
+        linewidth=sw.overlay,
         zorder=zorder,
     )
     ax.add_patch(cap)
@@ -396,13 +785,14 @@ def _draw_spiral_cap(
     frac = theta / (3.6 * np.pi)
     sx = cx + 0.72 * rx * frac * np.cos(theta)
     sy = cy + 0.72 * ry * frac * np.sin(theta)
-    ax.plot(sx, sy, color=ink_color, linewidth=1.05, zorder=zorder + 0.2)
+    ax.plot(sx, sy, color=ink_color, linewidth=sw.guide, zorder=zorder + 0.2)
 
 
 def _draw_portrait_scroll_art(
     overlay: maxes.Axes,
     geom: tuple[float, float, float, float, float],
     colors: tuple[str, str, str, str],
+    sw: theme.StrokeHierarchy,
 ) -> tuple[float, float, float, float]:
     """Draws portrait scroll body + top/bottom rollers, returning inner box."""
     x_mm, y_mm, w_mm, h_mm, roll_t = geom
@@ -413,7 +803,6 @@ def _draw_portrait_scroll_art(
     py = y_mm + 0.6 * roll_t
     ph = h_mm - 1.2 * roll_t
 
-    # Parchment sheet with gentle vintage side-edge wave.
     ys_edge = np.linspace(py, py + ph, 24)
     wave_l = px + 0.55 * np.sin(np.linspace(0.0, 2.5 * np.pi, 24))
     wave_r = (px + pw) + 0.55 * np.cos(np.linspace(0.0, 2.2 * np.pi, 24))
@@ -429,11 +818,10 @@ def _draw_portrait_scroll_art(
             closed=True,
             facecolor=parch,
             edgecolor=ink,
-            linewidth=1.6,
+            linewidth=sw.frame,
             zorder=2,
         )
     )
-    # Inner fold shadows under top roller and above bottom roller.
     for sy in (py + 0.4 * roll_t, py + ph - 0.85 * roll_t):
         overlay.add_patch(
             patches.Rectangle(
@@ -446,7 +834,6 @@ def _draw_portrait_scroll_art(
                 zorder=2.4,
             )
         )
-    # Top and bottom rolled cylinders + spiral tips.
     for ry_top in (y_mm, y_mm + h_mm - roll_t):
         overlay.add_patch(
             patches.FancyBboxPatch(
@@ -456,7 +843,7 @@ def _draw_portrait_scroll_art(
                 boxstyle="round,pad=0.1,rounding_size=1.4",
                 facecolor=roll_col,
                 edgecolor=ink,
-                linewidth=1.6,
+                linewidth=sw.frame,
                 zorder=3,
             )
         )
@@ -464,7 +851,7 @@ def _draw_portrait_scroll_art(
         cap_rx = min(2.4, 0.34 * roll_t)
         cap_ry = 0.5 * roll_t
         _draw_spiral_cap(
-            overlay, x_mm + 1.8, cy, cap_rx, cap_ry, ink, roll_col, 3.3
+            overlay, x_mm + 1.8, cy, cap_rx, cap_ry, ink, roll_col, sw, 3.3
         )
         _draw_spiral_cap(
             overlay,
@@ -474,6 +861,7 @@ def _draw_portrait_scroll_art(
             cap_ry,
             ink,
             roll_col,
+            sw,
             3.3,
         )
     return (px + 2.5, y_mm + roll_t + 2.2, pw - 5.0, h_mm - 2.0 * roll_t - 4.4)
@@ -483,6 +871,7 @@ def _draw_landscape_scroll_art(
     overlay: maxes.Axes,
     geom: tuple[float, float, float, float, float],
     colors: tuple[str, str, str, str],
+    sw: theme.StrokeHierarchy,
 ) -> tuple[float, float, float, float]:
     """Draws landscape scroll body + left/right rollers, returning inner box."""
     x_mm, y_mm, w_mm, h_mm, roll_t = geom
@@ -508,7 +897,7 @@ def _draw_landscape_scroll_art(
             closed=True,
             facecolor=parch,
             edgecolor=ink,
-            linewidth=1.6,
+            linewidth=sw.frame,
             zorder=2,
         )
     )
@@ -533,7 +922,7 @@ def _draw_landscape_scroll_art(
                 boxstyle="round,pad=0.1,rounding_size=1.4",
                 facecolor=roll_col,
                 edgecolor=ink,
-                linewidth=1.6,
+                linewidth=sw.frame,
                 zorder=3,
             )
         )
@@ -541,7 +930,7 @@ def _draw_landscape_scroll_art(
         cap_rx = 0.5 * roll_t
         cap_ry = min(2.4, 0.34 * roll_t)
         _draw_spiral_cap(
-            overlay, cx, y_mm + 1.8, cap_rx, cap_ry, ink, roll_col, 3.3
+            overlay, cx, y_mm + 1.8, cap_rx, cap_ry, ink, roll_col, sw, 3.3
         )
         _draw_spiral_cap(
             overlay,
@@ -551,32 +940,32 @@ def _draw_landscape_scroll_art(
             cap_ry,
             ink,
             roll_col,
+            sw,
             3.3,
         )
     return (x_mm + roll_t + 2.5, py + 2.2, w_mm - 2.0 * roll_t - 5.0, ph - 4.4)
 
 
-def _compute_list_ys(
-    n_items: int,
+def _compute_row_slots_ys(
+    row_indices: Sequence[int],
     line_ys: Sequence[float] | None,
     align_to_grid: bool,
-    start_line: int,
-    line_stride: int,
     baseline_offset: float | None,
 ) -> tuple[list[float], str]:
-    """Computes row y-coordinates and vertical alignment for scroll entries."""
+    """Computes y-coordinates and ``va`` for arbitrary ``row_indices``."""
+    n_tot = len(row_indices)
+    if n_tot == 0:
+        return [], "center"
     if align_to_grid and line_ys:
         lines = [float(y) for y in line_ys]
-        stride = max(1, int(line_stride))
         step = (
             abs(lines[0] - lines[1])
             if len(lines) >= 2
-            else max(0.08, 1.0 / max(n_items + 1, 2))
+            else max(0.07, 1.0 / max(n_tot + 1, 2))
         )
         lift = _baseline_lift(lines, baseline_offset)
         ys_out: list[float] = []
-        for idx in range(n_items):
-            row = int(start_line) + idx * stride
+        for row in row_indices:
             if 0 <= row < len(lines):
                 y_rule = lines[row]
             elif row < 0:
@@ -584,9 +973,21 @@ def _compute_list_ys(
             else:
                 y_rule = lines[-1] - (row - len(lines) + 1) * step
             ys_out.append(y_rule + lift)
+        if ys_out[-1] < 0.05 and n_tot > 1:
+            top_y = min(0.92, max(ys_out[0], 0.22))
+            span = top_y - 0.06
+            max_r = max(row_indices[-1] - row_indices[0], 1)
+            ys_out = [
+                top_y - ((r_i - row_indices[0]) / float(max_r)) * span
+                for r_i in row_indices
+            ]
         return ys_out, "baseline"
-    if n_items > 1:
-        return [float(y) for y in np.linspace(0.86, 0.14, n_items)], "center"
+    if n_tot > 1:
+        max_r = max(row_indices[-1] - row_indices[0], 1)
+        return [
+            0.86 - ((r_i - row_indices[0]) / float(max_r)) * 0.74
+            for r_i in row_indices
+        ], "center"
     return [0.75], "center"
 
 
@@ -605,6 +1006,141 @@ def _format_list_entry(entry: str | tuple[str, str]) -> str:
     return str(entry)
 
 
+def _expand_wrapped_rows(
+    texts: Sequence[str],
+    prefixes: Sequence[str | None],
+    *,
+    start_line: int,
+    line_stride: int,
+    auto_wrap: bool,
+    budget: int,
+) -> tuple[list[int], list[str | None], list[str]]:
+    """Expands items into ``(row_indices, row_prefixes, row_texts)``."""
+    stride = max(1, int(line_stride))
+    cur_row = int(start_line)
+    row_indices: list[int] = []
+    row_prefixes: list[str | None] = []
+    row_texts: list[str] = []
+    for txt, pref in zip(texts, prefixes, strict=True):
+        lines = (
+            wrap_scroll_text(txt, budget)
+            if auto_wrap
+            else [_normalize_mathtext_macros(str(txt))]
+        )
+        for line_idx, line_str in enumerate(lines):
+            row_indices.append(cur_row + line_idx)
+            row_prefixes.append(pref if line_idx == 0 else None)
+            row_texts.append(line_str)
+        cur_row += len(lines) - 1 + stride
+    return row_indices, row_prefixes, row_texts
+
+
+def _paint_wrapped_rows(
+    ax: maxes.Axes,
+    x_cols: tuple[float, float],
+    row_prefs: Sequence[str | None],
+    row_txts: Sequence[str],
+    ys: Sequence[float],
+    *,
+    va: str,
+    fontsize: float,
+    ink_color: str,
+    accent_color: str,
+    bg_color: str | None,
+) -> None:
+    """Paints WCAG-contrasted prefixes and wrapped lines onto ``ax``."""
+    eff_bg = _axes_bg_hex(ax) if bg_color is None else bg_color
+    safe_ink = theme.ensure_wcag_color(ink_color, eff_bg, min_ratio=4.5)
+    safe_acc = theme.ensure_wcag_color(accent_color, eff_bg, min_ratio=4.5)
+    for pref, line_txt, y_pos in zip(row_prefs, row_txts, ys, strict=True):
+        if pref:
+            ax.text(
+                x_cols[0],
+                y_pos,
+                pref,
+                fontsize=fontsize,
+                color=safe_acc,
+                va=va,
+            )
+        ax.text(
+            x_cols[1],
+            y_pos,
+            line_txt,
+            fontsize=fontsize,
+            color=safe_ink,
+            va=va,
+        )
+
+
+def _render_wrapped_entries(
+    ax: maxes.Axes,
+    texts: Sequence[str],
+    *,
+    prefixes: Sequence[str | None],
+    ink_color: str,
+    accent_color: str,
+    fontsize: float,
+    align_to_grid: bool,
+    line_ys: Sequence[float] | None,
+    grid_xs: Sequence[float] | None,
+    start_line: int,
+    line_stride: int,
+    col: int,
+    margin_line: bool,
+    baseline_offset: float | None,
+    auto_wrap: bool,
+    max_chars: int | None,
+    inner_width_mm: float | None,
+    bg_color: str | None,
+) -> maxes.Axes:
+    """Renders wrapped bulleted/checklist rows cleanly onto ``ax``."""
+    _prepare_text_axes(ax)
+    if not texts:
+        return ax
+
+    x_cols = _resolve_horizontal_columns(
+        grid_xs if (align_to_grid and grid_xs) else (),
+        margin_line,
+        any(bool(p) for p in prefixes),
+        col=col,
+    )
+    budget = (
+        int(max_chars)
+        if max_chars is not None
+        else compute_scroll_max_chars(
+            _estimate_axes_width_mm(ax)
+            if inner_width_mm is None
+            else float(inner_width_mm),
+            fontsize=fontsize,
+            x_text=x_cols[1],
+        )
+    )
+    row_indices, row_prefs, row_txts = _expand_wrapped_rows(
+        texts,
+        prefixes,
+        start_line=start_line,
+        line_stride=line_stride,
+        auto_wrap=auto_wrap,
+        budget=budget,
+    )
+    ys, va = _compute_row_slots_ys(
+        row_indices, line_ys, align_to_grid, baseline_offset
+    )
+    _paint_wrapped_rows(
+        ax,
+        x_cols,
+        row_prefs,
+        row_txts,
+        ys,
+        va=va,
+        fontsize=fontsize,
+        ink_color=ink_color,
+        accent_color=accent_color,
+        bg_color=bg_color,
+    )
+    return ax
+
+
 def render_scroll_list(
     ax: maxes.Axes,
     items: Sequence[str | tuple[str, str]],
@@ -621,14 +1157,18 @@ def render_scroll_list(
     col: int = 0,
     margin_line: bool = False,
     baseline_offset: float | None = None,
+    auto_wrap: bool = True,
+    max_chars: int | None = None,
+    inner_width_mm: float | None = None,
+    bg_color: str | None = None,
 ) -> maxes.Axes:
     """Renders formatted checklist or notebook entries onto a scroll's Axes.
 
     When ``align_to_grid=True`` and ``line_ys`` are supplied (automatically
     wired by ``plot_scroll_card`` and ``Board.add_scroll_card``), each entry
-    rests with ``va="baseline"`` right on top of its ruled/grid line—and snaps
-    horizontally to grid columns on graph/dot-grid backgrounds—just like
-    writing in a normal lined or graph notebook.
+    rests with ``va="baseline"`` right on top of its ruled/grid line, wrapping
+    long explanatory sentences onto consecutive baselines without overflowing
+    card margins.
 
     Args:
       ax: Target scroll ``Axes``.
@@ -648,6 +1188,11 @@ def render_scroll_list(
       col: Zero-based vertical grid column / indent level.
       margin_line: Whether a ruled notebook left margin rule is visible.
       baseline_offset: Optional axes-fraction lift above each horizontal rule.
+      auto_wrap: Whether to word-wrap entries to fit inside card margins.
+      max_chars: Optional explicit character wrap limit overriding dynamic
+        physical-width computation.
+      inner_width_mm: Optional inner scroll width in millimeters for wrapping.
+      bg_color: Optional scroll sheet background hex for WCAG clamping.
 
     Returns:
       The populated ``Axes``.
@@ -656,48 +1201,38 @@ def render_scroll_list(
     if not items:
         return ax
 
-    ys, va = _compute_list_ys(
-        len(items),
-        line_ys,
-        align_to_grid,
-        start_line,
-        line_stride,
-        baseline_offset,
-    )
     bullet_key = None if bullet is None else bullet.strip().lower()
     has_bullet = bullet_key not in (None, "", "none")
-    x_pref, x_txt = _resolve_horizontal_columns(
-        grid_xs if (align_to_grid and grid_xs) else (),
-        margin_line,
-        has_bullet,
+    texts = [_format_list_entry(it) for it in items]
+    prefixes: list[str | None] = []
+    for idx in range(len(texts)):
+        if not has_bullet:
+            prefixes.append(None)
+        elif bullet_key == "number":
+            prefixes.append(f"{idx + 1}.")
+        else:
+            prefixes.append(_BULLET_MARKERS.get(bullet_key or "", "*"))
+
+    return _render_wrapped_entries(
+        ax,
+        texts,
+        prefixes=prefixes,
+        ink_color=ink_color,
+        accent_color=accent_color,
+        fontsize=fontsize,
+        align_to_grid=align_to_grid,
+        line_ys=line_ys,
+        grid_xs=grid_xs,
+        start_line=start_line,
+        line_stride=line_stride,
         col=col,
+        margin_line=margin_line,
+        baseline_offset=baseline_offset,
+        auto_wrap=auto_wrap,
+        max_chars=max_chars,
+        inner_width_mm=inner_width_mm,
+        bg_color=bg_color,
     )
-    for idx, (entry, y_pos) in enumerate(zip(items, ys, strict=True)):
-        if has_bullet:
-            prefix = (
-                f"{idx + 1}."
-                if bullet_key == "number"
-                else _BULLET_MARKERS.get(bullet_key or "", "*")
-            )
-            ax.text(
-                x_pref,
-                y_pos,
-                prefix,
-                fontsize=fontsize,
-                color=accent_color,
-                va=va,
-                ha="left",
-            )
-        ax.text(
-            x_txt,
-            y_pos,
-            _format_list_entry(entry),
-            fontsize=fontsize,
-            color=ink_color,
-            va=va,
-            ha="left",
-        )
-    return ax
 
 
 def _draw_scroll_heading(
@@ -705,7 +1240,8 @@ def _draw_scroll_heading(
     inner_box: tuple[float, float, float, float],
     title: str | None,
     subtitle: str | None,
-    ink_color: str,
+    palette: _ScrollPalette,
+    sw: theme.StrokeHierarchy,
 ) -> float:
     """Draws optional scroll title banner and subtitle, returning top offset."""
     ix, iy, iw, _ = inner_box
@@ -714,9 +1250,9 @@ def _draw_scroll_heading(
         overlay.text(
             ix + 0.5 * iw,
             iy + 3.2,
-            title,
+            _normalize_mathtext_macros(title),
             fontsize=12.5,
-            color=ink_color,
+            color=palette.ink,
             va="top",
             ha="center",
             zorder=5,
@@ -724,8 +1260,8 @@ def _draw_scroll_heading(
         overlay.plot(
             [ix + 0.14 * iw, ix + 0.86 * iw],
             [iy + 10.0, iy + 10.0],
-            color=ink_color,
-            linewidth=1.1,
+            color=palette.ink,
+            linewidth=sw.overlay,
             alpha=0.65,
             zorder=5,
         )
@@ -734,9 +1270,9 @@ def _draw_scroll_heading(
         overlay.text(
             ix + 0.5 * iw,
             iy + title_h + 0.8,
-            subtitle,
+            _normalize_mathtext_macros(subtitle),
             fontsize=9.2,
-            color="#6D5039",
+            color=palette.subtitle,
             va="top",
             ha="center",
             zorder=5,
@@ -749,6 +1285,7 @@ def _apply_initial_scroll_grid(
     child_ax: maxes.Axes,
     inner_size_mm: tuple[float, float],
     grid_spec: tuple[str | None, float | None, int, bool],
+    rule_color: str,
 ) -> tuple[
     str | None,
     float | None,
@@ -768,8 +1305,8 @@ def _apply_initial_scroll_grid(
     patterns.apply_background_grid(
         child_ax,
         style=bg_key,
-        color="#A68452",
-        alpha=0.38,
+        color=rule_color,
+        alpha=0.36,
         spacing=eff_y,
         spacing_x=step_x,
         margin_line=margin_line,
@@ -811,6 +1348,40 @@ def _setup_scroll_axes(
     return child_ax, (ax_w_mm, ax_h_mm)
 
 
+def _estimate_required_rows(
+    items: Sequence[str | tuple[str, str]] | None,
+    *,
+    bullet: str | None,
+    margin_line: bool,
+    line_stride: int,
+    inner_w_mm: float,
+    auto_wrap: bool,
+    max_chars: int | None,
+) -> int:
+    """Estimates total ruled lines required by ``items`` after word-wrapping."""
+    if not items:
+        return 0
+    bullet_key = None if bullet is None else bullet.strip().lower()
+    has_bullet = bullet_key not in (None, "", "none")
+    _, x_txt = _resolve_horizontal_columns((), margin_line, has_bullet, col=0)
+    budget = (
+        int(max_chars)
+        if max_chars is not None
+        else compute_scroll_max_chars(inner_w_mm, fontsize=10.5, x_text=x_txt)
+    )
+    texts = [_format_list_entry(it) for it in items]
+    prefs: list[str | None] = ["*" if has_bullet else None for _ in texts]
+    row_indices, _, _ = _expand_wrapped_rows(
+        texts,
+        prefs,
+        start_line=0,
+        line_stride=line_stride,
+        auto_wrap=auto_wrap,
+        budget=budget,
+    )
+    return (row_indices[-1] + 1) if row_indices else 0
+
+
 def draw_scroll_card_on_board(
     fig: figure.Figure,
     overlay: maxes.Axes,
@@ -829,65 +1400,81 @@ def draw_scroll_card_on_board(
     preset: str | theme.ThemePreset = "classic",
     inner_pad_mm: tuple[float, float, float, float] | None = None,
     notebook_opts: tuple[int, bool] = (1, False),
+    auto_wrap: bool = True,
+    max_chars: int | None = None,
 ) -> ScrollCard:
-    """Draws an old-parchment scroll card on a millimeter overlay canvas."""
+    """Draws a theme-adaptive parchment/vellum scroll card on an overlay."""
     orient = orientation.strip().lower()
     if orient not in ("portrait", "landscape"):
         raise exceptions.StyleError(
             f"Unsupported scroll orientation {orientation!r}. "
             "Use 'portrait' or 'landscape'."
         )
-    colors = (
-        (PARCHMENT_LIGHT, PARCHMENT_ROLLER, PARCHMENT_INK)
-        if scroll_colors is None
-        else scroll_colors
-    )
+    pal = _resolve_scroll_palette(preset, scroll_colors)
     roll_t = (
         max(5.5, min(11.0, 0.085 * rect_mm[3]))
         if orient == "portrait"
         else max(5.5, min(11.5, 0.075 * rect_mm[2]))
     )
-    min_rows = (
-        (len(items) - 1) * max(1, int(notebook_opts[0])) + 1 if items else 0
-    )
     with theme.xkcd_style(preset=preset):
-        draw_fn = (
+        sw = theme.stroke_weights(preset)
+        inner_box = (
             _draw_portrait_scroll_art
             if orient == "portrait"
             else _draw_landscape_scroll_art
-        )
-        inner_box = draw_fn(
+        )(
             overlay,
             (*rect_mm, roll_t),
-            (colors[0], colors[1], PARCHMENT_SHADOW, colors[2]),
+            (pal.parchment, pal.roller, pal.shadow, pal.ink),
+            sw,
         )
         title_h = _draw_scroll_heading(
-            overlay, inner_box, title, subtitle, colors[2]
-        )
-        pad_mm = (
-            (3.0, 3.0, title_h + 1.0, 2.5)
-            if inner_pad_mm is None
-            else inner_pad_mm
+            overlay, inner_box, title, subtitle, pal, sw
         )
         child_ax, inner_size_mm = _setup_scroll_axes(
-            fig, board_dims, inner_box, pad_mm, colors[0]
+            fig,
+            board_dims,
+            inner_box,
+            (3.0, 3.0, title_h + 1.0, 2.5)
+            if inner_pad_mm is None
+            else inner_pad_mm,
+            pal.parchment,
         )
         grid_meta = _apply_initial_scroll_grid(
             child_ax,
             inner_size_mm,
-            (background_grid, grid_spacing, min_rows, notebook_opts[1]),
+            (
+                background_grid,
+                grid_spacing,
+                _estimate_required_rows(
+                    items,
+                    bullet=bullet,
+                    margin_line=notebook_opts[1],
+                    line_stride=notebook_opts[0],
+                    inner_w_mm=inner_size_mm[0],
+                    auto_wrap=auto_wrap,
+                    max_chars=max_chars,
+                ),
+                notebook_opts[1],
+            ),
+            pal.rule,
         )
         if items is not None:
             render_scroll_list(
                 child_ax,
                 items,
                 bullet=bullet,
-                ink_color=colors[2],
+                ink_color=pal.ink,
+                accent_color=pal.accent,
                 align_to_grid=align_to_grid,
                 line_ys=grid_meta[2],
                 grid_xs=grid_meta[3],
                 line_stride=notebook_opts[0],
                 margin_line=grid_meta[4],
+                auto_wrap=auto_wrap,
+                max_chars=max_chars,
+                inner_width_mm=inner_size_mm[0],
+                bg_color=pal.parchment,
             )
     return ScrollCard(
         axes=child_ax,
@@ -903,7 +1490,8 @@ def draw_scroll_card_on_board(
         grid_xs=grid_meta[3],
         margin_line=grid_meta[4],
         inner_size_mm=inner_size_mm,
-        ink_color=colors[2],
+        ink_color=pal.ink,
+        _palette=pal,
     )
 
 
@@ -925,17 +1513,16 @@ def plot_scroll_card(
     figsize_mm: tuple[float, float] | None = None,
     dpi: int = 160,
     preset: str | theme.ThemePreset = "classic",
+    auto_wrap: bool = True,
+    max_chars: int | None = None,
 ) -> tuple[figure.Figure, ScrollCard]:
-    """Creates a standalone old-parchment scroll card figure.
+    """Creates a standalone theme-adaptive parchment/vellum scroll card figure.
 
-    Ideal for checklists, lab notes, synthesis recipes, maps, or hosting any
-    ``xkcd_matchem`` plot on ``card.axes`` in portrait or landscape format.
-    When ``background_grid`` is set to a notebook/grid paper style (``"ruled"``,
-    ``"lines"``, ``"grid"``, ``"graph"``, ``"dots"``, ``"dotgrid"``) and
-    ``align_to_grid=True``, text baselines sit cleanly on top of the drawn
-    lines (and align to vertical grid columns on graph/dot-grid backgrounds).
-    Pass ``background_grid=None`` or ``"none"`` (or call
-    ``card.clear_background_grid()``) for clean plain parchment without lines.
+    Automatically adapts parchment, vellum, blueprint fills, spiral end-caps,
+    ruled lines, and text colors across light and dark presets (``classic``,
+    ``dark_chalk``, ``talk_dark``, ``blueprint``) to maintain ``>= 4.5:1``
+    WCAG 2.1 contrast and zero border leaks, while word-wrapping long sentences
+    onto consecutive ruled baselines.
 
     Args:
       title: Optional heading centered under the top scroll edge.
@@ -944,7 +1531,8 @@ def plot_scroll_card(
       orientation: ``"portrait"`` or ``"landscape"``.
       bullet: List bullet marker (``"check"``, ``"checked"``, ``"dot"``,
         ``"number"``, ``"star"``, or ``"none"`` / ``None``).
-      parchment_color: Fill color for the parchment body.
+      parchment_color: Fill color for the parchment body (auto-adapted on dark
+        themes when left at default).
       roller_color: Fill color for the rolled cylinders and end-caps.
       ink_color: Stroke and text color.
       background_grid: Optional subtle paper grid on the parchment
@@ -961,10 +1549,13 @@ def plot_scroll_card(
       figsize_mm: Optional ``(width_mm, height_mm)`` override.
       dpi: Output figure DPI.
       preset: Visual theme preset name or ``ThemePreset``.
+      auto_wrap: Whether to word-wrap entries within physical scroll width.
+      max_chars: Optional explicit character wrap limit per line.
 
     Returns:
       Tuple ``(fig, scroll_card)`` where ``scroll_card`` exposes ``.axes``,
-      ``.write_line()``, ``.write_lines()``, and ``.clear_background_grid()``.
+      ``.write_line()``, ``.write_lines()``, ``.write_checklist()``, and
+      ``.clear_background_grid()``.
     """
     orient = orientation.strip().lower()
     if figsize_mm is None:
@@ -978,10 +1569,13 @@ def plot_scroll_card(
             dpi=dpi,
             facecolor=preset_obj.figure_facecolor,
         )
+        fig.patch.set_facecolor(preset_obj.figure_facecolor)
+        fig.patch.set_edgecolor(preset_obj.figure_facecolor)
         fig.patch.set_sketch_params(0.0, 0.0, 0.0)
         overlay = fig.add_axes((0.0, 0.0, 1.0, 1.0))
         overlay.set_xlim(0.0, w_mm)
         overlay.set_ylim(h_mm, 0.0)
+        overlay.patch.set_visible(False)
         overlay.set_axis_off()
         card = draw_scroll_card_on_board(
             fig,
@@ -999,5 +1593,7 @@ def plot_scroll_card(
             grid_spacing=grid_spacing,
             preset=preset,
             notebook_opts=(line_stride, margin_line),
+            auto_wrap=auto_wrap,
+            max_chars=max_chars,
         )
     return fig, card

@@ -34,6 +34,7 @@ from xkcd_matchem.core import structure
 from xkcd_matchem.io import loader
 from xkcd_matchem.layout import canvas
 from xkcd_matchem.layout import comic
+from xkcd_matchem.layout import explainer
 from xkcd_matchem.layout import export
 from xkcd_matchem.render import _structure3d_draw as s3d
 from xkcd_matchem.render import _structure3d_geometry as s3g
@@ -1278,3 +1279,34 @@ def create_mechanism_comic(
         preset=preset,
         unified_angstrom_span=uni_span,
     )
+
+
+SCENE_BACKDROP_KINDS = explainer.SCENE_BACKDROP_KINDS
+ExplainerStep = explainer.ExplainerStep
+draw_scene_backdrop = explainer.draw_scene_backdrop
+create_vertical_explainer = explainer.create_vertical_explainer
+create_storyboard = explainer.create_storyboard
+create_concept_explainer = explainer.create_concept_explainer
+create_computational_workflow_comic = (
+    explainer.create_computational_workflow_comic
+)
+create_lab_workflow_storyboard = explainer.create_lab_workflow_storyboard
+
+__all__ = [
+    "SCENE_BACKDROP_KINDS",
+    "ConferencePosterLayout",
+    "ExplainerStep",
+    "GraphicalAbstractLayout",
+    "MechanismComicLayout",
+    "TalkSlideLayout",
+    "create_computational_workflow_comic",
+    "create_concept_explainer",
+    "create_conference_poster",
+    "create_graphical_abstract",
+    "create_lab_workflow_storyboard",
+    "create_mechanism_comic",
+    "create_storyboard",
+    "create_talk_slide",
+    "create_vertical_explainer",
+    "draw_scene_backdrop",
+]
