@@ -59,10 +59,10 @@ To protect interactive sessions and automated pipelines from malformed or advers
 
 | Environment Variable | Default Ceiling | Enforced On |
 | :--- | :--- | :--- |
-| `XM_MAX_ATOMS` | `200,000` atoms | Atom-table allocations in `.xyz`, VASP `POSCAR`/`CONTCAR`, `.cif`, `.cube`, and LAMMPS `.data` / `.lammpstrj` |
-| `XM_MAX_GRID_VOXELS` | `64,000,000` voxels (`nx × ny × nz`) | 3D volumetric grids in Gaussian `.cube` and VASP `CHGCAR`/`LOCPOT`/`AECCAR*` |
-| `XM_MAX_FRAMES` | `50,000` frames | Multi-frame trajectories (`.xyz`, `XDATCAR`, streaming `.lammpstrj`) |
-| `XM_MAX_FILE_BYTES` | `209,715,200` bytes (`200 MiB`) | Input file size check prior to reading (including LAMMPS `.data` and streaming `.lammpstrj`) |
+| `XM_MAX_ATOMS` | `200,000` atoms | Atom-table allocations across all native structure readers (`.xyz`, VASP `POSCAR`/`CONTCAR`, `.cif`, `.cube`, `.pdb`, `.sdf`/`.mol`/`.mol2`, `.gro`, QE, Gaussian, ORCA, and LAMMPS `.data` / `.lammpstrj`) |
+| `XM_MAX_GRID_VOXELS` | `64,000,000` voxels (`nx × ny × nz`) | 3D volumetric grids and dense arrays in Gaussian `.cube`, VASP `CHGCAR`/`LOCPOT`/`AECCAR*`/`DOSCAR`/`EIGENVAL`/`PROCAR`, QE, and LOBSTER |
+| `XM_MAX_FRAMES` | `50,000` frames | Multi-frame trajectories and multi-step outputs (`.xyz`, `XDATCAR`, `.pdb` `MODEL`s, streaming `.lammpstrj`, CP2K `.ener`, `.xvg`) |
+| `XM_MAX_FILE_BYTES` | `209,715,200` bytes (`200 MiB`) | Input file size check enforced prior to reading across all 14 native parser modules |
 
 ### Explicit Format Subset Boundaries
 

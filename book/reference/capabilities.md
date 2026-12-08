@@ -90,8 +90,8 @@ $$g_{\alpha\alpha}(r_k) = \left\langle \frac{n_{\text{pairs}}(r_{\text{in},k} \l
 
 The bundled `water_to_ice.xyz` trajectory (`32` H₂O / `96` atoms, `28` frames) demonstrates **direct-coexistence seeded hexagonal Ice I<sub>h</sub> growth** driven by the MACE-MPA-0 foundation potential (`scripts/simulate_water_to_ice_mlip.py`) — a fixed 16-H₂O crystalline Ice I<sub>h</sub> seed templates 16 melted water molecules during unconstrained NVT Langevin growth, 16-stage annealing, cryo quench, and 0 K BFGS minimization. It is **not** spontaneous homogeneous nucleation from bulk supercooled liquid water. Full software, hardware, seed, thermostat, and validation metrics ($q(t)$, H-bond count, and O–O RDF) are documented in [Citation & Scientific Attributions](attributions.md).
 
-### 6. SciComm Stroke Wiggle vs. Archival Quantitative Figures
+### 6. SciComm Stroke Wiggle vs. Quantitative `precise=True` Mode
 
 :::{note}
-Intentional xkcd-style path wiggle makes lectures, posters, and science communication engaging while straight reference guides (`sketch=(0, 0, 0)`) preserve honest coordinate alignment. Because subtle hand-drawn path jitter can soften sharp spectral shoulders or fine numerical curvature, pass `sketch_scale=0.0` or use standard straight-line Matplotlib for archival quantitative peak fitting.
+Intentional xkcd-style path wiggle makes lectures, posters, and science communication engaging while straight reference guides (`sketch=(0, 0, 0)`) preserve honest coordinate alignment. Whenever you want zero-jitter straight curves for inspecting sharp spectral shoulders or numerical curvature while preserving the 4-tier `StrokeHierarchy`, Okabe–Ito palettes, and un-sketched halos, pass `precise=True` to `xm.xkcd_style(preset="classic", precise=True)` (or toggle **Precise** in the Interactive 3D Studio).
 :::

@@ -1,38 +1,129 @@
-# xkcd-matchem: An xkcd-Style Visualization Suite for Chemistry and Materials Science Communication
+# xkcd-matchem: Chemistry & Materials Science Visualization Suite
 
-Welcome to the documentation book for **`xkcd-matchem`** — a playful, clean-looking, xkcd-style Python library for visualizing molecules, crystals, surfaces, electronic structure, spectra, reactions, and molecular dynamics trajectories.
+<div class="xm-hero">
+  <p class="xm-hero-lead">
+    <strong>Approachable hand-drawn science communication backed by honest periodic geometry.</strong>
+    <code>xkcd-matchem</code> turns molecules, crystals, slabs, electronic band structures, spectra, reaction pathways, and MD trajectories into clear figures for lectures, talks, graphical abstracts, and posters — powered by <strong>29 zero-dependency file readers</strong>, a <strong>4-tier stroke hierarchy</strong>, quantitative <code>precise=True</code> straight-line mode, and an <strong>offline Interactive 3D Studio</strong>.
+  </p>
+  <div class="xm-cta-row">
+    <a class="xm-cta-btn xm-cta-primary" href="_static/interactive_studio.html" target="_blank" rel="noopener">
+      Launch Full-Screen 3D Studio
+    </a>
+    <a class="xm-cta-btn xm-cta-secondary" href="playground.html">
+      Embedded Playground
+    </a>
+    <a class="xm-cta-btn xm-cta-secondary" href="gallery.html">
+      Explore Visual Gallery
+    </a>
+    <a class="xm-cta-btn xm-cta-ghost" href="reference/api.html">
+      API Reference
+    </a>
+  </div>
+  <div class="xm-meta-strip" aria-label="Platform highlights">
+    <span class="xm-pill">Python 3.10+ &middot; NumPy + SciPy + Matplotlib</span>
+    <span class="xm-pill">29 Native Readers &middot; 18 Bundled Samples</span>
+    <span class="xm-pill">100% Offline 3D Studio &amp; Docs</span>
+    <span class="xm-pill">SIL OFL 1.1 Commercial-Safe Default Font</span>
+  </div>
+</div>
 
-Built for students, educators, and researchers, it turns chemistry and materials science figures into clear, approachable **science communication (scicomm)** for lectures, group talks, and conference posters — with 29 zero-dependency file readers and an offline Interactive 3D Studio.
+<figure class="xm-showcase-banner">
+  <img src="_static/gallery/hero_showcase.png" loading="lazy" decoding="async" alt="Six-panel xkcd-matchem showcase spanning 3D aspirin, rutile TiO2 coordination polyhedra, NaCl powder XRD, silicon band structure, SN2 NEB barrier, and binary convex hull" />
+</figure>
 
-![xkcd-matchem showcase](_static/gallery/hero_showcase.png)
+## Quickstart in Four Lines
 
-| 3D Coordination Polyhedra Orbit | MACE-MPA-0 Water → Ice I<sub>h</sub> MD | Climbing-Image NEB Pathway |
-| :---: | :---: | :---: |
-| ![TiO2 coordination polyhedra orbit](_static/gallery/crystal_orbit.gif) | ![MACE-MPA-0 water to ice Ih MD freezing](_static/gallery/water_to_ice_md.gif) | ![SN2 NEB reaction animation](_static/gallery/neb_reaction.gif) |
-| *Orbiting TiO₆ coordination octahedra with depth-sorted faces* | *Seeded direct-coexistence MLIP ice growth with H-bonds & order q(t)* | *Animating a 9-image S<sub>N</sub>2 reaction path into a looping GIF* |
+Install with `pip install xkcd-matchem` and plot any bundled sample or local simulation output directly — switch seamlessly between playful lecture sketches (`precise=False`, default) and zero-jitter quantitative curve inspection (`precise=True`):
+
+```python
+import xkcd_matchem as xm
+
+with xm.xkcd_style("classic", precise=False):  # pass precise=True for straight quantitative curves
+    ax = xm.plot_crystal("si_diamond.cif", miller_planes=[(1, 1, 1)], crystal_axes="corner", title="Si (111)")
+    xm.draw_stick_scientist(ax, xy=(0.12, 0.72), scale=0.20, character="ponytail", pose="point", speech="Check (111)!")
+    xm.save_figure(ax.figure, "si_111.svg")
+```
+
+## Animated Workflows in Motion
+
+<div class="xm-media-grid xm-media-grid-3">
+  <figure class="xm-figure-card">
+    <div class="xm-figure-media">
+      <img src="_static/gallery/crystal_orbit.gif" loading="lazy" decoding="async" alt="Orbiting 3D TiO2 coordination polyhedra with depth-sorted octahedral faces" />
+    </div>
+    <figcaption>
+      <strong>3D Coordination Polyhedra Orbit</strong>
+      <span>Depth-sorted TiO<sub>6</sub> coordination cages across a locked 360&deg; viewport (<code>xm.animate_orbit</code>).</span>
+    </figcaption>
+  </figure>
+  <figure class="xm-figure-card">
+    <div class="xm-figure-media">
+      <img src="_static/gallery/water_to_ice_md.gif" loading="lazy" decoding="async" alt="MACE-MPA-0 seeded direct-coexistence water to hexagonal ice MD crystallization with H-bonds and tetrahedral order parameter" />
+    </div>
+    <figcaption>
+      <strong>MACE-MPA-0 Water &rarr; Ice I<sub>h</sub> MD</strong>
+      <span>Seeded direct-coexistence ice growth with live dashed H-bonds, order <em>q</em>(<em>t</em>), and &Delta;<em>E</em>(<em>t</em>).</span>
+    </figcaption>
+  </figure>
+  <figure class="xm-figure-card">
+    <div class="xm-figure-media">
+      <img src="_static/gallery/neb_reaction.gif" loading="lazy" decoding="async" alt="Looping 9-image SN2 climbing-image NEB transition-state trajectory" />
+    </div>
+    <figcaption>
+      <strong>Climbing-Image NEB Pathway</strong>
+      <span>9-frame S<sub>N</sub>2 Walden inversion animated with ping-pong transition-state looping (<code>xm.animate_trajectory</code>).</span>
+    </figcaption>
+  </figure>
+</div>
 
 ## Pick Your Starting Point
 
-Not sure where to jump in? Choose the path that fits what you want to do right now:
+::::{grid} 1 2 2 3
+:gutter: 3
 
-- **Want to try it without writing code?** Open the **[Interactive 3D Studio](playground.md)** right inside this documentation to spin 9 curated scenes (starting with a cross-hatched 3D water HOMO orbital), test all 8 pen-and-ink shading modes, swap atom colors, build supercells, and copy ready-to-run Python snippets.
-- **Want to browse what's possible first?** Flip through the **[Visual Gallery](gallery.md)** — every figure links directly to the tutorial notebook that builds it.
-- **Ready to plot your own files?** Follow **[Installation](installation.md)**, then work through **Basic Usage** (Tutorials 01, 02, 03, 04, and 06) for one-line defaults across themes, molecules, crystals and slabs, electronic band structures/DOS, vibrational/optical spectra, and powder XRD.
-- **Customizing a talk, poster, or simulation workflow?** Jump to **Advanced Usage** (Tutorials 05 and 07–15) for molecular orbitals & volumetric cubes, NEB reaction barriers, periodic MD/RDF analysis, convex hulls & Birch-Murnaghan EOS fits, millimeter poster boards (with stacked cards and vintage parchment scrolls), the 118-element xkcd periodic table, background grids & hatched shading, matchem icons & GNN crystal graphs, 3D orbital isosurfaces, phonon dispersions, equilibrium Wulff crystal shapes, stick-scientist comic strips, Wigner–Seitz Brillouin zones, LOBSTER COHP bonding curves, Sabatier catalysis volcanos, semiconductor defect formation diagrams, crystal-field splitting, cyclic voltammetry & Tafel kinetics, battery `dQ/dV`, ¹H NMR multiplet trees, XPS Shirley deconvolution, turnkey SciComm layout templates (graphical abstracts, 16:9 talk slides, conference posters, and mechanism comics), looping MD/NEB/crystal-orbit/3D-isosurface GIF animations, and ASE/pymatgen/RDKit/cclib bridges.
+:::{grid-item-card} Interactive 3D Studio
+:link: playground
+:link-type: doc
+Spin 9 curated scenes right in your browser (3D orbitals, TiO<sub>2</sub> polyhedra, S<sub>N</sub>2 NEB frames, crystals, biomolecules), test all 8 pen-and-ink shading modes, and copy 1:1 Python code.
+:::
+
+:::{grid-item-card} Visual Gallery (21 Figures & 5 GIFs)
+:link: gallery
+:link-type: doc
+Browse every scientific domain side by side — each figure links straight to the tutorial notebook that builds it.
+:::
+
+:::{grid-item-card} Installation & Setup
+:link: installation
+:link-type: doc
+Install the lightweight core (`numpy`, `scipy`, `matplotlib`), optional ASE/pymatgen/RDKit/cclib bridges, and deterministic contributor virtualenvs.
+:::
+
+:::{grid-item-card} Basic Usage (Tutorials 01–05)
+:link: tutorials/01_quickstart_and_themes
+:link-type: doc
+Hands-on one-line defaults for themes & palettes, 3D/2D molecules, crystals/slabs/polyhedra, electronic bands & DOS, and molecular orbitals & volumetric cubes.
+:::
+
+:::{grid-item-card} Advanced Usage (Tutorials 06–15)
+:link: tutorials/06_spectroscopy_and_powder_xrd
+:link-type: doc
+IR/UV-Vis & powder XRD, NEB barriers, triclinic MD & RDF, hulls & EOS fits, millimeter poster boards, periodic tables & GNN graphs, 3D isosurfaces/phonons/Wulff/comics, Brillouin zones/COHP/volcanos/defects, CV/NMR/XPS & turnkey templates, and GIF animations.
+:::
+
+:::{grid-item-card} Capabilities, Formats & API
+:link: reference/capabilities
+:link-type: doc
+Inspect validated numerical invariants vs. approximate models, canonical units (`Å`, `eV`, `fs`, `GPa`), 29 file parser contracts, and the domain-indexed Python API.
+:::
+::::
 
 :::{note}
-**Defaults first, full control whenever you want it.**
-Every plotter runs in a single line using balanced white-canvas defaults (`classic` preset, commercial-safe **SIL OFL 1.1 `Patrick Hand`** typography in library code and the 3D Studio, borderless structure frames). The front-facing showcase figures on this page and in the Visual Gallery are rendered with the optional non-commercial **`xkcd Script`** opt-in (`xm.use_xkcd_script()`, CC BY-NC 3.0). Whenever you want to match a poster color scheme or dark slide deck, you can override individual element colors, cameras, backgrounds, fonts (including bundled `Comic Neue` under SIL OFL 1.1), line wiggles, and reusable presets.
+**Commercial-Safe Defaults First, Full Control Always**
+Every built-in preset, library plot, and Interactive 3D Studio export defaults out of the box to commercial-safe **SIL OFL 1.1 `Patrick Hand`** typography (alongside bundled **`Comic Neue`** under SIL OFL 1.1), pairing cleanly with the **Apache-2.0** codebase. Optional non-commercial **`xkcd Script`** (**CC BY-NC 3.0**) is strictly opt-in via `xm.use_xkcd_script()` and hard-blocked whenever `XM_COMMERCIAL_SAFE=1` is set — see [Citation & Scientific Attributions](reference/attributions.md).
 :::
 
 :::{warning}
-**Playful Exploration & SciComm vs. Journal Archival Figures**
-Intentional xkcd-style stroke jitter makes slides, posters, and tutorials engaging and approachable. Because that wiggle can subtly soften sharp peak shoulders or fine numerical grid details, standard straight-line Matplotlib plots remain the better choice for archival journal spectra and quantitative peak fitting. Check the **[Capability & Validation Matrix](reference/capabilities.md)** to see which helpers are validated numerical algorithms vs. approximate models or educational illustrations.
+**Playful Exploration vs. Quantitative Curve Inspection (`precise=True`)**
+Intentional xkcd-style path wiggle makes slides, posters, and lectures engaging while straight reference guides (`sketch=(0, 0, 0)`) preserve honest coordinate alignment. Whenever you want exact straight-line peak shoulders or quantitative curve inspection with the same 4-tier stroke hierarchy and Okabe–Ito palettes, wrap your call in `with xm.xkcd_style(precise=True):` (or toggle **Precise** in the 3D Studio), and consult the **[Capability & Validation Matrix](reference/capabilities.md)**.
 :::
-
-## How This Book Is Organized
-
-1. **[Getting Started](installation.md)** — Install the core package (plus optional adapters), browse the visual gallery, or test-drive the offline 3D Studio.
-2. **Basic Usage** — Hands-on notebooks focused on clean default presets for themes, molecules, crystals/slabs, band structures/DOS, and spectra/XRD.
-3. **Advanced Usage** — Deeper customization, storytelling, and domain analysis covering orbitals/cubes, NEB transition-state barriers, triclinic MD & RDF, convex hulls & EOS fits, poster boards, the periodic table & GNN graphs, 3D isosurfaces/phonons/Wulff shapes/comic strips, Brillouin zones/COHP/volcanos/defects, crystal-field splitting/electrochemistry/NMR/XPS & turnkey SciComm layout templates, looping MD/NEB/orbit/isosurface GIF animations, and ecosystem bridges.
-4. **[Reference](reference/capabilities.md)** — Feature capability & validation matrix, canonical internal units, native file format contracts & parser limits, searchable API reference, citation metadata, and full MLIP/data attributions.
