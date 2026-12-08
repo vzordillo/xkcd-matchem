@@ -4869,13 +4869,27 @@ __XM_EDITOR_CSS__
       isWheelInteracting = false;
       const cam = opts.camera;
       if (cam && typeof cam === "object") {
-        if (Number.isFinite(cam.azimuth)) state.azimuth = Number(cam.azimuth);
-        if (Number.isFinite(cam.elevation)) state.elevation = Number(cam.elevation);
+        const azVal = cam.azimuth ?? cam.azim;
+        const elVal = cam.elevation ?? cam.elev;
+        if (Number.isFinite(azVal)) state.azimuth = Number(azVal);
+        if (Number.isFinite(elVal)) state.elevation = Number(elVal);
         if (Number.isFinite(cam.roll)) state.roll = Number(cam.roll);
         if (Number.isFinite(cam.perspective)) state.perspective = Number(cam.perspective);
         if (Number.isFinite(cam.zoom)) state.zoom = Number(cam.zoom);
       }
-      if (opts.style) state.style = String(opts.style);
+      if (opts.style) {
+        const rawMode = typeof opts.style === "object"
+          ? String(opts.style.mode || opts.style.style || "")
+          : String(opts.style);
+        if (rawMode === "spacefill" || rawMode === "wireframe" || rawMode === "polyhedra" || rawMode === "ball_and_stick") {
+          state.style = rawMode;
+        } else if (rawMode === "2d") {
+          state.style = "ball_and_stick";
+        }
+        if (typeof opts.style === "object" && opts.style.show_cell !== undefined) {
+          state.cellMode = resolveInitialCellMode(opts.style.show_cell);
+        }
+      }
       if (opts.background) state.background = String(opts.background).toUpperCase();
       if (opts.showLegend !== undefined || opts.show_legend !== undefined) {
         state.showLegend = Boolean(opts.showLegend ?? opts.show_legend);
@@ -4895,9 +4909,12 @@ __XM_EDITOR_CSS__
       } else if (Number.isFinite(opts.wiggle)) {
         state.wiggle = Number(opts.wiggle);
       }
-      const customStruct = opts.struct || opts.structure || null;
+      const customStruct = opts.struct || opts.structure || (
+        opts.structure_id !== "active_structure" ? opts.structure_data : null
+      ) || null;
       let subScene;
       if (customStruct && Array.isArray(customStruct.symbols)) {
+        state.supercell = [1, 1, 1];
         if (!customStruct.cell && state.style === "polyhedra") state.style = "ball_and_stick";
         subScene = buildSceneForStruct(customStruct);
       } else {

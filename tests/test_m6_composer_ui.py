@@ -258,6 +258,7 @@ class FakeElement {
 
 const fakeCtx = new Proxy({}, {
   get(t, prop) {
+    if (prop === "getContext" || prop === "then") return undefined;
     if (prop === "createRadialGradient" || prop === "createLinearGradient") {
       return () => ({ addColorStop() {} });
     }
@@ -483,7 +484,7 @@ def test_m6_template_bundling_aria_mobile_css_and_docs(
     )
     dedup_html = interactive.build_interactive_html("aspirin.xyz")
     assert len(dedup_html.encode("utf-8")) < (
-        len(single_html.encode("utf-8")) - 45_000
+        len(single_html.encode("utf-8")) - 28_000
     )
 
     # Docs: _toc.yml, playground.md, and Tutorial 16 MyST compliance

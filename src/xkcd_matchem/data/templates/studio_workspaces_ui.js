@@ -3973,6 +3973,17 @@
       });
     }
 
+    if (wsState.project.extraDatasets && typeof wsState.project.extraDatasets === "object") {
+      Object.assign(datasets, wsState.project.extraDatasets);
+    }
+    if (Array.isArray(wsState.project.extraScenes)) {
+      for (const esc of wsState.project.extraScenes) {
+        if (esc && esc.scene_id && !scenes.some((s) => s.scene_id === esc.scene_id)) {
+          scenes.push(esc);
+        }
+      }
+    }
+
     return {
       schema_version: "1.0",
       metadata: {

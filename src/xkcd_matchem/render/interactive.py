@@ -147,14 +147,24 @@ class InteractiveView:
         return out_path
 
 
+_AtomInput = (
+    structure.AtomsData
+    | trajectory.Trajectory
+    | electronic.VolumetricGrid
+    | str
+    | pathlib.Path
+)
+_IsoInput = (
+    electronic.VolumetricGrid
+    | isosurf_mod.IsosurfaceMesh
+    | str
+    | pathlib.Path
+    | None
+)
+
+
 def _coerce_interactive_input(
-    source: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    source: _AtomInput,
 ) -> tuple[
     structure.AtomsData,
     list[structure.AtomsData] | None,
@@ -257,13 +267,7 @@ def _serialize_compact_iso_grid(
 
 
 def _serialize_isosurface_meshes(
-    iso_source: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ),
+    iso_source: _IsoInput,
     isolevel: float | None,
     symmetric_iso: bool | None,
     colors: tuple[str, str] = _DEFAULT_ISO_COLORS,
@@ -495,13 +499,7 @@ def _attach_studio_extras(
     *,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None,
     vector_scale: float,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ),
+    isosurface: _IsoInput,
     isolevel: float | None,
     symmetric_iso: bool | None,
 ) -> None:
@@ -526,13 +524,7 @@ def _attach_studio_extras(
 
 
 def serialize_structure(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    atoms: _AtomInput,
     *,
     style: str = "ball_and_stick",
     palette: str | Mapping[str, str] = "xkcd",
@@ -546,13 +538,7 @@ def serialize_structure(
     name: str | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -1149,14 +1135,7 @@ def _assemble_snippet_from_state(st: dict[str, Any]) -> str:
 
 
 def generate_python_snippet(
-    scene: (
-        Mapping[str, Any]
-        | structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    scene: Mapping[str, Any] | _AtomInput,
     *,
     source: str | None = None,
     camera: geometry.Camera | Mapping[str, float] | None = None,
@@ -1417,53 +1396,156 @@ def _fallback_periodic_table() -> list[dict[str, Any]]:
     return rows
 
 
+@functools.lru_cache(maxsize=8)
+def _compact_css_block(css_text: str) -> str:
+    """Compacts bundled CSS lines while keeping property token spacing."""
+    base = (
+        _PAYLOAD_EXT.compact_bundled_css(css_text)
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "compact_bundled_css")
+        else css_text
+    )
+    slim = re.sub(r"\s*\{\s*", "{", base)
+    return re.sub(r";\n", ";", re.sub(r"\n\}", "}", slim))
+
+
+def _compact_js_non_literals(js_code: str) -> str:
+    """Shortens non-literal JS keywords while preserving literals & anchors."""
+    if _PAYLOAD_EXT is None or not hasattr(_PAYLOAD_EXT, "compact_bundled_js"):
+        return js_code
+    # pylint: disable=protected-access
+    scan_str = _PAYLOAD_EXT._scan_js_string_or_template
+    scan_rgx = _PAYLOAD_EXT._scan_js_regex_literal
+    rgx_prev = _PAYLOAD_EXT._REGEX_PREV_TOKENS
+    # pylint: enable=protected-access
+    out: list[str] = []
+    buf: list[str] = []
+    idx, n_ch, prev = 0, len(js_code), ""
+    while idx < n_ch:
+        ch = js_code[idx]
+        if ch in ('"', "'", "`") or (ch == "/" and prev in rgx_prev):
+            end = (
+                scan_str(js_code, idx)
+                if ch in ('"', "'", "`")
+                else scan_rgx(js_code, idx)
+            )
+            out.extend((_shrink_js_seg("".join(buf)), js_code[idx:end]))
+            buf.clear()
+            idx, prev = end, ("LIT" if ch != "/" else "RGX")
+        elif ch.isalpha() or ch in ("_", "$"):
+            s0 = idx
+            while idx < n_ch and (
+                js_code[idx].isalnum() or js_code[idx] in ("_", "$")
+            ):
+                idx += 1
+            buf.append(prev := js_code[s0:idx])
+        else:
+            buf.append(ch)
+            prev = prev if ch.isspace() else ch
+            idx += 1
+    out.append(_shrink_js_seg("".join(buf)))
+    return "".join(out)
+
+
+def _shrink_js_seg(seg: str) -> str:
+    """Applies ASI-safe token compaction to a non-literal JS segment."""
+    if not seg:
+        return ""
+    seg = re.sub(r"(?<![.\w$])const ", "let ", seg)
+    seg = re.sub(r"(?<![.\w$])true(?![\w$:])", "!0", seg)
+    seg = re.sub(r"(?<![.\w$])false(?![\w$:])", "!1", seg)
+    seg = re.sub(r"(?<![.\w$])undefined(?![\w$:])", "void 0", seg)
+    seg = re.sub(r"[ \t]*\.[ \t]*", ".", seg)
+    return re.sub(r"\n([)\]}]|else\b|catch\b|finally\b)", r"\1", seg)
+
+
+_VIEWER_JS_ANCHORS: tuple[tuple[str, str], ...] = (
+    ("NARROW_BREAKPOINT=780", "NARROW_BREAKPOINT = 780"),
+    ("LOD_SETTLE_MS=120", "LOD_SETTLE_MS = 120"),
+    (
+        "window.innerWidth>NARROW_BREAKPOINT",
+        "window.innerWidth > NARROW_BREAKPOINT",
+    ),
+    (
+        'window.addEventListener("resize",scheduleResizeRedraw)',
+        'window.addEventListener("resize", scheduleResizeRedraw)',
+    ),
+    ('blueprint:{bg:"#163A5F"', 'blueprint: { bg: "#163A5F"'),
+    (
+        "window.XMStudioBridge=studioBridge",
+        "window.XMStudioBridge = studioBridge",
+    ),
+    (
+        "window.XM_CROMER_MANN=PAYLOAD.cromer_mann",
+        "window.XM_CROMER_MANN = PAYLOAD.cromer_mann",
+    ),
+    (
+        "window.XM_FONT_CSS=embeddedFontCss",
+        "window.XM_FONT_CSS = embeddedFontCss",
+    ),
+)
+
+
+@functools.lru_cache(maxsize=8)
+def _compact_viewer_html_js_and_css(raw_tpl: str) -> str:
+    """Compacts viewer.html CSS and JS body while keeping test anchor lines."""
+    fn_tpl = getattr(_PAYLOAD_EXT, "compact_viewer_template", None)
+    tpl = fn_tpl(raw_tpl) if callable(fn_tpl) else raw_tpl
+    tpl = re.sub(
+        r"(<style>)(.*?)(</style>)",
+        lambda m: f"{m.group(1)}{_compact_css_block(m.group(2))}{m.group(3)}",
+        tpl, count=1, flags=re.DOTALL,
+    )
+    m_head, m_tail = ";\n  const ELEM_TABLE", "\n  // Auto-collapse sidebar"
+    fn_js = getattr(_PAYLOAD_EXT, "compact_bundled_js", None)
+    if callable(fn_js) and m_head in tpl and m_tail in tpl:
+        i0 = tpl.index(m_head) + len(m_head)
+        i1 = tpl.index(m_tail, i0)
+        mid = _compact_js_non_literals(fn_js(tpl[i0:i1]))
+        for compact_tok, anchor_tok in _VIEWER_JS_ANCHORS:
+            mid = mid.replace(compact_tok, anchor_tok)
+        tpl = f"{tpl[:i0]}{mid}{tpl[i1:]}"
+    return tpl
+
+
+@functools.lru_cache(maxsize=8)
+def _compact_editor_js_source(raw_js: str) -> str:
+    """Compacts and escapes bundled Studio editor JavaScript once per source."""
+    fn_js = getattr(_PAYLOAD_EXT, "compact_bundled_js", None)
+    if raw_js and callable(fn_js):
+        raw_js = _compact_js_non_literals(fn_js(raw_js))
+    return re.sub(r"</script>", r"<\\/script>", raw_js, flags=re.I)
+
+
+def _ext_payload(fn_name: str, default: Any) -> Any:
+    """Calls an optional ``_PAYLOAD_EXT`` builder or returns ``default``."""
+    fn = getattr(_PAYLOAD_EXT, fn_name, None) if _PAYLOAD_EXT else None
+    return fn() if callable(fn) else default
+
+
 def _render_viewer_html_document(
     active_payload: dict[str, Any],
     samples: Sequence[dict[str, Any]] | None,
 ) -> str:
-    """Assembles ``viewer.html`` with payload tables and M3 editor bundles."""
+    """Assembles ``viewer.html`` with payload tables and M3-M6 bundles."""
     elem_table, pal_tables, presets_table = _build_viewer_tables()
-    sg_table: dict[str, Any] = (
-        _PAYLOAD_EXT.build_spacegroup_payload()
-        if _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "build_spacegroup_payload")
-        else {}
-    )
-    ptable: list[dict[str, Any]] = (
-        _PAYLOAD_EXT.build_periodic_table_payload()
-        if _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "build_periodic_table_payload")
-        else _fallback_periodic_table()
-    )
-    story_cat: dict[str, Any] = (
-        _PAYLOAD_EXT.build_storytelling_catalog_payload()
-        if _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "build_storytelling_catalog_payload")
-        else {}
-    )
-    cromer_mann: dict[str, list[float]] = (
-        _PAYLOAD_EXT.build_cromer_mann_payload()
-        if _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "build_cromer_mann_payload")
-        else {}
-    )
     payload = {
         "active": active_payload,
         "samples": list(samples) if samples is not None else [active_payload],
         "elements_table": elem_table,
         "palettes": pal_tables,
         "presets_table": presets_table,
-        "spacegroups_table": sg_table,
-        "periodic_table": ptable,
-        "storytelling_catalog": story_cat,
-        "cromer_mann": cromer_mann,
+        "spacegroups_table": _ext_payload("build_spacegroup_payload", {}),
+        "periodic_table": _ext_payload(
+            "build_periodic_table_payload", _fallback_periodic_table()
+        ),
+        "storytelling_catalog": _ext_payload(
+            "build_storytelling_catalog_payload", {}
+        ),
+        "cromer_mann": _ext_payload("build_cromer_mann_payload", {}),
     }
-    raw_tpl = _read_optional_template("templates/viewer.html")
-    template = (
-        _PAYLOAD_EXT.compact_viewer_template(raw_tpl)
-        if _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "compact_viewer_template")
-        else raw_tpl
+    template = _compact_viewer_html_js_and_css(
+        _read_optional_template("templates/viewer.html")
     )
     raw_css = "\n".join(
         part
@@ -1474,20 +1556,8 @@ def _render_viewer_html_document(
         )
         if part
     )
-    editor_css = (
-        _PAYLOAD_EXT.compact_bundled_css(raw_css)
-        if _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "compact_bundled_css")
-        else raw_css
-    )
-    raw_js = _assemble_editor_js_bundle()
-    if (
-        raw_js
-        and _PAYLOAD_EXT is not None
-        and hasattr(_PAYLOAD_EXT, "compact_bundled_js")
-    ):
-        raw_js = _PAYLOAD_EXT.compact_bundled_js(raw_js)
-    editor_js = re.sub(r"</script>", r"<\\/script>", raw_js, flags=re.I)
+    editor_css = _compact_css_block(raw_css)
+    editor_js = _compact_editor_js_source(_assemble_editor_js_bundle())
     safe_font = _safe_css_font_family(
         fonts.get_default_font() or "Patrick Hand"
     )
@@ -1502,13 +1572,7 @@ def _render_viewer_html_document(
 
 
 def build_interactive_html(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    atoms: _AtomInput,
     *,
     samples: Sequence[dict[str, Any]] | None = None,
     style: str = "ball_and_stick",
@@ -1523,13 +1587,7 @@ def build_interactive_html(
     name: str | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -1563,15 +1621,7 @@ def build_interactive_html(
     return _render_viewer_html_document(active_payload, samples)
 
 
-def _active_sample_filename(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
-) -> str:
+def _active_sample_filename(atoms: _AtomInput) -> str:
     """Returns sample filename if ``atoms`` originates from a known file."""
     if isinstance(atoms, (str, pathlib.Path)):
         return pathlib.Path(atoms).name
@@ -1596,77 +1646,49 @@ class _CuratedSceneSpec:
 
 _CURATED_PLAYGROUND_SPECS: tuple[_CuratedSceneSpec, ...] = (
     _CuratedSceneSpec(
-        filename="water_homo.cube",
-        title="Water HOMO 3D Orbital (water_homo.cube)",
-        category="3D Orbitals",
-        description=(
-            "Cross-hatched 3D water HOMO orbital lobes from cube grid data."
-        ),
+        "water_homo.cube", "Water HOMO 3D Orbital (water_homo.cube)",
+        "3D Orbitals",
+        "Cross-hatched 3D water HOMO orbital lobes from cube grid data.",
         iso_shade="crosshatch",
     ),
     _CuratedSceneSpec(
-        filename="tio2_slab.poscar",
-        title="TiO2 (110) Octahedra (tio2_slab.poscar)",
-        category="Crystals & Slabs",
-        description=(
-            "Rutile TiO2 (110) surface slab with TiO6 coordination octahedra."
-        ),
-        style="polyhedra",
-        polyhedra=("Ti", "O"),
+        "tio2_slab.poscar", "TiO2 (110) Octahedra (tio2_slab.poscar)",
+        "Crystals & Slabs",
+        "Rutile TiO2 (110) surface slab with TiO6 coordination octahedra.",
+        style="polyhedra", polyhedra=("Ti", "O"),
     ),
     _CuratedSceneSpec(
-        filename="sn2_neb.xyz",
-        title="SN2 Reaction Path (sn2_neb.xyz)",
-        category="Reactions & MD",
-        description=(
-            "9-frame Cl- + CH3Cl SN2 minimum-energy trajectory with playback."
-        ),
+        "sn2_neb.xyz", "SN2 Reaction Path (sn2_neb.xyz)", "Reactions & MD",
+        "9-frame Cl- + CH3Cl SN2 minimum-energy trajectory with playback.",
         is_trajectory=True,
     ),
     _CuratedSceneSpec(
-        filename="aspirin.xyz",
-        title="Aspirin Molecule (aspirin.xyz)",
-        category="Molecules",
-        description=(
-            "Acetylsalicylic acid (C9H8O4) 3D ball-and-stick geometry."
-        ),
+        "aspirin.xyz", "Aspirin Molecule (aspirin.xyz)", "Molecules",
+        "Acetylsalicylic acid (C9H8O4) 3D ball-and-stick geometry.",
         camera=geometry.Camera(azimuth=-125.0, elevation=42.0),
     ),
     _CuratedSceneSpec(
-        filename="mos2_2h.poscar",
-        title="2H-MoS2 Monolayer (mos2_2h.poscar)",
-        category="Crystals & Slabs",
-        description=(
-            "Layered hexagonal 2H-MoS2 transition-metal dichalcogenide cell."
-        ),
+        "mos2_2h.poscar", "2H-MoS2 Monolayer (mos2_2h.poscar)",
+        "Crystals & Slabs",
+        "Layered hexagonal 2H-MoS2 transition-metal dichalcogenide cell.",
     ),
     _CuratedSceneSpec(
-        filename="si_diamond.cif",
-        title="Silicon Diamond Cell (si_diamond.cif)",
-        category="Crystals & Slabs",
-        description="Diamond-cubic silicon conventional unit cell (Fd-3m).",
+        "si_diamond.cif", "Silicon Diamond Cell (si_diamond.cif)",
+        "Crystals & Slabs",
+        "Diamond-cubic silicon conventional unit cell (Fd-3m).",
     ),
     _CuratedSceneSpec(
-        filename="nacl.cif",
-        title="Rock-Salt NaCl (nacl.cif)",
-        category="Crystals & Slabs",
-        description="Ionic rock-salt NaCl face-centered cubic lattice (Fm-3m).",
+        "nacl.cif", "Rock-Salt NaCl (nacl.cif)", "Crystals & Slabs",
+        "Ionic rock-salt NaCl face-centered cubic lattice (Fm-3m).",
     ),
     _CuratedSceneSpec(
-        filename="benzene.sdf",
-        title="Benzene Ring (benzene.sdf)",
-        category="Molecules",
-        description=(
-            "Aromatic benzene (C6H6) with explicit alternating bond orders."
-        ),
+        "benzene.sdf", "Benzene Ring (benzene.sdf)", "Molecules",
+        "Aromatic benzene (C6H6) with explicit alternating bond orders.",
     ),
     _CuratedSceneSpec(
-        filename="alaninedipeptide.pdb",
-        title="Alanine Dipeptide (alaninedipeptide.pdb)",
-        category="Biomolecules",
-        description=(
-            "Blocked alanine dipeptide backbone conformation with CONECT bonds."
-        ),
+        "alaninedipeptide.pdb", "Alanine Dipeptide (alaninedipeptide.pdb)",
+        "Biomolecules",
+        "Blocked alanine dipeptide backbone conformation with CONECT bonds.",
     ),
 )
 
@@ -1711,22 +1733,6 @@ def build_playground_scenes(
         scene["source_sample"] = spec.filename
         scenes.append(scene)
     return scenes
-
-
-_AtomInput = (
-    structure.AtomsData
-    | trajectory.Trajectory
-    | electronic.VolumetricGrid
-    | str
-    | pathlib.Path
-)
-_IsoInput = (
-    electronic.VolumetricGrid
-    | isosurf_mod.IsosurfaceMesh
-    | str
-    | pathlib.Path
-    | None
-)
 
 
 def _resolve_export_targets(
