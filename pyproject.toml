@@ -88,6 +88,8 @@ xkcd_matchem = [
   "data/fonts/*LICENSE*.txt",
   "data/samples/*",
   "data/templates/*.html",
+  "data/templates/*.js",
+  "data/templates/*.css",
 ]
 
 [tool.pytest.ini_options]
