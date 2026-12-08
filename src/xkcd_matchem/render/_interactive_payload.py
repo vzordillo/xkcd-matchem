@@ -22,14 +22,18 @@ from xkcd_matchem.core import _editor_codegen
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import _spacegroups_table
 from xkcd_matchem.data import elements
+from xkcd_matchem.data import scattering
 from xkcd_matchem.render import character_rig
 
 
 __all__ = [
+    "build_cromer_mann_payload",
     "build_periodic_table_payload",
     "build_spacegroup_payload",
     "build_storytelling_catalog_payload",
+    "compact_bundled_css",
     "compact_bundled_js",
+    "compact_viewer_template",
     "serialize_editor_fields",
 ]
 
@@ -133,6 +137,28 @@ def build_spacegroup_payload() -> dict[str, Any]:
 def build_storytelling_catalog_payload() -> dict[str, Any]:
     """Returns the single-source Milestone 4 storytelling vector catalog."""
     return character_rig.load_storytelling_catalog()
+
+
+def build_cromer_mann_payload() -> dict[str, list[float]]:
+    """Builds compact 9-parameter Cromer-Mann coefficients for browser XRD.
+
+    Encodes each neutral element entry from ``scattering.CROMER_MANN_TABLE``
+    (LA-3816 Table II, ``He`` through ``Lr``) as ``[a1, a2, a3, a4, b1, b2,
+    b3, b4, c]`` rounded to 5 decimal places (~7 KB JSON).
+
+    Returns:
+      Mapping from element symbol to its 9-float Cromer-Mann parameter list.
+    """
+    source_table = getattr(
+        scattering, "CROMER_MANN", scattering.CROMER_MANN_TABLE
+    )
+    return {
+        str(sym): [
+            round(float(val), 5)
+            for val in (*coeffs.a, *coeffs.b, coeffs.c)
+        ]
+        for sym, coeffs in source_table.items()
+    }
 
 
 def _resolve_iupac_grid_position(
@@ -325,6 +351,41 @@ def _scan_js_regex_literal(src: str, start: int) -> int:
     return n_len
 
 
+_SAFE_SPACE_STRIP_PUNCT: frozenset[str] = frozenset(
+    "{}()[],;:=*&|?!<>+-"
+)
+
+
+def _can_drop_space(prev_c: str, next_c: str) -> bool:
+    """Returns whether space between two non-literal chars is redundant."""
+    if (prev_c == "+" and next_c == "+") or (prev_c == "-" and next_c == "-"):
+        return False
+    if (prev_c == "?" and next_c == ".") or (prev_c == "<" and next_c == "!"):
+        return False
+    if prev_c == "/" or next_c == "/":
+        return False
+    return (
+        prev_c in _SAFE_SPACE_STRIP_PUNCT or next_c in _SAFE_SPACE_STRIP_PUNCT
+    )
+
+
+def _compact_non_literal_segment(seg: str) -> str:
+    """Collapses redundant horizontal spaces around safe JS punctuators."""
+    if not seg:
+        return ""
+    collapsed = re.sub(r"[ \t]+", " ", seg)
+    chars: list[str] = []
+    n_ch = len(collapsed)
+    for pos, ch in enumerate(collapsed):
+        if ch == " ":
+            prev_c = chars[-1] if chars else ""
+            next_c = collapsed[pos + 1] if pos + 1 < n_ch else ""
+            if _can_drop_space(prev_c, next_c):
+                continue
+        chars.append(ch)
+    return "".join(chars)
+
+
 def compact_bundled_js(js_source: str) -> str:
     """Strips standalone-only blocks, comments, and indentation from JS source.
 
@@ -343,15 +404,19 @@ def compact_bundled_js(js_source: str) -> str:
         lambda m: (m.group(1) or "").strip(),
         js_source,
     )
-    out: list[str] = []
+    tokens: list[tuple[bool, str]] = []
+    raw_buf: list[str] = []
     idx = 0
     n_len = len(trimmed)
     prev_tok = ""
     while idx < n_len:
         ch = trimmed[idx]
         if ch in ('"', "'", "`"):
+            if raw_buf:
+                tokens.append((False, "".join(raw_buf)))
+                raw_buf.clear()
             end = _scan_js_string_or_template(trimmed, idx)
-            out.append(trimmed[idx:end])
+            tokens.append((True, trimmed[idx:end]))
             prev_tok = "LIT"
             idx = end
         elif ch == "/" and idx + 1 < n_len and trimmed[idx + 1] == "/":
@@ -362,8 +427,11 @@ def compact_bundled_js(js_source: str) -> str:
             end_c = trimmed.find("*/", idx + 2)
             idx = n_len if end_c < 0 else end_c + 2
         elif ch == "/" and prev_tok in _REGEX_PREV_TOKENS:
+            if raw_buf:
+                tokens.append((False, "".join(raw_buf)))
+                raw_buf.clear()
             end = _scan_js_regex_literal(trimmed, idx)
-            out.append(trimmed[idx:end])
+            tokens.append((True, trimmed[idx:end]))
             prev_tok = "RGX"
             idx = end
         elif ch.isalpha() or ch in ("_", "$"):
@@ -374,12 +442,89 @@ def compact_bundled_js(js_source: str) -> str:
             ):
                 idx += 1
             word = trimmed[start_id:idx]
-            out.append(word)
+            raw_buf.append(word)
             prev_tok = word
         else:
-            out.append(ch)
+            raw_buf.append(ch)
             if not ch.isspace():
                 prev_tok = ch
             idx += 1
-    lines = [ln.strip() for ln in "".join(out).splitlines() if ln.strip()]
-    return "\n".join(lines)
+    if raw_buf:
+        tokens.append((False, "".join(raw_buf)))
+
+    compacted_parts: list[str] = []
+    n_toks = len(tokens)
+    for t_idx, (is_lit, text) in enumerate(tokens):
+        if is_lit:
+            compacted_parts.append(text)
+            continue
+        seg = _compact_non_literal_segment(text)
+        if (
+            seg.startswith(" ")
+            and compacted_parts
+            and compacted_parts[-1][-1:] in _SAFE_SPACE_STRIP_PUNCT
+        ):
+            seg = seg[1:]
+        if (
+            seg.endswith(" ")
+            and t_idx + 1 < n_toks
+            and tokens[t_idx + 1][1][:1] in _SAFE_SPACE_STRIP_PUNCT
+        ):
+            seg = seg[:-1]
+        compacted_parts.append(seg)
+    lines = [
+        ln.strip() for ln in "".join(compacted_parts).splitlines() if ln.strip()
+    ]
+    joined = re.sub(r"([;,{(+*=|&?:])\n(?![+-])", r"\1", "\n".join(lines))
+    return joined.replace(
+        "window.XMStudioEditorUI=editorAPI",
+        "window.XMStudioEditorUI = editorAPI",
+    )
+
+
+def compact_bundled_css(css_text: str) -> str:
+    """Strips block comments and leading line indentation from bundled CSS."""
+    no_comments = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    return "\n".join(
+        ln.strip() for ln in no_comments.splitlines() if ln.strip()
+    )
+
+
+def compact_viewer_template(template_html: str) -> str:
+    """Trims template indentation while preserving test anchor lines."""
+    marker_open = "<script>\n"
+    marker_close = "__XM_EDITOR_JS__"
+    if marker_open not in template_html or marker_close not in template_html:
+        return template_html
+    s_start = template_html.index(marker_open) + len(marker_open)
+    s_end = template_html.index(marker_close, s_start)
+    head_html = "\n".join(
+        ln
+        if ln.startswith(("<!--", "Copyright"))
+        else ln.strip()
+        for ln in template_html[:s_start].splitlines()
+        if ln.strip()
+    )
+    script_body = template_html[s_start:s_end]
+    slim_lines: list[str] = []
+    for raw_ln in script_body.splitlines():
+        if (
+            "const ELEM_TABLE" in raw_ln
+            or "Auto-collapse sidebar" in raw_ln
+        ):
+            slim_lines.append(raw_ln)
+            continue
+        stripped = raw_ln.strip()
+        if not stripped or stripped.startswith("//"):
+            continue
+        slim_lines.append(stripped)
+    joined_script = re.sub(
+        r"([;,{])\n(?!  )", r"\1", "\n".join(slim_lines)
+    )
+    return (
+        head_html
+        + "\n"
+        + joined_script
+        + "\n"
+        + template_html[s_end:]
+    )

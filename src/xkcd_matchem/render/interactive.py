@@ -63,6 +63,8 @@ _EDITOR_JS_ASSETS: tuple[str, ...] = (
     "templates/studio_editor_session.js",
     "templates/studio_character_rig.js",
     "templates/studio_editor_ui.js",
+    "templates/studio_plots_2d.js",
+    "templates/studio_workspaces_ui.js",
 )
 
 
@@ -75,21 +77,10 @@ _DEFAULT_ISO_ALPHA = 0.28
 _DEFAULT_BOND_SCALE = 1.20
 _SNIPPET_EXTRA_KEYS = frozenset(
     {
-        "animate",
-        "boundary_atoms",
-        "center_in_cell",
-        "custom_colors",
-        "fps",
-        "polyhedra_spec",
-        "precise",
-        "show_atoms",
-        "show_iso",
-        "show_legend",
-        "show_vectors",
-        "supercell",
-        "symmetric_iso",
-        "vector_scale",
-        "vectors",
+        "animate", "boundary_atoms", "center_in_cell", "custom_colors",
+        "fps", "polyhedra_spec", "precise", "show_atoms", "show_iso",
+        "show_legend", "show_vectors", "supercell", "symmetric_iso",
+        "vector_scale", "vectors",
     }
 )
 
@@ -1415,6 +1406,12 @@ def _render_viewer_html_document(
         and hasattr(_PAYLOAD_EXT, "build_storytelling_catalog_payload")
         else {}
     )
+    cromer_mann: dict[str, list[float]] = (
+        _PAYLOAD_EXT.build_cromer_mann_payload()
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "build_cromer_mann_payload")
+        else {}
+    )
     payload = {
         "active": active_payload,
         "samples": list(samples) if samples is not None else [active_payload],
@@ -1424,9 +1421,29 @@ def _render_viewer_html_document(
         "spacegroups_table": sg_table,
         "periodic_table": ptable,
         "storytelling_catalog": story_cat,
+        "cromer_mann": cromer_mann,
     }
-    template = _read_optional_template("templates/viewer.html")
-    editor_css = _read_optional_template("templates/studio_editor_ui.css")
+    raw_tpl = _read_optional_template("templates/viewer.html")
+    template = (
+        _PAYLOAD_EXT.compact_viewer_template(raw_tpl)
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "compact_viewer_template")
+        else raw_tpl
+    )
+    raw_css = "\n".join(
+        part
+        for part in (
+            _read_optional_template("templates/studio_editor_ui.css"),
+            _read_optional_template("templates/studio_workspaces_ui.css"),
+        )
+        if part
+    )
+    editor_css = (
+        _PAYLOAD_EXT.compact_bundled_css(raw_css)
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "compact_bundled_css")
+        else raw_css
+    )
     raw_js = "\n;\n".join(
         p for p in (_read_optional_template(r) for r in _EDITOR_JS_ASSETS) if p
     )

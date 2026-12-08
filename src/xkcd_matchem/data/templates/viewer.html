@@ -20,8 +20,10 @@ limitations under the License.
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" href="data:," />
 <title>__XM_TITLE__</title>
-<style>
+<style id="xm-font-style">
 __XM_FONT_CSS__
+</style>
+<style>
 :root {
   --ui-bg: #f7f8fb;
   --ui-card: #ffffff;
@@ -890,6 +892,12 @@ __XM_EDITOR_CSS__
         >Controls</button>
       </div>
     </div>
+    <div class="xm-workspace-rail" id="xm-workspace-rail" role="tablist" aria-label="Studio Workspaces">
+      <button class="xm-btn xm-ws-tab active" type="button" id="xm-ws-tab-structure" role="tab" aria-selected="true" aria-controls="xm-canvas-wrap" data-workspace="structure">1. 3D Structure &amp; Defects</button>
+      <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-plots2d" role="tab" aria-selected="false" aria-controls="xm-ws-stage-plots2d" data-workspace="plots2d">2. 2D Plots &amp; Spectra</button>
+      <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-trajectory" role="tab" aria-selected="false" aria-controls="xm-traj-dock" data-workspace="trajectory">3. Trajectories &amp; Animations</button>
+      <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-project" role="tab" aria-selected="false" aria-controls="xm-ws-stage-project" data-workspace="project">4. Project (.xkcdmc.json)</button>
+    </div>
     <div class="xm-editor-toolbar" id="xm-editor-toolbar" role="toolbar" aria-label="Structure Editing Mode and History">
       <div class="xm-mode-seg" role="tablist" aria-label="Studio Workspace Mode">
         <button class="xm-btn xm-mode-tab active" type="button" id="xm-mode-explore" role="tab" aria-selected="true" aria-controls="xm-explore-pane">Explore &amp; Style</button>
@@ -942,12 +950,53 @@ __XM_EDITOR_CSS__
         Done interacting
       </button>
     </div>
-    <div class="xm-actions">
+    <div class="xm-ws-stage-plots2d" id="xm-ws-stage-plots2d" role="tabpanel" aria-labelledby="xm-ws-tab-plots2d" style="display:none;">
+      <div class="xm-plot2d-wrap" id="xm-plot2d-wrap">
+        <canvas
+          id="xm-plot2d-canvas"
+          tabindex="0"
+          role="img"
+          aria-label="Interactive 2D scientific plot canvas. Use Left and Right arrows to inspect data points, P to toggle Precise mode."
+        ></canvas>
+        <div class="xm-plot2d-readout" id="xm-plot2d-readout" aria-live="polite"></div>
+        <div class="xm-plot2d-drop-hint" id="xm-plot2d-drop-hint" aria-hidden="true" style="display:none;">
+          Drop 2D scientific dataset (.csv, .tsv, .json, .dat, DOSCAR, EIGENVAL, COHPCAR, band.yaml, .xvg)
+        </div>
+      </div>
+    </div>
+    <div class="xm-traj-dock" id="xm-traj-dock" role="region" aria-label="Synchronized 2D Trajectory Sparkline Timeline" style="display:none;">
+      <div class="xm-traj-dock-bar" id="xm-traj-dock-bar"></div>
+      <div class="xm-traj-spark-wrap" id="xm-traj-spark-wrap">
+        <canvas
+          id="xm-traj-sparkline"
+          tabindex="0"
+          role="slider"
+          aria-label="Synchronized 2D trajectory sparkline timeline. Click, drag, or press Left and Right arrows to seek 3D frames."
+          aria-valuemin="1"
+          aria-valuemax="1"
+          aria-valuenow="1"
+        ></canvas>
+      </div>
+    </div>
+    <div class="xm-ws-stage-project" id="xm-ws-stage-project" role="tabpanel" aria-labelledby="xm-ws-tab-project" style="display:none;"></div>
+    <div class="xm-actions" id="xm-actions-bar">
       <button class="xm-btn" type="button" id="xm-copy-py">Copy Python</button>
       <button class="xm-btn" type="button" id="xm-dl-png">Download PNG</button>
       <button class="xm-btn" type="button" id="xm-dl-svg">Download SVG</button>
       <button class="xm-btn" type="button" id="xm-open-file-btn">Open Structure File</button>
-      <input id="xm-file-input" type="file" accept=".xyz,.extxyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol,.cube,.json" aria-label="Open structure file" style="display:none" />
+      <button class="xm-btn xm-btn-xrd-jump" type="button" id="xm-btn-live-xrd" aria-label="Compute live powder XRD of active 3D crystal in 2D Plots workspace" style="display:none;">Live Powder XRD -&gt;</button>
+      <button class="xm-btn xm-ws2-act" type="button" id="xm-plot2d-copy-py" style="display:none;">Copy 2D Python</button>
+      <button class="xm-btn xm-ws2-act" type="button" id="xm-plot2d-dl-png" style="display:none;">Download 2D PNG</button>
+      <button class="xm-btn xm-ws2-act" type="button" id="xm-plot2d-dl-svg" style="display:none;">Download 2D SVG</button>
+      <button class="xm-btn xm-btn-primary xm-ws2-act" type="button" id="xm-plot2d-add-project" style="display:none;">Add Plot to Project</button>
+      <button class="xm-btn xm-ws2-act" type="button" id="xm-plot2d-open-btn" style="display:none;">Open 2D Data</button>
+      <button class="xm-btn xm-btn-primary xm-ws4-act" type="button" id="xm-proj-save-action" style="display:none;">Save Project (.xkcdmc.json)</button>
+      <button class="xm-btn xm-ws4-act" type="button" id="xm-proj-open-action" style="display:none;">Open Project (.xkcdmc.json)</button>
+      <button class="xm-btn xm-ws4-act" type="button" id="xm-proj-copy-py-action" style="display:none;">Copy Project Python</button>
+      <button class="xm-btn xm-ws4-act" type="button" id="xm-proj-dl-py-action" style="display:none;">Download Project .py</button>
+      <input id="xm-file-input" type="file" accept=".xyz,.extxyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol,.cube,.json,.xkcdmc.json" aria-label="Open structure file" style="display:none" />
+      <input id="xm-plot2d-file-input" type="file" aria-label="Open 2D scientific dataset file" style="display:none" />
+      <input id="xm-proj-file-input" type="file" accept=".json,.xkcdmc.json" aria-label="Open .xkcdmc.json project file" style="display:none" />
       <span class="xm-status" id="xm-status" role="status" aria-live="polite"></span>
     </div>
   </div>
@@ -1153,7 +1202,11 @@ __XM_EDITOR_CSS__
     </div>
     </div>
 
-    <div class="xm-group">
+    <div class="xm-ws-inspector" id="xm-ws-inspector-plots2d" style="display:none;"></div>
+    <div class="xm-ws-inspector" id="xm-ws-inspector-trajectory" style="display:none;"></div>
+    <div class="xm-ws-inspector" id="xm-ws-inspector-project" style="display:none;"></div>
+
+    <div class="xm-group" id="xm-py-preview-group">
       <label class="xm-group-title" for="xm-py-preview">Reproducible Python Snippet</label>
       <textarea class="xm-codebox" id="xm-py-preview" aria-label="Reproducible Python snippet" readonly></textarea>
     </div>
@@ -1167,6 +1220,25 @@ __XM_EDITOR_CSS__
   const ELEM_TABLE = PAYLOAD.elements_table || {};
   if (PAYLOAD && PAYLOAD.storytelling_catalog) {
     window.XM_STORYTELLING_CATALOG = PAYLOAD.storytelling_catalog;
+    if (typeof globalThis !== "undefined") {
+      globalThis.XM_STORYTELLING_CATALOG = PAYLOAD.storytelling_catalog;
+    }
+  }
+  if (PAYLOAD && PAYLOAD.cromer_mann) {
+    window.XM_CROMER_MANN = PAYLOAD.cromer_mann;
+    if (typeof globalThis !== "undefined") {
+      globalThis.XM_CROMER_MANN = PAYLOAD.cromer_mann;
+    }
+  }
+  const fontStyleNode = typeof document !== "undefined"
+    ? document.getElementById("xm-font-style")
+    : null;
+  const embeddedFontCss = (fontStyleNode && typeof fontStyleNode.textContent === "string")
+    ? fontStyleNode.textContent.trim()
+    : "";
+  window.XM_FONT_CSS = embeddedFontCss;
+  if (typeof globalThis !== "undefined") {
+    globalThis.XM_FONT_CSS = embeddedFontCss;
   }
   const PALETTES = PAYLOAD.palettes || {};
   const PRESETS_TABLE = PAYLOAD.presets_table || {
@@ -1276,6 +1348,8 @@ __XM_EDITOR_CSS__
   const canvasClickHooks = [];
   const boxSelectHooks = [];
   const sampleChangeHooks = [];
+  const frameChangeHooks = [];
+  const themeChangeHooks = [];
   let customPythonSnippetProvider = null;
   let customUploadInterceptor = null;
   let bridgeBoxSelectActive = false;
@@ -5630,6 +5704,9 @@ __XM_EDITOR_CSS__
     document.getElementById("xm-traj-readout").textContent = `Frame ${fIdx + 1} / ${n}${eStr}`;
     invalidateScene();
     renderFrame();
+    for (const fn of frameChangeHooks) {
+      fn(fIdx, n, fr);
+    }
   }
 
   function syncTrajectoryControls() {
@@ -6201,11 +6278,72 @@ __XM_EDITOR_CSS__
     onSampleChange(fn) {
       sampleChangeHooks.push(fn);
     },
+    onFrameChange(fn) {
+      frameChangeHooks.push(fn);
+    },
+    onThemeChange(fn) {
+      themeChangeHooks.push(fn);
+    },
+    notifyThemeChange() {
+      for (const fn of themeChangeHooks) fn(state);
+    },
+    selectSampleByIndex,
+    applyTrajectoryFrame,
+    stopPlayback,
+    syncControlInputs,
+    syncTrajectoryControls,
+    setCamera(camPatch) {
+      if (!camPatch || typeof camPatch !== "object") return;
+      if (Number.isFinite(camPatch.azimuth)) state.azimuth = Number(camPatch.azimuth);
+      if (Number.isFinite(camPatch.elevation)) state.elevation = Number(camPatch.elevation);
+      if (Number.isFinite(camPatch.roll)) state.roll = Number(camPatch.roll);
+      if (Number.isFinite(camPatch.perspective)) state.perspective = Number(camPatch.perspective);
+      if (Number.isFinite(camPatch.zoom)) state.zoom = Number(camPatch.zoom);
+      syncControlInputs();
+      renderFrame();
+    },
+    setThemeState(themePatch) {
+      if (!themePatch || typeof themePatch !== "object") return;
+      if (themePatch.preset && PRESETS_TABLE[themePatch.preset]) {
+        state.preset = String(themePatch.preset);
+        const cfg = PRESETS_TABLE[state.preset] || PRESETS_TABLE.classic;
+        state.background = String(themePatch.background || cfg.bg || "#FAF6EE").toUpperCase();
+        const nextWig = cfg.wiggle ?? 1.0;
+        state.savedWiggle = nextWig > 1e-3 ? nextWig : 1.0;
+        if (themePatch.precise_mode !== undefined || themePatch.precise !== undefined) {
+          state.precise = Boolean(themePatch.precise_mode ?? themePatch.precise);
+        }
+        state.wiggle = state.precise ? 0 : nextWig;
+      } else {
+        if (themePatch.precise_mode !== undefined || themePatch.precise !== undefined) {
+          state.precise = Boolean(themePatch.precise_mode ?? themePatch.precise);
+          if (state.precise) {
+            if (state.wiggle > 1e-3) state.savedWiggle = state.wiggle;
+            state.wiggle = 0;
+          } else {
+            const cfg = PRESETS_TABLE[state.preset] || PRESETS_TABLE.classic;
+            state.wiggle = state.savedWiggle > 1e-3 ? state.savedWiggle : (cfg.wiggle ?? 1.0);
+          }
+        }
+        if (themePatch.background) {
+          state.background = String(themePatch.background).toUpperCase();
+        }
+      }
+      if (themePatch.element_palette && PALETTES[themePatch.element_palette]) {
+        state.palette = String(themePatch.element_palette);
+      }
+      syncControlInputs();
+      renderFrame();
+      for (const fn of themeChangeHooks) fn(state);
+    },
+    getPresetsTable: () => PRESETS_TABLE,
+    getPythonSnippetProvider: () => customPythonSnippetProvider,
     setPythonSnippetProvider(fn) {
       customPythonSnippetProvider = fn;
       const pyEl = document.getElementById("xm-py-preview");
       if (pyEl) pyEl.value = buildPythonSnippet();
     },
+    getUploadInterceptor: () => customUploadInterceptor,
     setUploadInterceptor(fn) {
       customUploadInterceptor = fn;
     },
