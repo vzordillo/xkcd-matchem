@@ -2977,6 +2977,7 @@
   // Self-Contained Niggli / Primitive / Standardize Fallbacks + XMCrystIO Hook
   // -------------------------------------------------------------------------
 
+  /* @xm-standalone-start */
   const POINT_GROUP_SIG_TABLE = {
     "-1,-3:1;1,3:1": ["-1", "triclinic"],
     "-1,-3:1;-1,0:2;1,0:2;1,3:1": ["-3", "trigonal"],
@@ -3811,6 +3812,7 @@
       ...sub,
     });
   }
+  /* @xm-standalone-end */
 
   function niggliReduceJS(structInput, opts = {}) {
     const struct = normalizeStructureJS(structInput);
@@ -5417,6 +5419,7 @@
     });
   }
 
+  /* @xm-standalone-start */
   function validateStructureFallbackJS(structInput, opts = {}) {
     const struct = normalizeStructureJS(structInput);
     const clashScale = Number(opts.clash_scale ?? opts.clashScale ?? 0.70);
@@ -5563,6 +5566,7 @@
       disclaimer: VALIDATION_DISCLAIMER,
     };
   }
+  /* @xm-standalone-end */
 
   function validateStructureJS(structInput, opts = {}) {
     if (

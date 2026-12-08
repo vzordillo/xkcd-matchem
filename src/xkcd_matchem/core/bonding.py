@@ -26,6 +26,10 @@ from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 
 
+_NONMETAL_FAMILIES: frozenset[str] = frozenset(
+    {"Non-Metal", "Halogen", "Noblegas", "Metalloids"}
+)
+
 _ORGANIC_VALENCE: dict[str, int] = {
     "H": 1,
     "B": 3,
@@ -275,13 +279,44 @@ def infer_bonds(
         use_pbc=use_pbc,
         symmetric=False,
     )
-    bonds: list[structure.Bond] = []
+    raw_hits: list[neighbors.NeighborHit] = []
     for hit in hits:
         cutoff = min(max_dist, (radii[hit.i] + radii[hit.j]) * scale)
         if hit.distance <= cutoff:
-            bonds.append(
-                structure.Bond(i=hit.i, j=hit.j, shift=hit.shift)
-            )
+            raw_hits.append(hit)
+
+    is_metal = [
+        elements.get_element(sym).family not in _NONMETAL_FAMILIES
+        for sym in atoms.symbols
+    ]
+    nonmetal_cnt = [0] * len(atoms)
+    min_nonmetal_d = [float("inf")] * len(atoms)
+    for hit in raw_hits:
+        if is_metal[hit.i] and not is_metal[hit.j]:
+            nonmetal_cnt[hit.i] += 1
+            min_nonmetal_d[hit.i] = min(min_nonmetal_d[hit.i], hit.distance)
+        if is_metal[hit.j] and not is_metal[hit.i]:
+            nonmetal_cnt[hit.j] += 1
+            min_nonmetal_d[hit.j] = min(min_nonmetal_d[hit.j], hit.distance)
+
+    bonds: list[structure.Bond] = []
+    for hit in raw_hits:
+        if is_metal[hit.i] and is_metal[hit.j]:
+            if (
+                hit.i == hit.j
+                and hit.shift != (0, 0, 0)
+                and nonmetal_cnt[hit.i] >= 2
+                and hit.distance > 1.15 * min_nonmetal_d[hit.i]
+            ):
+                continue
+            if (
+                nonmetal_cnt[hit.i] >= 2
+                and nonmetal_cnt[hit.j] >= 2
+                and hit.distance
+                > 1.22 * min(min_nonmetal_d[hit.i], min_nonmetal_d[hit.j])
+            ):
+                continue
+        bonds.append(structure.Bond(i=hit.i, j=hit.j, shift=hit.shift))
     bonds.sort(key=lambda b: (b.i, b.j, b.shift))
     if infer_orders:
         bonds = infer_bond_orders(atoms, bonds)

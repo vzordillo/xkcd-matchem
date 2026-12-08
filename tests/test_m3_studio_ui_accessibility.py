@@ -21,6 +21,7 @@ import pathlib
 import shutil
 import subprocess
 from typing import Any
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -247,8 +248,8 @@ function matchesSingle(el, sel) {
   return false;
 }
 
-const tagRx =
-  /<(div|span|button|canvas|input|select|textarea|label)\b([^>]*)>/gi;
+  const tagRx =
+  /<(div|span|button|canvas|input|select|textarea|label|style)\b([^>]*)>/gi;
 let m;
 let viewGroupEl = null;
 let isoChipsEl = null;
@@ -459,15 +460,35 @@ const B = global.window.XMStudioBridge;
 const UI = global.window.XMStudioEditorUI;
 const canvas = document.getElementById("xm-canvas");
 
-// Select Rock-Salt NaCl (8 canonical sites + 19 periodic boundary ghosts)
+// 0. Default Scene #1 (water_homo.cube) & multi-frame sn2_neb.xyz frame 4
+document.getElementById("xm-mode-edit").click();
+UI.selectSites([0]);
+UI.runSessionOp("substitute_sites", { targets: [0], new_symbol: "S" });
+const cubeEditedPos = B.getBaseData().positions.map((r) => r.slice());
+const cubeEditedPy = document.getElementById("xm-py-preview").value;
+
 const samples = B.getSamples();
-const naclIdx = samples.findIndex((s) => s.source_sample === "nacl.cif");
+const nebIdx = samples.findIndex((s) => s.source_sample === "sn2_neb.xyz");
 const sampleSel = document.getElementById("xm-sample-select");
+sampleSel.value = String(nebIdx);
+sampleSel.dispatchEvent({ type: "change", target: sampleSel });
+const trajSlider = document.getElementById("xm-traj-slider");
+trajSlider.value = "4";
+trajSlider.dispatchEvent({ type: "input", target: trajSlider });
+UI.runSessionOp("substitute_sites", { targets: [0], new_symbol: "Br" });
+const nebEditedPos = B.getBaseData().positions.map((r) => r.slice());
+const nebEditedPy = document.getElementById("xm-py-preview").value;
+
+// Verify 2H-MoS2 has 6 Mo-S bonds (0 spurious Mo-Mo self-image spikes)
+const mos2Idx = samples.findIndex((s) => s.source_sample === "mos2_2h.poscar");
+sampleSel.value = String(mos2Idx);
+sampleSel.dispatchEvent({ type: "change", target: sampleSel });
+const mos2BondCount = B.getBaseData().bonds.length;
+
+// Select Rock-Salt NaCl (8 canonical sites + 19 periodic boundary ghosts)
+const naclIdx = samples.findIndex((s) => s.source_sample === "nacl.cif");
 sampleSel.value = String(naclIdx);
 sampleSel.dispatchEvent({ type: "change", target: sampleSel });
-
-// Switch to Build & Edit Structure mode
-document.getElementById("xm-mode-edit").click();
 
 // Audit dynamic form controls across all 4 tabs for id + aria-label / label-for
 const unlabeledControls = [];
@@ -589,6 +610,12 @@ const nVoids = UI.getUIState().interstitialCandidates.length;
 document.getElementById("xm-ed-insert-interstitial").click();
 const countAfterInterstitial = B.getBaseData().symbols.length;
 
+// Toggle Selective dynamics Tx=false on site 0 to test Python JSON parity
+UI.runSessionOp("set_selective_dynamics", {
+  site_ids: [0],
+  mask: [false, true, true],
+});
+
 // Export clean atomistic session JSON & Python code BEFORE schematic mode
 const atomisticSessionJson = UI.exportStructureString("session", false);
 const editedPySnippet = document.getElementById("xm-py-preview").value;
@@ -610,17 +637,30 @@ try {
 const cifExportText = UI.exportStructureString("cif", false);
 const relaxPyText = UI.buildRelaxationSnippetText();
 
-// 7. Synchronized Pristine vs. Modified Split View (desktop & mobile)
+// 7. Synchronized Pristine vs. Modified Split View & SVG parity
+UI.selectSites([0, 1, 2, 3]);
 document.getElementById("xm-btn-split-diff").click();
 const diffBadgeEl = document.getElementById("xm-split-diff-badge");
 const splitDiffDesktop = diffBadgeEl.textContent;
+const splitSvgText = B.exportSVGString();
+const fidReportTxt =
+  document.getElementById("xm-ed-fidelity-report").textContent;
 global.window.innerWidth = 375;
 B.requestRender();
 const splitActiveMobile = B.getSplitDiffState().enabled;
 
-// 8. Round-trip import of exported .session.json back into Studio UI
+// 8. Round-trip import of exported .session.json & in-memory CIF upload codegen
 UI.importFileText("restored.session.json", atomisticSessionJson);
 const countAfterSessionImport = B.getBaseData().symbols.length;
+const restoredPos = B.getBaseData().positions.map((r) => r.slice());
+const restoredCell = B.getBaseData().cell.map((r) => r.slice());
+const cleanCifFromRestored = UI.exportStructureString("cif", false);
+UI.importFileText("browser_custom_upload.cif", cleanCifFromRestored);
+UI.selectSites([0]);
+window.dispatchEvent({ type: "keydown", key: "Delete" });
+const uploadedEditedPos = B.getBaseData().positions.map((r) => r.slice());
+const uploadedEditedCell = B.getBaseData().cell.map((r) => r.slice());
+const uploadedPySnippet = document.getElementById("xm-py-preview").value;
 
 process.stdout.write(JSON.stringify({
   unlabeledControls,
@@ -654,6 +694,11 @@ process.stdout.write(JSON.stringify({
   nVoids,
   countAfterInterstitial,
   countAfterSessionImport,
+  restoredPos,
+  restoredCell,
+  uploadedEditedPos,
+  uploadedEditedCell,
+  uploadedPySnippet,
   atomisticSessionJson,
   editedPySnippet,
   repBadgeTxt,
@@ -661,6 +706,13 @@ process.stdout.write(JSON.stringify({
   poscarExportThrew,
   hasCifLoop: cifExportText.includes("_atom_site_fract_x"),
   relaxPyText,
+  cubeEditedPos,
+  cubeEditedPy,
+  nebEditedPos,
+  nebEditedPy,
+  mos2BondCount,
+  splitSvgText,
+  fidReportTxt,
   splitDiffDesktop,
   splitActiveMobile,
 }));
@@ -714,13 +766,81 @@ process.stdout.write(JSON.stringify({
     assert out["hasCifLoop"] is True
     assert "ΔN=" in out["splitDiffDesktop"]
     assert out["splitActiveMobile"] is True
+    assert out["mos2BondCount"] == 12  # 2 Mo x 6 Mo-S bonds = 12 (0 Mo-Mo!)
 
-    # Verify exported Session JSON replays cleanly in Python StructureSession!
+    # Verify Split-Diff SVG export is valid XML with both panes & selection tags
+    ET.fromstring(out["splitSvgText"])  # noqa: S314
+    assert "PRISTINE" in out["splitSvgText"]
+    assert "MODIFIED" in out["splitSvgText"]
+    assert "#059669" in out["splitSvgText"] or "#34D399" in out["splitSvgText"]
+    assert ">4</text>" in out["splitSvgText"]
+
+    # Verify blocked schematic report does not duplicate blockReason sentence
+    assert out["fidReportTxt"].count("Schematic") == 1
+
+    # Verify exported Session JSON (incl. set_selective_dynamics) replays in Py!
     py_session = xm.StructureSession.from_json(out["atomisticSessionJson"])
     assert len(py_session.current_atoms) == 25
+    assert py_session.current_atoms.selective_dynamics is not None
+    assert list(py_session.current_atoms.selective_dynamics[0]) == [
+        False,
+        True,
+        True,
+    ]
+    ast.parse(py_session.to_python_code())
 
-    # Verify generated Python snippets parse cleanly as valid Python AST
-    ast.parse(out["editedPySnippet"])
+    # Verify cube Scene #1 & trajectory frame #4 Copy Python execute < 1e-12 A!
+    for py_key, pos_key in (
+        ("cubeEditedPy", "cubeEditedPos"),
+        ("nebEditedPy", "nebEditedPos"),
+    ):
+        c_lines = out[py_key].splitlines()
+        c_cut = next(
+            i for i, ln in enumerate(c_lines) if ln.startswith("cam = ")
+        )
+        c_ns: dict[str, Any] = {}
+        exec("\n".join(c_lines[:c_cut]), c_ns, c_ns)  # noqa: S102
+        np.testing.assert_allclose(
+            c_ns["atoms"].positions,
+            np.asarray(out[pos_key], dtype=np.float64),
+            atol=1e-12,
+            rtol=0.0,
+        )
+
+    # Verify generated Python snippets execute with < 1e-12 A parity!
+    for snippet_key, pos_key, cell_key in (
+        ("editedPySnippet", "restoredPos", "restoredCell"),
+        ("uploadedPySnippet", "uploadedEditedPos", "uploadedEditedCell"),
+    ):
+        snippet = out[snippet_key]
+        for line in snippet.splitlines():
+            assert len(line) <= 80, f"{snippet_key} line > 80 cols: {line!r}"
+        ast.parse(snippet)
+        # Strip final xm.plot_* figure call so test runs without opening figures
+        exec_lines = snippet.splitlines()
+        cut_idx = next(
+            i for i, ln in enumerate(exec_lines) if ln.startswith("cam = ")
+        )
+        ns: dict[str, Any] = {}
+        exec("\n".join(exec_lines[:cut_idx]), ns, ns)  # noqa: S102
+        exec_atoms = ns["atoms"]
+        assert isinstance(exec_atoms, structure.AtomsData)
+        np.testing.assert_allclose(
+            exec_atoms.positions,
+            np.asarray(out[pos_key], dtype=np.float64),
+            atol=1e-12,
+            rtol=0.0,
+        )
+        assert exec_atoms.cell is not None
+        np.testing.assert_allclose(
+            exec_atoms.cell,
+            np.asarray(out[cell_key], dtype=np.float64),
+            atol=1e-12,
+            rtol=0.0,
+        )
+    bad_call = 'xm.load("browser_custom_upload.cif")'
+    assert bad_call not in out["uploadedPySnippet"]
+    assert "xm.AtomsData(" in out["uploadedPySnippet"]
     ast.parse("import xkcd_matchem as xm\n" + out["relaxPyText"])
     assert "xm.relax_structure(" in out["relaxPyText"]
     for line in out["relaxPyText"].splitlines():

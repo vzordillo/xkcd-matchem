@@ -123,6 +123,7 @@ __all__ = [
     "rotation_matrix",
     "set_cell",
     "set_positions",
+    "set_selective_dynamics",
     "standardize_cell",
     "substitute_sites",
     "transform_sites",
@@ -218,6 +219,7 @@ remove_sites = editor.remove_sites
 rotation_matrix = geometry.rotation_matrix
 set_cell = builders.set_cell
 set_positions = editor.set_positions
+set_selective_dynamics = editor.set_selective_dynamics
 standardize_cell = symmetry.standardize_cell
 substitute_sites = builders.substitute_sites
 transform_sites = builders.transform_sites

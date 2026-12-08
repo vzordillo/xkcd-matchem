@@ -48,6 +48,7 @@ __all__ = [
     "atoms_to_dict",
     "remove_sites",
     "set_positions",
+    "set_selective_dynamics",
 ]
 
 atoms_to_dict = _editor_codegen.atoms_to_dict
@@ -321,6 +322,53 @@ def set_positions(
     return builders.clone_atoms(atoms, positions=new_pos, energies={})
 
 
+def set_selective_dynamics(
+    atoms: structure.AtomsData,
+    mask: Sequence[bool] | Sequence[Sequence[bool]] | np.ndarray,
+    *,
+    site_ids: Sequence[int] | None = None,
+    indices: Sequence[int] | None = None,
+) -> structure.AtomsData:
+    """Updates VASP/relaxation ``(Tx, Ty, Tz)`` selective-dynamics flags."""
+    if site_ids is not None and indices is not None:
+        raise exceptions.StructureError(
+            "Pass at most one of 'site_ids' or 'indices' to "
+            "set_selective_dynamics."
+        )
+    n_atoms = len(atoms)
+    base_sd = (
+        np.ones((n_atoms, 3), dtype=bool)
+        if atoms.selective_dynamics is None
+        else atoms.selective_dynamics.copy()
+    )
+    arr = np.asarray(mask, dtype=bool)
+    if site_ids is not None:
+        sel = [
+            builders.resolve_site_index(atoms, int(sid), by_index=False)
+            for sid in site_ids
+        ]
+    elif indices is not None:
+        sel = [
+            builders.resolve_site_index(atoms, int(idx), by_index=True)
+            for idx in indices
+        ]
+    else:
+        sel = list(range(n_atoms))
+    if arr.shape == (3,) or (arr.ndim == 2 and arr.shape == (len(sel), 3)):
+        if sel:
+            base_sd[sel] = arr
+    else:
+        raise exceptions.StructureError(
+            f"Selective dynamics mask shape {arr.shape} incompatible with "
+            f"{len(sel)} selected sites."
+        )
+    return builders.clone_atoms(
+        atoms,
+        selective_dynamics=base_sd,
+        bonds=list(atoms.bonds),
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class EditOperation:
     """Immutable, JSON-serializable record of one structure editing command.
@@ -461,6 +509,21 @@ _OP_HANDLERS: dict[
             site_ids=p.get("site_ids"),
             indices=p.get("indices"),
             fractional=bool(p.get("fractional", False)),
+        ),
+        None,
+    ),
+    "set_selective_dynamics": lambda a, p: (
+        set_selective_dynamics(
+            a,
+            p["mask"]
+            if "mask" in p
+            else p.get("selective_dynamics", [True, True, True]),
+            site_ids=(
+                [int(p["site_id"])]
+                if "site_id" in p and p.get("site_ids") is None
+                else p.get("site_ids")
+            ),
+            indices=p.get("indices"),
         ),
         None,
     ),
@@ -874,6 +937,31 @@ class StructureSession:  # pylint: disable=too-many-public-methods
                 "fractional": bool(fractional),
             },
             summary="Update atomic positions",
+        )
+        return self.apply_operation(op)
+
+    def set_selective_dynamics(
+        self,
+        mask: Sequence[bool] | Sequence[Sequence[bool]] | np.ndarray,
+        *,
+        site_ids: Sequence[int] | None = None,
+        indices: Sequence[int] | None = None,
+    ) -> structure.AtomsData:
+        """Updates ``(Tx, Ty, Tz)`` selective-dynamics flags on sites."""
+        op = EditOperation(
+            op="set_selective_dynamics",
+            params={
+                "mask": _editor_codegen.to_json_safe(
+                    np.asarray(mask, dtype=bool)
+                ),
+                "site_ids": (
+                    None if site_ids is None else [int(x) for x in site_ids]
+                ),
+                "indices": (
+                    None if indices is None else [int(x) for x in indices]
+                ),
+            },
+            summary="Update selective dynamics flags",
         )
         return self.apply_operation(op)
 

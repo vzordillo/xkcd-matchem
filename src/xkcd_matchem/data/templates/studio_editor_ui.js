@@ -318,544 +318,6 @@
     return false;
   }
 
-  // Lightweight standalone FallbackSessionJS used ONLY if studio_editor_session.js isn't bundled yet
-  class FallbackSessionJS {
-    constructor(pristine) {
-      this.pristine = normalizeEditableStruct(pristine);
-      this.current = normalizeEditableStruct(pristine);
-      this.history = [];
-      this.redoStack = [];
-      this._snaps = [normalizeEditableStruct(pristine)];
-      this._redoSnaps = [];
-      this.lastReport = null;
-    }
-    canUndo() { return this.history.length > 0; }
-    canRedo() { return this.redoStack.length > 0; }
-    undo() {
-      if (!this.history.length) return this.current;
-      this.redoStack.push(this.history.pop());
-      this._redoSnaps.push(this._snaps.pop());
-      this.current = normalizeEditableStruct(this._snaps[this._snaps.length - 1]);
-      return this.current;
-    }
-    redo() {
-      if (!this.redoStack.length) return this.current;
-      this.history.push(this.redoStack.pop());
-      const next = this._redoSnaps.pop();
-      this._snaps.push(next);
-      this.current = normalizeEditableStruct(next);
-      return this.current;
-    }
-    reset() {
-      this.history = [];
-      this.redoStack = [];
-      this._snaps = [normalizeEditableStruct(this.pristine)];
-      this._redoSnaps = [];
-      this.current = normalizeEditableStruct(this.pristine);
-      this.lastReport = null;
-      return this.current;
-    }
-    apply(op, params) {
-      const p = JSON.parse(JSON.stringify(params || {}));
-      const cur = normalizeEditableStruct(this.current);
-      let report = null;
-      const nextSid = () => (cur.site_ids.length ? Math.max(...cur.site_ids) + 1 : 0);
-      const findIdx = (sid) => cur.site_ids.findIndex((x) => Number(x) === Number(sid));
-
-      if (op === "add_atom") {
-        const pos = p.fractional && cur.cell ? bridge.matVec3T(cur.cell, p.position) : p.position.slice();
-        const sid = p.site_id !== undefined && p.site_id !== null ? Number(p.site_id) : nextSid();
-        p.site_id = sid;
-        cur.symbols.push(String(p.symbol));
-        cur.positions.push(pos);
-        cur.site_ids.push(sid);
-        if (cur.occupancies || (p.occupancy !== undefined && Math.abs(p.occupancy - 1) > 1e-9)) {
-          if (!cur.occupancies) cur.occupancies = Array(cur.symbols.length - 1).fill(1.0);
-          cur.occupancies.push(Number(p.occupancy ?? 1.0));
-        }
-        if (cur.selective_dynamics || p.selective_dynamics) {
-          if (!cur.selective_dynamics) {
-            cur.selective_dynamics = Array.from({ length: cur.symbols.length - 1 }, () => [true, true, true]);
-          }
-          cur.selective_dynamics.push((p.selective_dynamics || [true, true, true]).map(Boolean));
-        }
-        if (cur.site_species) cur.site_species.push({ [String(p.symbol)]: Number(p.occupancy ?? 1.0) });
-        cur.bonds = [];
-      } else if (op === "duplicate_site") {
-        const idx = findIdx(p.site_id);
-        if (idx < 0) throw new Error(`Site #${p.site_id} not found.`);
-        const off = p.offset || [0.25, 0.25, 0.25];
-        const delta = p.fractional && cur.cell ? bridge.matVec3T(cur.cell, off) : off;
-        return this.apply("add_atom", {
-          symbol: cur.symbols[idx],
-          position: [cur.positions[idx][0] + delta[0], cur.positions[idx][1] + delta[1], cur.positions[idx][2] + delta[2]],
-          fractional: false,
-          occupancy: cur.occupancies ? cur.occupancies[idx] : 1.0,
-        });
-      } else if (op === "remove_sites" || op === "create_vacancy") {
-        const dropSet = new Set(op === "create_vacancy" ? [Number(p.site_id)] : (p.targets || p.site_ids || []).map(Number));
-        const keep = [];
-        cur.site_ids.forEach((sid, i) => { if (!dropSet.has(Number(sid))) keep.push(i); });
-        const sliceArr = (arr) => (Array.isArray(arr) ? keep.map((i) => arr[i]) : null);
-        cur.symbols = sliceArr(cur.symbols);
-        cur.positions = sliceArr(cur.positions);
-        cur.site_ids = sliceArr(cur.site_ids);
-        cur.occupancies = sliceArr(cur.occupancies);
-        cur.site_species = sliceArr(cur.site_species);
-        cur.selective_dynamics = sliceArr(cur.selective_dynamics);
-        cur.atom_labels = sliceArr(cur.atom_labels);
-        cur.charges = sliceArr(cur.charges);
-        cur.velocities = sliceArr(cur.velocities);
-        cur.forces = sliceArr(cur.forces);
-        cur.bonds = [];
-        if (op === "create_vacancy") cur.metadata.defect_info = { kind: "vacancy", site_id: p.site_id };
-      } else if (op === "set_positions") {
-        const sids = p.site_ids || cur.site_ids;
-        sids.forEach((sid, k) => {
-          const idx = findIdx(sid);
-          if (idx >= 0 && p.positions[k]) {
-            cur.positions[idx] = p.fractional && cur.cell
-              ? bridge.matVec3T(cur.cell, p.positions[k])
-              : p.positions[k].slice();
-          }
-        });
-        cur.bonds = [];
-      } else if (op === "set_selective_dynamics") {
-        if (!cur.selective_dynamics) {
-          cur.selective_dynamics = cur.symbols.map(() => [true, true, true]);
-        }
-        const mask = (p.mask || [true, true, true]).map(Boolean);
-        (p.site_ids || []).forEach((sid) => {
-          const idx = findIdx(sid);
-          if (idx >= 0) cur.selective_dynamics[idx] = mask.slice();
-        });
-      } else if (op === "substitute_sites") {
-        const tgt = p.targets;
-        const sym = String(p.new_symbol);
-        if (typeof tgt === "string") {
-          cur.symbols.forEach((s, i) => {
-            if (s === tgt) {
-              cur.symbols[i] = sym;
-              if (cur.site_species) cur.site_species[i] = { [sym]: 1.0 };
-            }
-          });
-        } else if (Array.isArray(tgt)) {
-          const idSet = new Set(tgt.map(Number));
-          cur.site_ids.forEach((sid, i) => {
-            if (idSet.has(Number(sid))) {
-              cur.symbols[i] = sym;
-              if (cur.site_species) cur.site_species[i] = { [sym]: 1.0 };
-            }
-          });
-        }
-        cur.bonds = [];
-      } else if (op === "dope_sublattice") {
-        const host = String(p.target_symbol);
-        const dop = String(p.dopant_symbol);
-        const frac = Math.max(0, Math.min(1, Number(p.fraction) || 0));
-        const candIds = [];
-        cur.symbols.forEach((s, i) => { if (s === host) candIds.push(cur.site_ids[i]); });
-        const nSub = candIds.length;
-        const k = Math.min(nSub, Math.max(0, Math.round(frac * nSub)));
-        let stateRng = (Number(p.seed) || 0) >>> 0;
-        const nextRand = () => {
-          stateRng = (1664525 * stateRng + 1013904223) >>> 0;
-          return stateRng / 4294967296;
-        };
-        const pool = candIds.slice();
-        for (let i = pool.length - 1; i > 0; i--) {
-          const j = Math.floor(nextRand() * (i + 1));
-          const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
-        }
-        const chosen = (p.substituted_site_ids || pool.slice(0, k)).slice().sort((a, b) => a - b);
-        p.substituted_site_ids = chosen;
-        p.deterministic_python_seed = false;
-        const cSet = new Set(chosen);
-        cur.site_ids.forEach((sid, i) => { if (cSet.has(sid)) cur.symbols[i] = dop; });
-        cur.bonds = [];
-        const ach = nSub > 0 ? chosen.length / nSub : 0;
-        let recFactor = 1;
-        if (nSub > 0 && Math.abs(ach - frac) > 0.01) {
-          for (let m = 2; m <= 12; m++) {
-            const km = Math.round(frac * nSub * m);
-            if (Math.abs(km / (nSub * m) - frac) <= 0.01) { recFactor = m; break; }
-          }
-        }
-        report = {
-          target_symbol: host,
-          dopant_symbol: dop,
-          requested_fraction: frac,
-          achieved_fraction: ach,
-          substituted_count: chosen.length,
-          sublattice_size: nSub,
-          concentration_denominator: `${chosen.length}/${nSub}`,
-          substituted_site_ids: chosen,
-          formula: structFormula(cur),
-          recommended_supercell_factor: recFactor > 1 ? recFactor : null,
-        };
-      } else if (op === "set_cell") {
-        const nextCell = p.cell.map((r) => r.map(Number));
-        if (p.scale_atoms && cur.cell) {
-          const inv = bridge.inv3x3(cur.cell);
-          if (inv) {
-            cur.positions = cur.positions.map((pos) => bridge.matVec3T(nextCell, bridge.matVec3T(inv, pos)));
-          }
-        }
-        cur.cell = nextCell;
-        if (!cur.pbc || !(cur.pbc[0] || cur.pbc[1] || cur.pbc[2])) cur.pbc = [true, true, true];
-        cur.bonds = [];
-      } else if (op === "make_supercell") {
-        if (!cur.cell) throw new Error("make_supercell requires a periodic unit cell.");
-        const M = Array.isArray(p.matrix[0])
-          ? p.matrix
-          : [[p.matrix[0], 0, 0], [0, p.matrix[1], 0], [0, 0, p.matrix[2]]];
-        const detM = Math.round(Math.abs(det3(M)));
-        if (detM < 1) throw new Error("Supercell matrix must have non-zero integer determinant.");
-        const newCell = [
-          bridge.matVec3T(cur.cell, M[0]),
-          bridge.matVec3T(cur.cell, M[1]),
-          bridge.matVec3T(cur.cell, M[2]),
-        ];
-        const invNew = bridge.inv3x3(newCell);
-        const corners = [];
-        for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) for (let c = 0; c <= 1; c++) {
-          corners.push([
-            a * M[0][0] + b * M[1][0] + c * M[2][0],
-            a * M[0][1] + b * M[1][1] + c * M[2][1],
-            a * M[0][2] + b * M[1][2] + c * M[2][2],
-          ]);
-        }
-        const lo = [0, 1, 2].map((d) => Math.floor(Math.min(...corners.map((c) => c[d]))) - 1);
-        const hi = [0, 1, 2].map((d) => Math.ceil(Math.max(...corners.map((c) => c[d]))) + 1);
-        const latPts = [];
-        for (let i = lo[0]; i <= hi[0]; i++) {
-          for (let j = lo[1]; j <= hi[1]; j++) {
-            for (let k = lo[2]; k <= hi[2]; k++) {
-              const cart = bridge.matVec3T(cur.cell, [i, j, k]);
-              const f = bridge.matVec3T(invNew, cart);
-              if (f.every((v) => v >= -1e-8 && v < 1.0 - 1e-8)) {
-                if (!latPts.some((q) => f.every((v, ax) => Math.abs(v - q.f[ax]) < 1e-6))) {
-                  latPts.push({ ijk: [i, j, k], cart, f });
-                }
-              }
-            }
-          }
-        }
-        const syms = [], pos = [];
-        latPts.slice(0, detM).forEach((lp) => {
-          for (let a = 0; a < cur.symbols.length; a++) {
-            syms.push(cur.symbols[a]);
-            pos.push([
-              cur.positions[a][0] + lp.cart[0],
-              cur.positions[a][1] + lp.cart[1],
-              cur.positions[a][2] + lp.cart[2],
-            ]);
-          }
-        });
-        cur.symbols = syms;
-        cur.positions = pos;
-        cur.cell = newCell;
-        cur.site_ids = syms.map((_, i) => i);
-        cur.occupancies = null;
-        cur.site_species = null;
-        cur.selective_dynamics = null;
-        cur.bonds = [];
-      } else if (op === "apply_strain") {
-        if (!cur.cell) throw new Error("apply_strain requires a unit cell.");
-        const s = p.strain;
-        const eps = Array.isArray(s[0])
-          ? s
-          : [
-              [s[0], 0.5 * s[5], 0.5 * s[4]],
-              [0.5 * s[5], s[1], 0.5 * s[3]],
-              [0.5 * s[4], 0.5 * s[3], s[2]],
-            ];
-        const F = [[1 + eps[0][0], eps[0][1], eps[0][2]], [eps[1][0], 1 + eps[1][1], eps[1][2]], [eps[2][0], eps[2][1], 1 + eps[2][2]]];
-        const applyF = (v) => [
-          v[0] * F[0][0] + v[1] * F[1][0] + v[2] * F[2][0],
-          v[0] * F[0][1] + v[1] * F[1][1] + v[2] * F[2][1],
-          v[0] * F[0][2] + v[1] * F[1][2] + v[2] * F[2][2],
-        ];
-        cur.cell = cur.cell.map(applyF);
-        cur.positions = cur.positions.map(applyF);
-        cur.bonds = [];
-      } else if (op === "transform_sites") {
-        const sids = p.site_ids && p.site_ids.length ? new Set(p.site_ids.map(Number)) : null;
-        const idxs = [];
-        cur.site_ids.forEach((sid, i) => { if (!sids || sids.has(sid)) idxs.push(i); });
-        const tr = p.translation || [0, 0, 0];
-        const ang = (Number(p.rotation_deg) || 0) * DEG2RAD;
-        let piv = [0, 0, 0];
-        if (Array.isArray(p.pivot)) piv = p.pivot;
-        else if (p.pivot !== "origin" && idxs.length) {
-          idxs.forEach((i) => { piv[0] += cur.positions[i][0]; piv[1] += cur.positions[i][1]; piv[2] += cur.positions[i][2]; });
-          piv = piv.map((v) => v / idxs.length);
-        }
-        const axRaw = p.axis || [0, 0, 1];
-        const axLen = bridge.norm3(axRaw) || 1;
-        const kAx = axRaw.map((v) => v / axLen);
-        idxs.forEach((i) => {
-          let r = [cur.positions[i][0] - piv[0], cur.positions[i][1] - piv[1], cur.positions[i][2] - piv[2]];
-          if (Math.abs(ang) > 1e-12) {
-            const c = Math.cos(ang), s = Math.sin(ang);
-            const kxr = bridge.cross3(kAx, r);
-            const kdr = bridge.dot3(kAx, r);
-            r = [
-              r[0] * c + kxr[0] * s + kAx[0] * kdr * (1 - c),
-              r[1] * c + kxr[1] * s + kAx[1] * kdr * (1 - c),
-              r[2] * c + kxr[2] * s + kAx[2] * kdr * (1 - c),
-            ];
-          }
-          cur.positions[i] = [r[0] + piv[0] + tr[0], r[1] + piv[1] + tr[1], r[2] + piv[2] + tr[2]];
-        });
-        cur.bonds = [];
-      } else if (op === "wrap_positions" && cur.cell) {
-        const inv = bridge.inv3x3(cur.cell);
-        if (inv) {
-          cur.positions = cur.positions.map((pos) => {
-            const f = bridge.matVec3T(inv, pos);
-            for (let ax = 0; ax < 3; ax++) if (cur.pbc[ax]) f[ax] = ((f[ax] % 1) + 1) % 1;
-            return bridge.matVec3T(cur.cell, f);
-          });
-        }
-      } else if (op === "center_in_cell" && cur.cell) {
-        const inv = bridge.inv3x3(cur.cell);
-        if (inv && cur.positions.length) {
-          const fracs = cur.positions.map((pos) => bridge.matVec3T(inv, pos));
-          for (let ax = 0; ax < 3; ax++) {
-            if (!cur.pbc[ax]) continue;
-            const fs = fracs.map((f) => ((f[ax] % 1) + 1) % 1).sort((a, b) => a - b);
-            let bestK = 0, bestGap = -1;
-            for (let k = 0; k < fs.length; k++) {
-              const gap = (k + 1 < fs.length ? fs[k + 1] : fs[0] + 1) - fs[k];
-              if (gap > bestGap) { bestGap = gap; bestK = k; }
-            }
-            const sh = -(((fs[bestK] + 0.5 * bestGap) % 1 + 1) % 1);
-            fracs.forEach((f) => { f[ax] = (((f[ax] + sh) % 1) + 1) % 1; });
-          }
-          cur.positions = fracs.map((f) => bridge.matVec3T(cur.cell, f));
-        }
-      } else if (op === "create_antisite") {
-        const idx = findIdx(p.site_id);
-        if (idx < 0) throw new Error(`Site #${p.site_id} not found.`);
-        if (p.swap_site_id !== undefined && p.swap_site_id !== null) {
-          const idx2 = findIdx(p.swap_site_id);
-          if (idx2 < 0) throw new Error(`Swap site #${p.swap_site_id} not found.`);
-          const tmp = cur.symbols[idx]; cur.symbols[idx] = cur.symbols[idx2]; cur.symbols[idx2] = tmp;
-        } else {
-          cur.symbols[idx] = String(p.new_symbol);
-        }
-        cur.bonds = [];
-      } else if (op === "create_interstitial") {
-        const cands = findInterstitialCandidates(cur);
-        let pos = Array.isArray(p.position)
-          ? (p.fractional && cur.cell ? bridge.matVec3T(cur.cell, p.position) : p.position.slice())
-          : (cands[p.rank || 0] ? cands[p.rank || 0].position : [0.5, 0.5, 0.5]);
-        return this.apply("add_atom", { symbol: p.symbol, position: pos, fractional: false });
-      } else if (op === "create_defect_complex") {
-        for (const step of (p.steps || [])) {
-          if (step.kind === "vacancy") {
-            const idx = findIdx(step.site_id);
-            if (idx >= 0) {
-              cur.symbols.splice(idx, 1);
-              cur.positions.splice(idx, 1);
-              cur.site_ids.splice(idx, 1);
-            }
-          } else if (step.kind === "antisite" || step.kind === "substitute") {
-            const idx = findIdx(step.site_id);
-            if (idx >= 0) cur.symbols[idx] = String(step.new_symbol || step.symbol);
-          } else if (step.kind === "interstitial") {
-            const pos = step.fractional && cur.cell
-              ? bridge.matVec3T(cur.cell, step.position)
-              : (Array.isArray(step.position) ? step.position : [0.5, 0.5, 0.5]);
-            cur.symbols.push(String(step.symbol));
-            cur.positions.push(pos.slice());
-            cur.site_ids.push(nextSid());
-          }
-        }
-        cur.bonds = [];
-      } else if (
-        op === "build_slab" ||
-        op === "create_stacking_fault" ||
-        op === "build_mirror_twin_boundary"
-      ) {
-        if (!cur.cell) throw new Error(`${op} requires a periodic crystal.`);
-        const layers = Math.max(2, Number(p.layers || p.layers_per_grain || 4));
-        const vac = Math.max(2.0, Number(p.vacuum || 12.0));
-        const mode = p.mode === "schematic" ? "schematic" : "atomistic";
-        const cVec = cur.cell[2];
-        const cLen = bridge.norm3(cVec) || 4.0;
-        const cHat = cVec.map((v) => v / cLen);
-        const syms = [], pos = [];
-        const fShift = p.fault_shift || [0, 0];
-        for (let l = 0; l < layers; l++) {
-          const slip = (op === "create_stacking_fault" && l >= Math.floor(layers / 2))
-            ? (mode === "schematic" ? 1.5 : 1.0)
-            : 0.0;
-          const sh = [
-            l * cur.cell[2][0] + slip * (fShift[0] * cur.cell[0][0] + fShift[1] * cur.cell[1][0]),
-            l * cur.cell[2][1] + slip * (fShift[0] * cur.cell[0][1] + fShift[1] * cur.cell[1][1]),
-            l * cur.cell[2][2] + slip * (fShift[0] * cur.cell[0][2] + fShift[1] * cur.cell[1][2]),
-          ];
-          for (let i = 0; i < cur.symbols.length; i++) {
-            syms.push(cur.symbols[i]);
-            pos.push([
-              cur.positions[i][0] + sh[0] + 0.5 * vac * cHat[0],
-              cur.positions[i][1] + sh[1] + 0.5 * vac * cHat[1],
-              cur.positions[i][2] + sh[2] + 0.5 * vac * cHat[2],
-            ]);
-          }
-        }
-        cur.symbols = syms;
-        cur.positions = pos;
-        cur.cell = [
-          cur.cell[0].slice(),
-          cur.cell[1].slice(),
-          [layers * cVec[0] + vac * cHat[0], layers * cVec[1] + vac * cHat[1], layers * cVec[2] + vac * cHat[2]],
-        ];
-        cur.pbc = [true, true, false];
-        cur.site_ids = syms.map((_, i) => i);
-        cur.metadata.representation_mode = mode;
-        cur.metadata.hkl = p.hkl || [0, 0, 1];
-        cur.metadata.vacuum = vac;
-        cur.bonds = [];
-      } else if (op === "build_coherent_interface") {
-        const top = normalizeEditableStruct(p.top_slab);
-        const gap = Number(p.interface_gap ?? 2.2);
-        const vac = Number(p.vacuum ?? 12.0);
-        const mode = p.mode === "schematic" ? "schematic" : "atomistic";
-        const zMaxBot = Math.max(...cur.positions.map((r) => r[2]), 0);
-        const zMinTop = Math.min(...top.positions.map((r) => r[2]), 0);
-        const dz = zMaxBot + gap - zMinTop;
-        let topPos = top.positions.map((r) => [r[0], r[1], r[2] + dz]);
-        if (p.strain_top && cur.cell && top.cell) {
-          const invT = bridge.inv3x3(top.cell);
-          if (invT) {
-            topPos = top.positions.map((r) => {
-              const f = bridge.matVec3T(invT, r);
-              const strained = bridge.matVec3T(cur.cell, [f[0], f[1], 0]);
-              return [strained[0], strained[1], r[2] + dz];
-            });
-          }
-        }
-        cur.symbols = cur.symbols.concat(top.symbols);
-        cur.positions = cur.positions.concat(topPos);
-        const zSpan = Math.max(...cur.positions.map((r) => r[2])) - Math.min(...cur.positions.map((r) => r[2]));
-        if (cur.cell) {
-          cur.cell = [cur.cell[0].slice(), cur.cell[1].slice(), [0, 0, zSpan + vac]];
-        }
-        cur.pbc = [true, true, false];
-        cur.site_ids = cur.symbols.map((_, i) => i);
-        cur.metadata.representation_mode = mode;
-        cur.bonds = [];
-      } else if (op === "apply_dislocation_field") {
-        const bVec = p.burgers_vector || [0, 0, 2.5];
-        const nu = Number(p.poisson_ratio ?? 0.3);
-        const mode = p.mode === "schematic" ? "schematic" : "atomistic";
-        const amp = mode === "schematic" ? 1.6 : 1.0;
-        const cx = cur.positions.reduce((s, r) => s + r[0], 0) / Math.max(cur.positions.length, 1);
-        const cy = cur.positions.reduce((s, r) => s + r[1], 0) / Math.max(cur.positions.length, 1);
-        cur.positions = cur.positions.map((r) => {
-          const dx = r[0] - cx + 1e-6, dy = r[1] - cy + 1e-6;
-          const th = Math.atan2(dy, dx);
-          if (p.kind === "edge") {
-            const bMag = bridge.norm3(bVec) || 2.5;
-            const r2 = dx * dx + dy * dy + 1e-6;
-            const ux = (bMag / (2 * Math.PI)) * (th + (dx * dy) / (2 * (1 - nu) * r2));
-            const uy = -(bMag / (2 * Math.PI)) * (((1 - 2 * nu) / (4 * (1 - nu))) * Math.log(r2) + (dx * dx - dy * dy) / (4 * (1 - nu) * r2));
-            return [r[0] + amp * ux, r[1] + amp * uy, r[2]];
-          }
-          const f = (amp * th) / (2 * Math.PI);
-          return [r[0] + f * bVec[0], r[1] + f * bVec[1], r[2] + f * bVec[2]];
-        });
-        cur.pbc = [false, false, Boolean(cur.cell)];
-        cur.metadata.representation_mode = mode;
-        cur.metadata.defect_warnings = ["Lateral PBC disabled across Volterra branch cut."];
-        cur.bonds = [];
-      } else if (op === "realize_disordered_supercell") {
-        const sc = p.supercell || [2, 2, 2];
-        this.apply("make_supercell", { matrix: sc });
-        this.history.pop();
-        this._snaps.pop();
-        const expanded = normalizeEditableStruct(this.current);
-        expanded.occupancies = null;
-        expanded.site_species = null;
-        Object.assign(cur, expanded);
-        report = {
-          achieved_formula: structFormula(cur),
-          final_atom_count: cur.symbols.length,
-          removed_vacancy_count: 0,
-          denominator_error: 0.0,
-          notes: ["Collapsed site disorder onto integer supercell configuration."],
-        };
-      } else if (op === "niggli_reduce" || op === "find_primitive_cell" || op === "standardize_cell") {
-        const io = getCrystIO();
-        let next = cur;
-        if (io) {
-          if (op === "niggli_reduce" && typeof io.niggliReduceJS === "function") next = io.niggliReduceJS(cur);
-          else if (op === "find_primitive_cell" && typeof io.findPrimitiveCellJS === "function") next = io.findPrimitiveCellJS(cur);
-          else if (op === "standardize_cell" && typeof io.standardizeCellJS === "function") next = io.standardizeCellJS(cur, p);
-        }
-        Object.assign(cur, normalizeEditableStruct(next));
-      }
-
-      this.history.push({ op, params: p, summary: `${op}` });
-      this.redoStack = [];
-      this._redoSnaps = [];
-      this._snaps.push(normalizeEditableStruct(cur));
-      this.current = normalizeEditableStruct(cur);
-      this.lastReport = report;
-      return this.current;
-    }
-    diffSummary() {
-      const pForm = structFormula(this.pristine);
-      const cForm = structFormula(this.current);
-      const pVol = cellVolume(this.pristine.cell) || 0;
-      const cVol = cellVolume(this.current.cell) || 0;
-      const pMap = new Map();
-      this.pristine.site_ids.forEach((id, i) => pMap.set(id, { sym: this.pristine.symbols[i], pos: this.pristine.positions[i] }));
-      const cSet = new Set(this.current.site_ids);
-      const added = [], modified = [], removed = [];
-      this.current.site_ids.forEach((id, i) => {
-        if (!pMap.has(id)) added.push(id);
-        else {
-          const ref = pMap.get(id);
-          const d = Math.hypot(
-            this.current.positions[i][0] - ref.pos[0],
-            this.current.positions[i][1] - ref.pos[1],
-            this.current.positions[i][2] - ref.pos[2]
-          );
-          if (ref.sym !== this.current.symbols[i] || d > 1e-6) modified.push(id);
-        }
-      });
-      this.pristine.site_ids.forEach((id) => { if (!cSet.has(id)) removed.push(id); });
-      return {
-        pristineFormula: pForm,
-        currentFormula: cForm,
-        deltaAtomCount: this.current.symbols.length - this.pristine.symbols.length,
-        pristineVolume: pVol,
-        currentVolume: cVol,
-        deltaVolume: cVol - pVol,
-        addedSiteIds: added,
-        removedSiteIds: removed,
-        modifiedSiteIds: modified,
-        operationCount: this.history.length,
-      };
-    }
-    toDict() {
-      return {
-        schema_version: "1.0",
-        pristine_atoms: normalizeEditableStruct(this.pristine),
-        current_atoms: normalizeEditableStruct(this.current),
-        operations: JSON.parse(JSON.stringify(this.history)),
-        redo_operations: JSON.parse(JSON.stringify(this.redoStack)),
-      };
-    }
-    toJSON() {
-      return JSON.stringify(this.toDict(), null, 2);
-    }
-  }
-
   function createSessionForStruct(structObj) {
     const clean = normalizeEditableStruct(structObj);
     const mod = getEditorSessionMod();
@@ -863,7 +325,7 @@
     if (mod && typeof mod.StructureSessionJS === "function") {
       return new mod.StructureSessionJS(clean);
     }
-    return new FallbackSessionJS(clean);
+    throw new Error("XMEditorSession is required for StructureSessionJS.");
   }
 
   function restoreSessionFromJSON(jsonText) {
@@ -936,38 +398,13 @@
         // Fallback below on degenerate cells.
       }
     }
-    // Metric neighbor-signature fallback when XMCrystIO is not loaded
-    const sigs = st.symbols.map((sym, i) => {
-      const dists = [];
-      for (let j = 0; j < st.symbols.length; j++) {
-        if (i === j) continue;
-        const dr = [
-          st.positions[j][0] - st.positions[i][0],
-          st.positions[j][1] - st.positions[i][1],
-          st.positions[j][2] - st.positions[i][2],
-        ];
-        const dv = minimumImageVec(st.cell, st.pbc, dr);
-        const d = bridge.norm3(dv);
-        if (d < 4.5) dists.push(`${st.symbols[j]}:${d.toFixed(2)}`);
-      }
-      dists.sort();
-      return `${sym}|${dists.slice(0, 8).join(",")}`;
-    });
-    const firstBySig = new Map();
-    const eq = sigs.map((sg, i) => {
-      if (!firstBySig.has(sg)) firstBySig.set(sg, i);
-      return firstBySig.get(sg);
-    });
-    const counts = new Map();
-    eq.forEach((rep) => counts.set(rep, (counts.get(rep) || 0) + 1));
-    const mult = eq.map((rep) => counts.get(rep) || 1);
     return {
       crystalSystem: st.cell ? "periodic" : "aperiodic",
       pointGroup: "1",
       spaceGroupNumber: (st.metadata && st.metadata.space_group_number) || null,
       spaceGroupSymbol: (st.metadata && st.metadata.space_group) || (st.cell ? "P 1" : "C1"),
-      equivalentAtoms: eq,
-      siteMultiplicities: mult,
+      equivalentAtoms: st.symbols.map((_, i) => i),
+      siteMultiplicities: st.symbols.map(() => 1),
     };
   }
 
@@ -977,53 +414,7 @@
       const out = mod.findInterstitialSitesJS(st, { max_sites: 8, grid_spacing: 0.45 });
       if (Array.isArray(out)) return out;
     }
-    if (!st.cell || !st.positions.length) return [];
-    const gridN = 6;
-    const raw = [];
-    for (let ia = 0; ia < gridN; ia++) {
-      for (let ib = 0; ib < gridN; ib++) {
-        for (let ic = 0; ic < gridN; ic++) {
-          const f = [(ia + 0.5) / gridN, (ib + 0.5) / gridN, (ic + 0.5) / gridN];
-          const cart = bridge.matVec3T(st.cell, f);
-          const dists = st.positions.map((p, idx) => {
-            const dv = minimumImageVec(st.cell, st.pbc, [p[0] - cart[0], p[1] - cart[1], p[2] - cart[2]]);
-            const rCov = (elemTable[st.symbols[idx]] || { cov: 0.77 }).cov;
-            const d = bridge.norm3(dv);
-            return { d, voidR: d - rCov };
-          }).sort((a, b) => a.d - b.d);
-          const d0 = dists[0].d;
-          if (d0 < 0.8) continue;
-          const cn = dists.filter((x) => x.d <= d0 * 1.18).length;
-          const geom = cn === 6 ? "octahedral" : cn === 4 ? "tetrahedral" : "general";
-          raw.push({
-            position: cart,
-            fractional_position: f,
-            nearest_distance: d0,
-            void_radius: Math.max(0.1, dists[0].voidR),
-            coordination_number: cn,
-            geometry: geom,
-          });
-        }
-      }
-    }
-    raw.sort((a, b) => b.void_radius - a.void_radius);
-    const dedup = [];
-    for (const c of raw) {
-      const minSep = Math.max(0.25, 0.42 * c.nearest_distance);
-      const clash = dedup.some((prev) => {
-        const dv = minimumImageVec(st.cell, st.pbc, [
-          prev.position[0] - c.position[0],
-          prev.position[1] - c.position[1],
-          prev.position[2] - c.position[2],
-        ]);
-        return bridge.norm3(dv) < minSep;
-      });
-      if (!clash) {
-        dedup.push(Object.assign({ rank: dedup.length }, c));
-        if (dedup.length >= 8) break;
-      }
-    }
-    return dedup;
+    return [];
   }
 
   function validateCurrentStructure(st, refSt) {
@@ -1055,57 +446,7 @@
         };
       }
     }
-    const n = st.symbols.length;
-    let minD = Infinity;
-    const clashes = [];
-    const dups = [];
-    for (let i = 0; i < n; i++) {
-      const ri = (elemTable[st.symbols[i]] || { cov: 0.77 }).cov;
-      for (let j = i + 1; j < n; j++) {
-        const rj = (elemTable[st.symbols[j]] || { cov: 0.77 }).cov;
-        const dv = minimumImageVec(st.cell, st.pbc, [
-          st.positions[j][0] - st.positions[i][0],
-          st.positions[j][1] - st.positions[i][1],
-          st.positions[j][2] - st.positions[i][2],
-        ]);
-        const d = bridge.norm3(dv);
-        if (d < minD) minD = d;
-        if (d < 1e-3) {
-          dups.push([i, j, d]);
-          clashes.push([i, j, d]);
-        } else if (d < 0.70 * (ri + rj)) {
-          clashes.push([i, j, d]);
-        }
-      }
-    }
-    const ws = wignerSeitzDiam(st.cell, st.pbc);
-    const pbcWarn = ws !== null && ws < 8.0;
-    const partial = hasUnresolvedDisorderStruct(st);
-    const repMode = String((st.metadata && st.metadata.representation_mode) || "atomistic");
-    const warnings = [];
-    if (dups.length) warnings.push(`Detected ${dups.length} overlapping site pair(s) (< 1e-3 Å).`);
-    if (clashes.length) warnings.push(`Detected ${clashes.length} covalent clash pair(s) (< 0.70 * sum r_cov).`);
-    if (pbcWarn) warnings.push(`Wigner-Seitz periodic self-image diameter (${ws.toFixed(2)} Å) is < 8.00 Å.`);
-    if (partial) warnings.push("Structure has unresolved partial occupancy / site disorder; realize an explicit supercell before DFT/MD export.");
-    if (repMode === "schematic") warnings.push("Structure is in 'schematic' illustration mode, not physical relaxed DFT coordinates.");
-    if (st.metadata && st.metadata.polar_surface_warning) warnings.push("Slab carries an out-of-plane Tasker polar dipole warning.");
-    for (const w of ((st.metadata && st.metadata.defect_warnings) || [])) warnings.push(String(w));
-    return {
-      isValid: clashes.length === 0 && dups.length === 0,
-      atomCount: n,
-      formula: structFormula(st),
-      volume: cellVolume(st.cell),
-      minDistance: Number.isFinite(minD) ? minD : (ws !== null ? ws : null),
-      clashingPairs: clashes,
-      duplicatePairs: dups,
-      wsDiameter: ws,
-      periodicImageWarning: pbcWarn,
-      hasPartialOccupancy: partial,
-      representationMode: repMode,
-      warnings,
-      disclaimer:
-        "Geometric validation checks interatomic distances, periodic self-image separation, and occupancy completeness only; it does NOT establish thermodynamic stability, electronic convergence, or force relaxation.",
-    };
+    throw new Error("XMCrystIO.validateStructureJS is required.");
   }
 
   function assessFidelity(st, fmt, allowDisorder) {
@@ -1126,69 +467,7 @@
         };
       }
     }
-    const f = String(fmt).toLowerCase();
-    const isSchem = Boolean(st.metadata && st.metadata.representation_mode === "schematic");
-    const hasDis = hasUnresolvedDisorderStruct(st);
-    const strictFmt = f === "poscar" || f === "xyz" || f === "extxyz";
-    let canExport = true;
-    let blockReason = "";
-    if (isSchem && strictFmt && !allowDisorder) {
-      canExport = false;
-      blockReason = "Schematic defect illustrations cannot be exported as physical DFT/MD coordinates unless explicitly overridden.";
-    } else if (hasDis && strictFmt && !allowDisorder) {
-      canExport = false;
-      blockReason = "Structure has unresolved partial occupancies / co-occupied site_species; realize an explicit disordered supercell first (or export CIF / Session JSON).";
-    }
-    const preserved = ["symbols", "positions"];
-    const dropped = [];
-    const warnings = [];
-    if (st.cell) {
-      if (f === "xyz") { dropped.push("cell"); warnings.push("Standard XYZ drops periodic unit-cell vectors (use extXYZ or CIF/POSCAR)."); }
-      else preserved.push("cell");
-    }
-    if (st.selective_dynamics) {
-      if (f === "poscar" || f === "extxyz" || f === "session") preserved.push("selective_dynamics");
-      else { dropped.push("selective_dynamics"); warnings.push(`${f.toUpperCase()} does not preserve Selective dynamics flags.`); }
-    }
-    if (hasDis) {
-      if (f === "cif" || f === "session") preserved.push("occupancies/site_species");
-      else { dropped.push("site_species"); warnings.push(`${f.toUpperCase()} collapses fractional site disorder to majority species.`); }
-    }
-    if (st.charges) {
-      if (f === "extxyz" || f === "session") preserved.push("charges");
-      else dropped.push("charges");
-    }
-    if (st.forces) {
-      if (f === "extxyz" || f === "session") preserved.push("forces");
-      else dropped.push("forces");
-    }
-    let reordered = false;
-    if (f === "poscar") {
-      let blocks = 0;
-      for (let i = 1; i < st.symbols.length; i++) {
-        if (st.symbols[i] !== st.symbols[i - 1] && st.symbols.slice(0, i).includes(st.symbols[i])) {
-          reordered = true;
-          blocks++;
-        }
-      }
-      if (reordered && blocks > 0) {
-        warnings.push("POSCAR groups atoms by chemical species, permuting atom indices (persistent site_ids recorded in Session JSON).");
-      }
-    }
-    if (dropped.length) {
-      warnings.push(`Dropped populated fields in ${f.toUpperCase()}: ${dropped.join(", ")}.`);
-    }
-    return {
-      canExport,
-      blockReason,
-      targetFormat: f,
-      preservedFields: preserved,
-      droppedFields: dropped,
-      reorderedSites: reordered,
-      hasUnresolvedDisorder: hasDis,
-      isSchematic: isSchem,
-      warnings,
-    };
+    throw new Error("XMCrystIO.assessExportFidelityJS is required.");
   }
 
   function exportStructureString(st, fmt, allowDisorder) {
@@ -1204,107 +483,7 @@
         extended: f === "extxyz",
       });
     }
-    if (f === "cif") {
-      if (io && typeof io.writeCIFJS === "function") return io.writeCIFJS(st);
-      const cell = st.cell || [[20, 0, 0], [0, 20, 0], [0, 0, 20]];
-      const [a, b, c, al, be, ga] = cellToCellpar(cell);
-      const inv = bridge.inv3x3(cell) || [[0.05, 0, 0], [0, 0.05, 0], [0, 0, 0.05]];
-      const lines = [
-        `data_${(st.name || "structure").replace(/\s+/g, "_")}`,
-        `_cell_length_a    ${a.toFixed(6)}`,
-        `_cell_length_b    ${b.toFixed(6)}`,
-        `_cell_length_c    ${c.toFixed(6)}`,
-        `_cell_angle_alpha ${al.toFixed(6)}`,
-        `_cell_angle_beta  ${be.toFixed(6)}`,
-        `_cell_angle_gamma ${ga.toFixed(6)}`,
-        "_space_group_name_H-M_alt 'P 1'",
-        "_space_group_IT_number 1",
-        "loop_",
-        "  _atom_site_label",
-        "  _atom_site_type_symbol",
-        "  _atom_site_fract_x",
-        "  _atom_site_fract_y",
-        "  _atom_site_fract_z",
-        "  _atom_site_occupancy",
-      ];
-      let rowIdx = 1;
-      st.symbols.forEach((sym, i) => {
-        const frac = bridge.matVec3T(inv, st.positions[i]);
-        const sp = st.site_species && st.site_species[i];
-        const entries = sp && Object.keys(sp).length
-          ? Object.entries(sp)
-          : [[sym, st.occupancies ? st.occupancies[i] : 1.0]];
-        for (const [elSym, occ] of entries) {
-          lines.push(
-            `  ${elSym}${rowIdx++} ${elSym} ${frac[0].toFixed(8)} ${frac[1].toFixed(8)} ${frac[2].toFixed(8)} ${Number(occ).toFixed(4)}`
-          );
-        }
-      });
-      return lines.join("\n") + "\n";
-    }
-    if (f === "poscar") {
-      if (io && typeof io.writePOSCARJS === "function") {
-        return io.writePOSCARJS(st, { allowDisorder: Boolean(allowDisorder) });
-      }
-      const cell = st.cell || [[20, 0, 0], [0, 20, 0], [0, 0, 20]];
-      const orderSyms = [];
-      st.symbols.forEach((s) => { if (!orderSyms.includes(s)) orderSyms.push(s); });
-      const grouped = [];
-      const counts = orderSyms.map((sym) => {
-        let cnt = 0;
-        st.symbols.forEach((s, idx) => {
-          if (s === sym) { grouped.push(idx); cnt++; }
-        });
-        return cnt;
-      });
-      const lines = [
-        st.name || structFormula(st),
-        "1.0000000000",
-        ...cell.map((r) => `  ${r[0].toFixed(10)} ${r[1].toFixed(10)} ${r[2].toFixed(10)}`),
-        `  ${orderSyms.join(" ")}`,
-        `  ${counts.join(" ")}`,
-      ];
-      if (st.selective_dynamics) lines.push("Selective dynamics");
-      lines.push("Cartesian");
-      for (const idx of grouped) {
-        const p = st.positions[idx];
-        const sd = st.selective_dynamics
-          ? ` ${st.selective_dynamics[idx].map((b) => (b ? "T" : "F")).join(" ")}`
-          : "";
-        lines.push(`  ${p[0].toFixed(10)} ${p[1].toFixed(10)} ${p[2].toFixed(10)}${sd}`);
-      }
-      return lines.join("\n") + "\n";
-    }
-    if (io && typeof io.writeXYZJS === "function") {
-      return io.writeXYZJS(st, { extended: f === "extxyz" });
-    }
-    const ext = f === "extxyz";
-    let header = st.name || structFormula(st);
-    if (ext) {
-      const parts = [];
-      if (st.cell) {
-        const flat = [...st.cell[0], ...st.cell[1], ...st.cell[2]].map((v) => v.toFixed(8)).join(" ");
-        parts.push(`Lattice="${flat}"`);
-      }
-      parts.push(`pbc="${(st.pbc || [false, false, false]).map((b) => (b ? "T" : "F")).join(" ")}"`);
-      let propSpec = "Properties=species:S:1:pos:R:3:site_id:I:1";
-      if (st.selective_dynamics) propSpec += ":move_mask:I:3";
-      parts.push(propSpec);
-      header = parts.join(" ");
-    }
-    const lines = [String(st.symbols.length), header];
-    st.symbols.forEach((sym, i) => {
-      const p = st.positions[i];
-      let row = `${sym} ${p[0].toFixed(10)} ${p[1].toFixed(10)} ${p[2].toFixed(10)}`;
-      if (ext) {
-        row += ` ${st.site_ids[i]}`;
-        if (st.selective_dynamics) {
-          row += ` ${st.selective_dynamics[i].map((b) => (b ? 1 : 0)).join(" ")}`;
-        }
-      }
-      lines.push(row);
-    });
-    return lines.join("\n") + "\n";
+    throw new Error("XMCrystIO.exportStructureTextJS is required.");
   }
 
   function parseCubeTextJS(name, text) {
@@ -1418,6 +597,7 @@
   };
 
   let activeSession = createSessionForStruct(bridge.getBaseData());
+  let activeSessionFrameIdx = Number((bridge.getState() && bridge.getState().frameIdx) || 0);
   let lastValidationReport = validateCurrentStructure(sessionCurrent(activeSession), sessionPristine(activeSession));
   let lastDopingReport = null;
   let lastDisorderReport = null;
@@ -1425,7 +605,6 @@
 
   function buildRelaxationSnippetText() {
     const mod = getEditorSessionMod();
-    const cur = sessionCurrent(activeSession);
     const fixedIds = uiState.relaxFreezeSelected && uiState.selectedSiteIds.length
       ? uiState.selectedSiteIds.slice()
       : [];
@@ -1439,40 +618,35 @@
         fix_site_ids: fixedIds,
       });
     }
-    const calcLines = uiState.relaxCalc === "mace"
-      ? ["from mace.calculators import mace_mp", 'calc = mace_mp(model="medium", device="cpu")']
-      : uiState.relaxCalc === "chgnet"
-      ? ["from chgnet.model import CHGNetCalculator", "calc = CHGNetCalculator()"]
-      : uiState.relaxCalc === "sevennet"
-      ? ["from sevenn.sevennet_calculator import SevenNetCalculator", "calc = SevenNetCalculator()"]
-      : ["from ase.calculators.emt import EMT", "calc = EMT()"];
-    const args = [
-      "atoms",
-      "calculator=calc",
-      `optimizer=${JSON.stringify(uiState.relaxOpt)}`,
-      `fmax=${Number(uiState.relaxFmax).toFixed(3)}`,
-      `steps=${Math.max(1, Math.round(uiState.relaxSteps))}`,
-    ];
-    if (fixedIds.length) args.push(`fix_site_ids=[${fixedIds.join(", ")}]`);
-    if (uiState.relaxCell && cur.cell) args.push("relax_cell=True");
-    return [
-      "# Browser structure edits are unrelaxed geometric constructions.",
-      "# Opt-in relaxation via ASE / MLIP calculator (pip install 'xkcd-matchem[ase]'):",
-      ...calcLines,
-      "relaxed_atoms, relax_report = xm.relax_structure(",
-      ...args.map((a) => `    ${a},`),
-      ")",
-    ].join("\n");
+    throw new Error("XMEditorSession.buildRelaxationPythonSnippetJS is required.");
   }
 
   function buildEditorPythonSnippet(forceSessionEmit) {
     const hist = sessionHistory(activeSession);
-    if (!forceSessionEmit && hist.length === 0 && !uiState.appendRelaxToSnippet) {
+    const smp = bridge.getCurrentSample() || {};
+    const isUploaded = Boolean(smp.is_uploaded);
+    if (!forceSessionEmit && !isUploaded && hist.length === 0 && !uiState.appendRelaxToSnippet) {
       return null;
     }
-    const smp = bridge.getCurrentSample() || {};
     const st = bridge.getState();
-    const srcExpr = smp.source_sample ? `xm.load(${JSON.stringify(smp.source_sample)})` : null;
+    let srcExpr = null;
+    if (!isUploaded && smp.source_sample) {
+      const sName = String(smp.source_sample);
+      const sLit = JSON.stringify(sName);
+      const isVolumetric = Boolean(
+        smp.iso_grid ||
+        (Array.isArray(smp.isosurfaces) && smp.isosurfaces.length > 0 && /\.(cube|cub|chgcar|locpot)$/i.test(sName)) ||
+        /\.(cube|cub|chgcar|locpot)$/i.test(sName)
+      );
+      const isMultiFrame = Array.isArray(smp.frames) && smp.frames.length > 1;
+      if (isVolumetric) {
+        srcExpr = `xm.load(${sLit}).atoms`;
+      } else if (isMultiFrame) {
+        srcExpr = `xm.load_trajectory(${sLit})[${activeSessionFrameIdx}]`;
+      } else {
+        srcExpr = `xm.load(${sLit})`;
+      }
+    }
     let code = "";
     if (typeof activeSession.toPythonCode === "function") {
       code = activeSession.toPythonCode({ source_expr: srcExpr, sourceExpr: srcExpr });
@@ -1483,43 +657,6 @@
       if (mod && typeof mod.toPythonCodeJS === "function") {
         code = mod.toPythonCodeJS(activeSession, { source_expr: srcExpr, sourceExpr: srcExpr });
       }
-    }
-    if (!code) {
-      const pris = sessionPristine(activeSession);
-      const lines = ["import xkcd_matchem as xm", ""];
-      if (srcExpr) {
-        lines.push(`session = xm.StructureSession(${srcExpr})`);
-      } else {
-        lines.push("pristine = xm.AtomsData(");
-        lines.push(`    symbols=${JSON.stringify(pris.symbols)},`);
-        lines.push("    positions=[");
-        for (const p of pris.positions) {
-          lines.push(`        [${p[0]}, ${p[1]}, ${p[2]}],`);
-        }
-        lines.push("    ],");
-        if (pris.cell) {
-          lines.push("    cell=[");
-          for (const r of pris.cell) lines.push(`        [${r[0]}, ${r[1]}, ${r[2]}],`);
-          lines.push("    ],");
-        }
-        const pbcLit = `(${pris.pbc.map((b) => (b ? "True" : "False")).join(", ")})`;
-        lines.push(`    pbc=${pbcLit},`);
-        lines.push(")");
-        lines.push("session = xm.StructureSession(pristine)");
-      }
-      for (const item of hist) {
-        lines.push("session.apply_operation(");
-        lines.push("    xm.EditOperation(");
-        lines.push(`        op=${JSON.stringify(item.op)},`);
-        lines.push(`        params=${JSON.stringify(item.params)
-          .replace(/\btrue\b/g, "True")
-          .replace(/\bfalse\b/g, "False")
-          .replace(/\bnull\b/g, "None")},`);
-        lines.push("    )");
-        lines.push(")");
-      }
-      lines.push("atoms = session.current_atoms");
-      code = lines.join("\n") + "\n";
     }
 
     const cur = sessionCurrent(activeSession);
@@ -1540,9 +677,23 @@
         `    perspective=${st.perspective.toFixed(2)},`,
         `    zoom=${st.zoom.toFixed(2)},`,
         ")",
-        plotFn === "xm.plot_slab"
-          ? `ax = xm.plot_slab(atoms, preset=${JSON.stringify(st.preset)})`
-          : `ax = ${plotFn}(atoms, style=${JSON.stringify(st.style)}, camera=cam)`
+        ...(plotFn === "xm.plot_slab"
+          ? [
+              "ax = xm.plot_slab(",
+              "    atoms,",
+              '    view="isometric",',
+              "    camera=cam,",
+              `    preset=${JSON.stringify(st.preset)},`,
+              ")",
+            ]
+          : [
+              `ax = ${plotFn}(`,
+              "    atoms,",
+              `    style=${JSON.stringify(st.style)},`,
+              "    camera=cam,",
+              `    preset=${JSON.stringify(st.preset)},`,
+              ")",
+            ])
       );
     } else if (uiState.appendRelaxToSnippet) {
       tail.push("", buildRelaxationSnippetText());
@@ -1659,13 +810,134 @@
     ctx.restore();
   }
 
+  function computeMeasurementCalloutLayout(scPts, allPts, labelTxt, boxX, boxY, boxW, boxH) {
+    const pillW = Math.max(54, String(labelTxt || "").length * 7.6 + 16);
+    const pillH = 22;
+    const clampXY = (px, py) => [
+      Math.max(boxX + pillW * 0.5 + 8, Math.min(boxX + boxW - pillW * 0.5 - 8, px)),
+      Math.max(boxY + pillH * 0.5 + 8, Math.min(boxY + boxH - pillH * 0.5 - 32, py)),
+    ];
+    const scoreCandidate = (px, py, prefBonus) => {
+      let minClear = Infinity;
+      for (const a of allPts) {
+        const dx = Math.max(0, Math.abs(px - a.x) - pillW * 0.5);
+        const dy = Math.max(0, Math.abs(py - a.y) - pillH * 0.5);
+        const clear = Math.hypot(dx, dy) - (a.r + 7.5);
+        if (clear < minClear) minClear = clear;
+      }
+      const edgePen =
+        (px <= boxX + pillW * 0.5 + 10 || px >= boxX + boxW - pillW * 0.5 - 10 ? 12 : 0) +
+        (py <= boxY + pillH * 0.5 + 10 || py >= boxY + boxH - pillH * 0.5 - 34 ? 12 : 0);
+      return minClear + prefBonus - edgePen;
+    };
+
+    if (scPts.length === 2) {
+      const p0 = scPts[0], p1 = scPts[1];
+      const mx = 0.5 * (p0.x + p1.x), my = 0.5 * (p0.y + p1.y);
+      const dx = p1.x - p0.x, dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const tx = dx / len, ty = dy / len;
+      const off = Math.max(30, 0.5 * (p0.r + p1.r) + 22);
+      const dirs = [
+        { nx: -ty, ny: tx },
+        { nx: ty, ny: -tx },
+        { nx: 0, ny: -1 },
+        { nx: 0, ny: 1 },
+      ];
+      let best = null;
+      for (const d of dirs) {
+        const [cx, cy] = clampXY(mx + d.nx * off, my + d.ny * off);
+        const sc = scoreCandidate(cx, cy, d.ny < 0 ? 4.0 : 0.0);
+        if (!best || sc > best.sc) best = { px: cx, py: cy, ax: mx, ay: my, sc };
+      }
+      return { px: best.px, py: best.py, ax: best.ax, ay: best.ay, arc: null };
+    }
+
+    if (scPts.length === 3) {
+      const p0 = scPts[0], p1 = scPts[1], p2 = scPts[2];
+      const v0x = p0.x - p1.x, v0y = p0.y - p1.y;
+      const v2x = p2.x - p1.x, v2y = p2.y - p1.y;
+      const l0 = Math.hypot(v0x, v0y) || 1;
+      const l2 = Math.hypot(v2x, v2y) || 1;
+      const u0x = v0x / l0, u0y = v0y / l0;
+      const u2x = v2x / l2, u2y = v2y / l2;
+      let bx = -(u0x + u2x), by = -(u0y + u2y);
+      let bl = Math.hypot(bx, by);
+      if (bl < 1e-3) {
+        bx = -u0y; by = u0x;
+        if (by > 0) { bx = -bx; by = -by; }
+        bl = Math.hypot(bx, by) || 1;
+      }
+      bx /= bl; by /= bl;
+      const off = Math.max(38, p1.r + 31);
+      const cands = [
+        { nx: bx, ny: by, bonus: 16.0 },
+        { nx: -by, ny: bx, bonus: 3.0 },
+        { nx: by, ny: -bx, bonus: 3.0 },
+        { nx: -bx, ny: -by, bonus: 0.0 },
+      ];
+      let best = null;
+      for (const d of cands) {
+        const [cx, cy] = clampXY(p1.x + d.nx * off, p1.y + d.ny * off);
+        const sc = scoreCandidate(cx, cy, d.bonus);
+        if (!best || sc > best.sc) {
+          best = {
+            px: cx,
+            py: cy,
+            ax: p1.x + d.nx * (p1.r + 7.0),
+            ay: p1.y + d.ny * (p1.r + 7.0),
+            sc,
+          };
+        }
+      }
+      const arcR = Math.max(10, Math.min(0.36 * Math.min(l0, l2), p1.r + 12));
+      const a0 = Math.atan2(u0y, u0x);
+      let da = Math.atan2(u2y, u2x) - a0;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      const arcPts = [];
+      for (let s = 0; s <= 12; s++) {
+        const th = a0 + (da * s) / 12;
+        arcPts.push([p1.x + arcR * Math.cos(th), p1.y + arcR * Math.sin(th)]);
+      }
+      return { px: best.px, py: best.py, ax: best.ax, ay: best.ay, arc: arcPts };
+    }
+
+    // 4-atom dihedral: anchor at central torsion bond midpoint (p1--p2)
+    const p1 = scPts[1], p2 = scPts[2];
+    const mx = 0.5 * (p1.x + p2.x), my = 0.5 * (p1.y + p2.y);
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const tx = dx / len, ty = dy / len;
+    const off = Math.max(38, 0.5 * (p1.r + p2.r) + 28);
+    const dirs = [
+      { nx: -ty, ny: tx },
+      { nx: ty, ny: -tx },
+      { nx: -0.707 * (tx + ty), ny: 0.707 * (tx - ty) },
+      { nx: 0.707 * (tx + ty), ny: -0.707 * (tx - ty) },
+      { nx: -1, ny: 0 },
+      { nx: 1, ny: 0 },
+    ];
+    let best = null;
+    for (const d of dirs) {
+      const [cx, cy] = clampXY(mx + d.nx * off, my + d.ny * off);
+      const sc = scoreCandidate(cx, cy, Math.abs(d.nx) > 0.5 ? 4.0 : 0.0);
+      if (!best || sc > best.sc) best = { px: cx, py: cy, ax: mx, ay: my, sc };
+    }
+    return { px: best.px, py: best.py, ax: best.ax, ay: best.ay, arc: null };
+  }
+
   // Canvas Overlay Hook: Selection Rings, Periodic Ghost Halo, Split View Diffs & Measurement HUD
   bridge.onAfterPaneRender((info) => {
-    const { ctx, paneRole, nAtoms, vpW, screenX, screenY, atomRadBuf, pxPerA, siteMeta, dark, ink } = info;
+    const { ctx, paneRole, nAtoms, vpW, vpH, screenX, screenY, atomRadBuf, pxPerA, siteMeta, dark, ink } = info;
     if (paneRole === "pristine") {
       drawHaloPillCanvas(ctx, Math.min(vpW - 56, 56), 18, "PRISTINE", dark);
       return;
     }
+
+    const selOrder = new Map();
+    uiState.selectedSiteIds.forEach((sid, idx) => selOrder.set(Number(sid), idx + 1));
+
     if (paneRole === "modified") {
       drawHaloPillCanvas(ctx, Math.min(vpW - 58, 58), 18, "MODIFIED", dark);
       const diff = activeSession.diffSummary ? activeSession.diffSummary() : null;
@@ -1677,32 +949,34 @@
         for (let k = 0; k < nAtoms; k++) {
           const m = siteMeta[k];
           if (!m || m.isBoundaryGhost || !modSet.has(Number(m.canonicalSiteId))) continue;
-          const r = Math.max(4, atomRadBuf[k] * pxPerA) + 4.5;
+          const sidNum = Number(m.canonicalSiteId);
+          const rOff = selOrder.has(sidNum) ? 8.5 : 4.5;
+          const r = Math.max(4, atomRadBuf[k] * pxPerA) + rOff;
           ctx.save();
           ctx.beginPath();
           ctx.arc(screenX[k], screenY[k], r, 0, Math.PI * 2);
           ctx.strokeStyle = dark ? "#34D399" : "#059669";
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = 2.3;
           ctx.stroke();
           ctx.restore();
         }
       }
     }
 
-    const selOrder = new Map();
-    uiState.selectedSiteIds.forEach((sid, idx) => selOrder.set(Number(sid), idx + 1));
     const canonScreenBySid = new Map();
-
+    const allScreenAtoms = [];
     for (let k = 0; k < nAtoms; k++) {
+      const rPx = Math.max(3, atomRadBuf[k] * pxPerA);
+      allScreenAtoms.push({ x: screenX[k], y: screenY[k], r: rPx });
       const m = siteMeta[k];
       if (!m) continue;
       const isCanonTile = !m.isBoundaryGhost && m.supercellIJK[0] === 0 && m.supercellIJK[1] === 0 && m.supercellIJK[2] === 0;
       if (isCanonTile && !canonScreenBySid.has(Number(m.canonicalSiteId))) {
-        canonScreenBySid.set(Number(m.canonicalSiteId), { k, x: screenX[k], y: screenY[k], r: Math.max(3, atomRadBuf[k] * pxPerA) });
+        canonScreenBySid.set(Number(m.canonicalSiteId), { k, x: screenX[k], y: screenY[k], r: rPx });
       }
     }
 
-    // Draw canonical selection rings
+    // Draw canonical selection rings & numbered 1..4 badges
     if (selOrder.size > 0) {
       for (const [sid, ord] of selOrder.entries()) {
         const pt = canonScreenBySid.get(sid);
@@ -1719,6 +993,7 @@
         if (selOrder.size >= 2 && ord <= 4) {
           const bx = pt.x + (pt.r + 7) * 0.72;
           const by = pt.y - (pt.r + 7) * 0.72;
+          allScreenAtoms.push({ x: bx, y: by, r: 9.0 });
           ctx.beginPath();
           ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
           ctx.fillStyle = dark ? "#2563EB" : "#1D4ED8";
@@ -1727,7 +1002,7 @@
           ctx.lineWidth = 1.3;
           ctx.stroke();
           ctx.fillStyle = "#FFFFFF";
-          ctx.font = 'bold 11px system-ui, sans-serif';
+          ctx.font = 'bold 11.5px "Patrick Hand", system-ui, sans-serif';
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(String(ord), bx, by + 0.5);
@@ -1767,92 +1042,192 @@
       }
     }
 
-    // Draw live geometric measurement callout (2 -> d_ij, 3 -> angle, 4 -> dihedral)
+    // Draw live geometric measurement callout along Pillar 3 outward normal
     const meas = computeSelectionMeasurement(sessionCurrent(activeSession), uiState.selectedSiteIds);
     if (meas) {
       const scPts = meas.pts.map((p) => canonScreenBySid.get(Number(p.sid))).filter(Boolean);
       if (scPts.length === meas.pts.length) {
+        const haloBg = dark ? "rgba(15, 23, 42, 0.86)" : "rgba(255, 255, 255, 0.86)";
+        const leaderCol = dark ? "#93C5FD" : "#1E3A8A";
+        const lay = computeMeasurementCalloutLayout(
+          scPts, allScreenAtoms, meas.shortLabel, 0, 0, vpW, vpH || 480
+        );
         ctx.save();
         ctx.beginPath();
-        ctx.setLineDash([5, 4]);
         ctx.moveTo(scPts[0].x, scPts[0].y);
         for (let i = 1; i < scPts.length; i++) ctx.lineTo(scPts[i].x, scPts[i].y);
+        ctx.strokeStyle = haloBg;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.setLineDash([5, 4]);
         ctx.strokeStyle = ink;
         ctx.lineWidth = 1.6;
         ctx.stroke();
-        ctx.restore();
-        if (scPts.length === 2) {
-          drawHaloPillCanvas(
-            ctx,
-            0.5 * (scPts[0].x + scPts[1].x),
-            0.5 * (scPts[0].y + scPts[1].y) - 14,
-            meas.shortLabel,
-            dark
-          );
-        } else if (scPts.length === 3) {
-          drawHaloPillCanvas(ctx, scPts[1].x, scPts[1].y - 20, meas.shortLabel, dark);
-        } else if (scPts.length === 4) {
-          drawHaloPillCanvas(
-            ctx,
-            0.5 * (scPts[1].x + scPts[2].x),
-            0.5 * (scPts[1].y + scPts[2].y) - 18,
-            meas.shortLabel,
-            dark
-          );
+        if (lay.arc && lay.arc.length > 1) {
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(lay.arc[0][0], lay.arc[0][1]);
+          for (let i = 1; i < lay.arc.length; i++) ctx.lineTo(lay.arc[i][0], lay.arc[i][1]);
+          ctx.strokeStyle = leaderCol;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
         }
+        if (Math.hypot(lay.px - lay.ax, lay.py - lay.ay) > 10) {
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(lay.ax, lay.ay);
+          ctx.lineTo(lay.px, lay.py);
+          ctx.strokeStyle = haloBg;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.strokeStyle = leaderCol;
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawHaloPillCanvas(ctx, lay.px, lay.py, meas.shortLabel, dark);
       }
     }
   });
 
   if (typeof bridge.onExportSVGOverlay === "function") {
     bridge.onExportSVGOverlay((svgInfo) => {
-      const { scene, proj, sc, pxPerA, w, dark, ink, escXml, splitDiffState, visualRadius } = svgInfo;
+      const {
+        scene,
+        paneRole = "single",
+        proj,
+        sc,
+        pxPerA,
+        vpX = 0,
+        vpY = 0,
+        vpW,
+        vpH,
+        w,
+        h,
+        dark,
+        ink,
+        escXml,
+        splitDiffState,
+        visualRadius,
+      } = svgInfo;
+      const boxW = vpW !== undefined ? vpW : w;
+      const boxH = vpH !== undefined ? vpH : h;
       const out = [];
-      const canonMap = new Map();
-      for (let k = 0; k < scene.symbols.length; k++) {
-        const m = scene.siteMeta && scene.siteMeta[k];
-        if (!m) continue;
-        const isCanon = !m.isBoundaryGhost && m.supercellIJK[0] === 0 && m.supercellIJK[1] === 0 && m.supercellIJK[2] === 0;
-        if (isCanon && !canonMap.has(Number(m.canonicalSiteId))) {
-          const p2 = sc(proj[k]);
-          canonMap.set(Number(m.canonicalSiteId), {
-            x: p2[0],
-            y: p2[1],
-            r: Math.max(3, visualRadius(scene.symbols[k]) * pxPerA),
-          });
-        }
-      }
       const ringCol = dark ? "#60A5FA" : "#1D4ED8";
+      const pillBorderCol = dark ? "#93C5FD" : "#1E3A8A";
       const haloBg = dark ? "#0F172A" : "#FFFFFF";
-      for (const sid of uiState.selectedSiteIds) {
-        const pt = canonMap.get(Number(sid));
-        if (!pt) continue;
-        out.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(pt.r + 5.5).toFixed(1)}" fill="none" stroke="${haloBg}" stroke-width="4.2"/>`);
-        out.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(pt.r + 5.5).toFixed(1)}" fill="none" stroke="${ringCol}" stroke-width="2.4"/>`);
-      }
       const svgPill = (px, py, txt) => {
-        const pw = Math.max(52, txt.length * 7.6 + 16);
+        const pw = Math.max(54, String(txt).length * 7.6 + 16);
         const ph = 22;
         const rx = px - pw * 0.5, ry = py - ph * 0.5;
         const fg = dark ? "#F8FAFC" : "#111827";
         return (
-          `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${pw.toFixed(1)}" height="${ph}" rx="5" fill="${haloBg}" fill-opacity="0.95" stroke="${ringCol}" stroke-width="1.3"/>` +
+          `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${pw.toFixed(1)}" height="${ph}" fill="${haloBg}" fill-opacity="0.94" stroke="${pillBorderCol}" stroke-width="1.3"/>` +
           `<text x="${px.toFixed(1)}" y="${(py + 0.5).toFixed(1)}" fill="${fg}" font-family="Patrick Hand, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" dominant-baseline="central">${escXml(txt)}</text>`
         );
       };
+
+      if (paneRole === "pristine") {
+        out.push(svgPill(vpX + Math.min(boxW - 56, 56), vpY + 18, "PRISTINE"));
+        return out.join("\n");
+      }
+
+      const selOrder = new Map();
+      uiState.selectedSiteIds.forEach((sid, idx) => selOrder.set(Number(sid), idx + 1));
+
+      if (paneRole === "modified") {
+        out.push(svgPill(vpX + Math.min(boxW - 58, 58), vpY + 18, "MODIFIED"));
+        const diff = activeSession.diffSummary ? activeSession.diffSummary() : null;
+        if (diff) {
+          const modSet = new Set([
+            ...(diff.modifiedSiteIds || diff.modified_site_ids || []),
+            ...(diff.addedSiteIds || diff.added_site_ids || []),
+          ].map(Number));
+          const emCol = dark ? "#34D399" : "#059669";
+          for (let k = 0; k < scene.symbols.length; k++) {
+            const m = scene.siteMeta && scene.siteMeta[k];
+            if (!m || m.isBoundaryGhost || !modSet.has(Number(m.canonicalSiteId))) continue;
+            const p2 = sc(proj[k]);
+            const sidNum = Number(m.canonicalSiteId);
+            const rOff = selOrder.has(sidNum) ? 8.5 : 4.5;
+            const r = Math.max(4, visualRadius(scene.symbols[k]) * pxPerA) + rOff;
+            out.push(`<circle cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${emCol}" stroke-width="2.3"/>`);
+          }
+        }
+      }
+
+      const canonMap = new Map();
+      const allSvgAtoms = [];
+      for (let k = 0; k < scene.symbols.length; k++) {
+        const p2 = sc(proj[k]);
+        const rPx = Math.max(3, visualRadius(scene.symbols[k]) * pxPerA);
+        allSvgAtoms.push({ x: p2[0], y: p2[1], r: rPx });
+        const m = scene.siteMeta && scene.siteMeta[k];
+        if (!m) continue;
+        const isCanon = !m.isBoundaryGhost && m.supercellIJK[0] === 0 && m.supercellIJK[1] === 0 && m.supercellIJK[2] === 0;
+        if (isCanon && !canonMap.has(Number(m.canonicalSiteId))) {
+          canonMap.set(Number(m.canonicalSiteId), { x: p2[0], y: p2[1], r: rPx });
+        }
+      }
+
+      for (const [sid, ord] of selOrder.entries()) {
+        const pt = canonMap.get(sid);
+        if (!pt) continue;
+        out.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(pt.r + 5.5).toFixed(1)}" fill="none" stroke="${haloBg}" stroke-width="4.2"/>`);
+        out.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(pt.r + 5.5).toFixed(1)}" fill="none" stroke="${ringCol}" stroke-width="2.4"/>`);
+        if (selOrder.size >= 2 && ord <= 4) {
+          const bx = pt.x + (pt.r + 7) * 0.72;
+          const by = pt.y - (pt.r + 7) * 0.72;
+          allSvgAtoms.push({ x: bx, y: by, r: 9.0 });
+          const badgeFill = dark ? "#2563EB" : "#1D4ED8";
+          out.push(`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="8.5" fill="${badgeFill}" stroke="#FFFFFF" stroke-width="1.3"/>`);
+          out.push(`<text x="${bx.toFixed(1)}" y="${(by + 0.5).toFixed(1)}" fill="#FFFFFF" font-family="Patrick Hand, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" dominant-baseline="central">${ord}</text>`);
+        }
+      }
+
+      // Periodic ghost -> canonical resolution highlight in SVG
+      const gh = uiState.ghostHighlight;
+      if (gh && gh.renderIndex < scene.symbols.length && scene.siteMeta) {
+        const gk = gh.renderIndex;
+        const gm = scene.siteMeta[gk];
+        const canon = canonMap.get(Number(gh.canonicalSiteId));
+        if (gm && Number(gm.canonicalSiteId) === Number(gh.canonicalSiteId)) {
+          const gp = sc(proj[gk]);
+          const gr = Math.max(3.5, visualRadius(scene.symbols[gk]) * pxPerA) + 6.0;
+          out.push(`<circle cx="${gp[0].toFixed(1)}" cy="${gp[1].toFixed(1)}" r="${gr.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="3.4" stroke-dasharray="5,3"/>`);
+          out.push(`<circle cx="${gp[0].toFixed(1)}" cy="${gp[1].toFixed(1)}" r="${gr.toFixed(1)}" fill="none" stroke="#D97706" stroke-width="2.2" stroke-dasharray="5,3"/>`);
+          if (canon && Math.hypot(canon.x - gp[0], canon.y - gp[1]) > 6) {
+            const connCol = dark ? "#FBBF24" : "#B45309";
+            out.push(`<line x1="${gp[0].toFixed(1)}" y1="${gp[1].toFixed(1)}" x2="${canon.x.toFixed(1)}" y2="${canon.y.toFixed(1)}" stroke="${connCol}" stroke-width="1.6" stroke-dasharray="4,4"/>`);
+          }
+        }
+      }
+
+      // Live geometric measurement callout along Pillar 3 outward normal in SVG
       const meas = computeSelectionMeasurement(sessionCurrent(activeSession), uiState.selectedSiteIds);
       if (meas) {
         const pts = meas.pts.map((p) => canonMap.get(Number(p.sid))).filter(Boolean);
         if (pts.length === meas.pts.length) {
+          const lay = computeMeasurementCalloutLayout(
+            pts, allSvgAtoms, meas.shortLabel, vpX, vpY, boxW, boxH
+          );
           const polyStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+          out.push(`<polyline fill="none" points="${polyStr}" stroke="${haloBg}" stroke-opacity="0.86" stroke-width="3.2"/>`);
           out.push(`<polyline fill="none" points="${polyStr}" stroke="${ink}" stroke-width="1.6" stroke-dasharray="5,4"/>`);
-          const mx = pts.length === 3 ? pts[1].x : 0.5 * (pts[0].x + pts[pts.length - 1].x);
-          const my = (pts.length === 3 ? pts[1].y : 0.5 * (pts[0].y + pts[pts.length - 1].y)) - 18;
-          out.push(svgPill(mx, my, meas.shortLabel));
+          if (lay.arc && lay.arc.length > 1) {
+            const arcStr = lay.arc.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+            out.push(`<polyline fill="none" points="${arcStr}" stroke="${pillBorderCol}" stroke-width="1.25"/>`);
+          }
+          if (Math.hypot(lay.px - lay.ax, lay.py - lay.ay) > 10) {
+            out.push(`<line x1="${lay.ax.toFixed(1)}" y1="${lay.ay.toFixed(1)}" x2="${lay.px.toFixed(1)}" y2="${lay.py.toFixed(1)}" stroke="${haloBg}" stroke-opacity="0.86" stroke-width="2.6"/>`);
+            out.push(`<line x1="${lay.ax.toFixed(1)}" y1="${lay.ay.toFixed(1)}" x2="${lay.px.toFixed(1)}" y2="${lay.py.toFixed(1)}" stroke="${pillBorderCol}" stroke-width="1.15"/>`);
+          }
+          out.push(svgPill(lay.px, lay.py, meas.shortLabel));
         }
       }
-      if (splitDiffState && splitDiffState.enabled && splitDiffState.diffLabel) {
-        out.push(svgPill(w * 0.5, 20, splitDiffState.diffLabel));
+
+      if (paneRole === "modified" && splitDiffState && splitDiffState.enabled && splitDiffState.diffLabel) {
+        out.push(svgPill(vpX + Math.max(boxW * 0.5, 165), vpY + 18, splitDiffState.diffLabel));
       }
       return out.join("\n");
     });
@@ -1928,6 +1303,7 @@
 
   bridge.onSampleChange((_smp, newBase) => {
     activeSession = createSessionForStruct(newBase);
+    activeSessionFrameIdx = Number((bridge.getState() && bridge.getState().frameIdx) || 0);
     uiState.selectedSiteIds = [];
     uiState.ghostHighlight = null;
     uiState.interstitialCandidates = [];
@@ -1936,6 +1312,7 @@
     lastDisorderReport = null;
     syncSplitDiffBridge();
     recomputeReportsAndRefreshUI();
+    bridge.refreshPythonSnippet();
   });
 
   function cycleSiteSelection(step) {
@@ -3769,7 +3146,9 @@
     if (!fid.canExport) fidLines.push(`BLOCKED: ${fid.blockReason}`);
     else fidLines.push(`Preserved: ${fid.preservedFields.join(", ") || "all core fields"}`);
     if (fid.droppedFields.length) fidLines.push(`Dropped: ${fid.droppedFields.join(", ")}`);
-    for (const w of fid.warnings) fidLines.push(w);
+    for (const w of fid.warnings) {
+      if (w !== fid.blockReason) fidLines.push(w);
+    }
     ioCard.appendChild(dom("div", {
       id: "xm-ed-fidelity-report",
       className: `xm-ed-banner ${fidCls}`,
@@ -3833,6 +3212,7 @@
       const sess = restoreSessionFromJSON(text);
       const cur = normalizeEditableStruct(sessionCurrent(sess));
       cur.name = filename.replace(/\.session\.json$|\.json$/i, "") || "session";
+      cur.is_uploaded = true;
       bridge.loadUploadedSample(cur, true);
       activeSession = sess;
       syncAfterSessionMutation({ resetViewSupercell: true, announce: `Imported session ${filename}` });
@@ -3964,6 +3344,18 @@
       }
     }
   }, true);
+
+  const trajSliderEl = document.getElementById("xm-traj-slider");
+  if (trajSliderEl) {
+    trajSliderEl.addEventListener("input", () => {
+      if (sessionHistory(activeSession).length === 0) {
+        activeSessionFrameIdx = Number((bridge.getState() && bridge.getState().frameIdx) || 0);
+        activeSession = createSessionForStruct(bridge.getBaseData());
+        recomputeReportsAndRefreshUI();
+        bridge.refreshPythonSnippet();
+      }
+    });
+  }
 
   syncToolbarState();
   syncStageModeBadges();

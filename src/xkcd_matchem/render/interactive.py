@@ -1422,6 +1422,12 @@ def _render_viewer_html_document(
     raw_js = "\n;\n".join(
         p for p in (_read_optional_template(r) for r in _EDITOR_JS_ASSETS) if p
     )
+    if (
+        raw_js
+        and _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "compact_bundled_js")
+    ):
+        raw_js = _PAYLOAD_EXT.compact_bundled_js(raw_js)
     editor_js = re.sub(r"</script>", r"<\\/script>", raw_js, flags=re.I)
     safe_font = _safe_css_font_family(
         fonts.get_default_font() or "Patrick Hand"

@@ -583,6 +583,11 @@ _STANDARD_OP_SPECS: dict[
         ("positions",),
         (("site_ids", None), ("indices", None), ("fractional", False)),
     ),
+    "set_selective_dynamics": (
+        "xm.set_selective_dynamics",
+        ("mask",),
+        (("site_ids", None), ("indices", None)),
+    ),
     "substitute_sites": (
         "xm.substitute_sites",
         ("targets", "new_symbol"),

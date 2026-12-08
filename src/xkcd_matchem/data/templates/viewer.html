@@ -922,6 +922,7 @@ __XM_EDITOR_CSS__
         <button class="xm-scene-chip xm-iso-chip" type="button" data-iso-shade="outline" aria-pressed="false">Outline</button>
       </div>
     </div>
+    <div class="xm-split-diff-badge" id="xm-split-diff-badge" role="status" aria-live="polite" style="display:none;"></div>
     <div class="xm-canvas-wrap" id="xm-canvas-wrap">
       <canvas
         id="xm-canvas"
@@ -931,7 +932,6 @@ __XM_EDITOR_CSS__
       ></canvas>
       <div class="xm-lod-badge" id="xm-lod-badge" style="display:none;" aria-live="polite"></div>
       <div class="xm-rep-mode-badge" id="xm-rep-mode-badge" style="display:none;" aria-live="polite"></div>
-      <div class="xm-split-diff-badge" id="xm-split-diff-badge" role="status" aria-live="polite" style="display:none;"></div>
       <div class="xm-hint" id="xm-camera-readout">
         Drag: orbit | Shift+Drag: roll | Wheel: zoom | R: reset
       </div>
@@ -1932,6 +1932,7 @@ __XM_EDITOR_CSS__
       }
     }
     const seen = new Set();
+    const rawCands = [];
     for (let i = 0; i < n; i++) {
       const pi = wrapped[i];
       const ri = radii[i];
@@ -1961,12 +1962,37 @@ __XM_EDITOR_CSS__
               const uKey = `${ci}:${cj}:${csx},${csy},${csz}`;
               if (!seen.has(uKey)) {
                 seen.add(uKey);
-                bonds.push([ci, cj, 1.0, [csx, csy, csz]]);
+                rawCands.push({ i: ci, j: cj, d: Math.sqrt(d2), sh: [csx, csy, csz] });
               }
             }
           }
         }
       }
+    }
+    const nonMetalSet = new Set([
+      "H","He","B","C","N","O","F","Ne","Si","P","S","Cl","Ar",
+      "Ge","As","Se","Br","Kr","Sb","Te","I","Xe","At","Rn","Ts","Og"
+    ]);
+    const isMet = symbols.map((s) => !nonMetalSet.has(s));
+    const nmCnt = new Int32Array(n);
+    const minNmD = new Float64Array(n).fill(Infinity);
+    for (const c of rawCands) {
+      if (isMet[c.i] && !isMet[c.j]) {
+        nmCnt[c.i]++;
+        if (c.d < minNmD[c.i]) minNmD[c.i] = c.d;
+      }
+      if (isMet[c.j] && !isMet[c.i]) {
+        nmCnt[c.j]++;
+        if (c.d < minNmD[c.j]) minNmD[c.j] = c.d;
+      }
+    }
+    for (const c of rawCands) {
+      if (isMet[c.i] && isMet[c.j]) {
+        const selfImg = c.i === c.j && (c.sh[0] !== 0 || c.sh[1] !== 0 || c.sh[2] !== 0);
+        if (selfImg && nmCnt[c.i] >= 2 && c.d > 1.15 * minNmD[c.i]) continue;
+        if (nmCnt[c.i] >= 2 && nmCnt[c.j] >= 2 && c.d > 1.22 * Math.min(minNmD[c.i], minNmD[c.j])) continue;
+      }
+      bonds.push([c.i, c.j, 1.0, c.sh]);
     }
     return bonds;
   }
@@ -3200,17 +3226,32 @@ __XM_EDITOR_CSS__
         const i = bondI[idx], j = bondJ[idx];
         const iBack = projZ[i] <= projZ[j] ? i : j;
         const iFront = iBack === i ? j : i;
+        let sx0 = screenX[iBack], sy0 = screenY[iBack];
+        const sx1 = screenX[iFront], sy1 = screenY[iFront];
+        const dz3 = projZ[iFront] - projZ[iBack];
+        if (!lodActive && dz3 >= 0.25) {
+          const dx2 = sx1 - sx0, dy2 = sy1 - sy0;
+          const len2D = Math.hypot(dx2, dy2);
+          if (len2D > 1e-3) {
+            const dzPx = dz3 * state.zoom * pxPerA;
+            const sinTh = len2D / Math.max(1e-6, Math.hypot(len2D, dzPx));
+            const radBackPx = Math.max(1.4, atomRadBuf[iBack] * pxPerA);
+            const pierce = Math.min(len2D * 0.42, radBackPx * sinTh * 0.85);
+            sx0 += (dx2 / len2D) * pierce;
+            sy0 += (dy2 / len2D) * pierce;
+          }
+        }
         if (lodActive) {
           ctx.beginPath();
-          ctx.moveTo(screenX[iBack], screenY[iBack]);
-          ctx.lineTo(screenX[iFront], screenY[iFront]);
+          ctx.moveTo(sx0, sy0);
+          ctx.lineTo(sx1, sy1);
           ctx.strokeStyle = lodBondCol;
           ctx.lineWidth = fastBondW;
           ctx.stroke();
         } else {
           drawTwoToneBond(
-            [screenX[iBack], screenY[iBack]],
-            [screenX[iFront], screenY[iFront]],
+            [sx0, sy0],
+            [sx1, sy1],
             symColorMap[symbols[iBack]],
             symColorMap[symbols[iFront]],
             ink,
@@ -3514,7 +3555,9 @@ __XM_EDITOR_CSS__
   }
 
   function drawCrystalAxesCanvas(cell, basis, width, height, bottomPad, ink, originPt) {
-    const colors = ["#D55E00", "#009E73", "#0072B2"];
+    const colors = isDarkBg(state.background)
+      ? ["#FDBA74", "#6EE7B7", "#7DD3FC"]
+      : ["#D55E00", "#009E73", "#0072B2"];
     const names = ["a", "b", "c"];
     const lenPx = state.axesMode === "origin" ? 42 : 44;
     const vecs = cell.map((v, k) => {
@@ -4181,9 +4224,7 @@ __XM_EDITOR_CSS__
     const rect = canvasWrap.getBoundingClientRect();
     const w = Math.max(Math.round(rect.width), 640);
     const h = Math.max(Math.round(rect.height), 480);
-    const scene = buildActiveSceneData();
-    const { symbols, uniqueSyms, positions, posFlat, cell, bonds, hbonds, polyhedra, vectors, isosurfaces } = scene;
-    const nAtoms = symbols.length;
+    const mainScene = buildActiveSceneData();
     const dark = isDarkBg(state.background);
     const ink = dark ? "#F5F5F0" : "#111111";
     const escXml = (v) => String(v)
@@ -4192,343 +4233,450 @@ __XM_EDITOR_CSS__
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
-    const pivot = [0, 0, 0];
-    if (cell && state.cellMode !== "off") {
-      for (let d = 0; d < 3; d++) pivot[d] = 0.5 * (cell[0][d] + cell[1][d] + cell[2][d]);
-    } else {
-      for (const p of positions) { pivot[0] += p[0]; pivot[1] += p[1]; pivot[2] += p[2]; }
-      pivot[0] /= Math.max(nAtoms, 1);
-      pivot[1] /= Math.max(nAtoms, 1);
-      pivot[2] /= Math.max(nAtoms, 1);
-    }
-    const basis = rotationBasis();
-    const sceneSpan = computeSceneSpan(positions, cell, pivot, basis);
-    projectFlatIntoBuffers(posFlat, nAtoms, pivot, basis, sceneSpan);
-    const proj = positions.map((_, i) => [projX[i], projY[i], projZ[i]]);
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    proj.forEach((p, i) => {
-      const r = visualRadius(symbols[i]);
-      minX = Math.min(minX, p[0] - r * 1.4); maxX = Math.max(maxX, p[0] + r * 1.4);
-      minY = Math.min(minY, p[1] - r * 1.4); maxY = Math.max(maxY, p[1] + r * 1.4);
-    });
-    let cellCorners = null;
-    if (cell && state.cellMode !== "off") {
-      const rawC = [];
-      for (let i = 0; i < 2; i++) {
-        for (let j = 0; j < 2; j++) {
-          for (let k = 0; k < 2; k++) {
-            rawC.push([
-              i * cell[0][0] + j * cell[1][0] + k * cell[2][0],
-              i * cell[0][1] + j * cell[1][1] + k * cell[2][1],
-              i * cell[0][2] + j * cell[1][2] + k * cell[2][2],
-            ]);
-          }
-        }
-      }
-      cellCorners = projectList(rawC, pivot, basis, sceneSpan);
-      for (const c of cellCorners) {
-        minX = Math.min(minX, c[0] - 0.6); maxX = Math.max(maxX, c[0] + 0.6);
-        minY = Math.min(minY, c[1] - 0.6); maxY = Math.max(maxY, c[1] + 0.6);
-      }
-    }
-    const legendPad = state.showLegend ? 38 : 14;
-    const pxPerA = Math.min((w - 48) / Math.max(maxX - minX, 2), (h - 40 - legendPad) / Math.max(maxY - minY, 2));
-    const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
-    const sc = (xy) => [w * 0.5 + (xy[0] - midX) * pxPerA, (h - legendPad) * 0.5 - (xy[1] - midY) * pxPerA];
     const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`];
+    const fontCssBlocks = [];
+    if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+      const styleEls = Array.from(document.querySelectorAll("style"));
+      for (const stEl of styleEls) {
+        const matches = String(stEl.textContent || "").match(/@font-face\s*\{[^}]*\}/g);
+        if (matches) fontCssBlocks.push(...matches);
+      }
+    }
+    if (fontCssBlocks.length) {
+      parts.push(`<defs><style type="text/css"><![CDATA[\n${fontCssBlocks.join("\n")}\n]]></style></defs>`);
+    }
     parts.push(`<rect width="${w}" height="${h}" fill="${escXml(state.background)}"/>`);
 
-    const cellEdgesIdx = [
-      [0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3],
-      [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7],
-    ];
-    let backCornerIdx = 0;
-    if (cellCorners) {
-      for (let i = 1; i < 8; i++) {
-        if (cellCorners[i][2] < cellCorners[backCornerIdx][2]) backCornerIdx = i;
-      }
-      if (state.cellMode === "box") {
-        const ptsStr = [0, 4, 6, 2].map((ci) => sc(cellCorners[ci]).map((v) => v.toFixed(1)).join(",")).join(" ");
-        const fillCol = dark ? "rgba(180,190,210,0.12)" : "rgba(236,238,244,0.65)";
-        parts.push(`<polygon points="${ptsStr}" fill="${fillCol}" stroke="none"/>`);
-      }
-      const dashCol = dark ? "#9ca3af" : "#6e7681";
-      for (const [u, v] of cellEdgesIdx) {
-        if (u !== backCornerIdx && v !== backCornerIdx) continue;
-        const p0 = sc(cellCorners[u]), p1 = sc(cellCorners[v]);
-        parts.push(`<line x1="${p0[0].toFixed(1)}" y1="${p0[1].toFixed(1)}" x2="${p1[0].toFixed(1)}" y2="${p1[1].toFixed(1)}" stroke="${dashCol}" stroke-opacity="0.65" stroke-width="1.15" stroke-dasharray="6,5" stroke-linecap="round"/>`);
-      }
-    }
-
-    const hasIsoNow = Boolean(isosurfaces && isosurfaces.length && state.showIso);
-    const drawAtomsNow = !hasIsoNow || state.showIsoAtoms;
-    const stickW = Math.max(2, Math.min(6, 0.095 * pxPerA)) * 2;
-    const alphaScale = Math.max(0.2, Math.min(2.8, state.isoAlpha / DEFAULT_ISO_ALPHA));
-    const q = [];
-
-    if (drawAtomsNow && state.showBonds && state.style !== "spacefill" && state.style !== "polyhedra") {
-      bonds.forEach(([i, j, order, shift], idx) => {
-        if (i >= proj.length || j >= proj.length) return;
-        const isInternal = shift[0] === 0 && shift[1] === 0 && shift[2] === 0;
-        if (isInternal || !cell) {
-          const iBack = proj[i][2] <= proj[j][2] ? i : j;
-          const iFront = iBack === i ? j : i;
-          const dz = proj[iFront][2] - proj[iBack][2];
-          const bd = dz < 0.25 ? proj[iBack][2] - 0.04 : 0.5 * (proj[iBack][2] + proj[iFront][2]) - 0.02;
-          q.push({ d: bd, t: "b2", a: sc(proj[iBack]), b: sc(proj[iFront]), c0: elementColor(symbols[iBack]), c1: elementColor(symbols[iFront]), order, seed: idx + 1 });
-        } else {
-          const sv = [
-            shift[0] * cell[0][0] + shift[1] * cell[1][0] + shift[2] * cell[2][0],
-            shift[0] * cell[0][1] + shift[1] * cell[1][1] + shift[2] * cell[2][1],
-            shift[0] * cell[0][2] + shift[1] * cell[1][2] + shift[2] * cell[2][2],
-          ];
-          const pi = positions[i], pj = positions[j];
-          const sProj = projectList([
-            [pi[0] + 0.42 * (pj[0] + sv[0] - pi[0]), pi[1] + 0.42 * (pj[1] + sv[1] - pi[1]), pi[2] + 0.42 * (pj[2] + sv[2] - pi[2])],
-            [pj[0] + 0.42 * (pi[0] - sv[0] - pj[0]), pj[1] + 0.42 * (pi[1] - sv[1] - pj[1]), pj[2] + 0.42 * (pi[2] - sv[2] - pj[2])],
-          ], pivot, basis, sceneSpan);
-          q.push({ d: proj[i][2] - 0.06, t: "b", a: sc(proj[i]), b: sc(sProj[0]), c: elementColor(symbols[i]), order, seed: idx + 1 });
-          q.push({ d: proj[j][2] - 0.06, t: "b", a: sc(proj[j]), b: sc(sProj[1]), c: elementColor(symbols[j]), order, seed: idx + 100 });
-        }
-      });
-    }
-    if (drawAtomsNow && hbonds && hbonds.length) {
-      const hbCol = dark ? "#56B4E9" : "#0072B2";
-      for (const [hi, ai] of hbonds) {
-        q.push({ d: 0.5 * (proj[hi][2] + proj[ai][2]) - 0.05, t: "hbond", a: sc(proj[hi]), b: sc(proj[ai]), c: hbCol });
-      }
-    }
-    if (state.style === "polyhedra" && polyhedra && polyhedra.length) {
-      for (const poly of polyhedra) {
-        const vProj = projectList(poly.vertices, pivot, basis, sceneSpan);
-        const col = elementColor(poly.center_symbol);
-        for (const [f0, f1, f2] of poly.faces) {
-          const md = (vProj[f0][2] + vProj[f1][2] + vProj[f2][2]) / 3 - 0.03;
-          const sh = polyShadeFactor(poly.vertices[f0], poly.vertices[f1], poly.vertices[f2], basis);
-          q.push({ d: md, t: "tri", pts: [sc(vProj[f0]), sc(vProj[f1]), sc(vProj[f2])], c: shadeHexRgba(col, 0.44, sh) });
-        }
-      }
-    }
-    if (hasIsoNow) {
-      for (const iso of isosurfaces) {
-        const res = collectIsoLobeArt(iso, pivot, basis, sceneSpan, sc, drawAtomsNow ? nAtoms : 0, positions, false);
-        if (state.isoShade === "solid") {
-          for (const it of res.triItems) {
-            q.push({ d: it.depth, t: "iso_tri", pts: [sc(it.pts[0]), sc(it.pts[1]), sc(it.pts[2])], c: it.col, rim: it.nz < 0.26 });
-          }
-        } else {
-          for (const artItem of res.artItems) {
-            q.push({ d: artItem.depth, t: "iso_art", item: artItem });
-          }
-        }
-      }
-    }
-    if (state.showVectors && vectors && vectors.length === nAtoms) {
-      const tipProj = projectList(positions.map((p, i) => [p[0] + vectors[i][0], p[1] + vectors[i][1], p[2] + vectors[i][2]]), pivot, basis, sceneSpan);
-      for (let i = 0; i < proj.length; i++) {
-        if (norm3(vectors[i]) < 1e-6) continue;
-        q.push({ d: 0.5 * (proj[i][2] + tipProj[i][2]) + 0.05, t: "vec", a: sc(proj[i]), b: sc(tipProj[i]), c: "#D55E00" });
-      }
-    }
-    if (drawAtomsNow) {
-      proj.forEach((p, i) => q.push({ d: p[2], t: "a", c: sc(p), r: visualRadius(symbols[i]) * pxPerA, fill: elementColor(symbols[i]), sym: symbols[i] }));
-    }
-    if (cellCorners) {
-      for (const [u, v] of cellEdgesIdx) {
-        if (u === backCornerIdx || v === backCornerIdx) continue;
-        const d = 0.5 * (cellCorners[u][2] + cellCorners[v][2]) - 0.05;
-        q.push({ d, t: "cell_edge", a: sc(cellCorners[u]), b: sc(cellCorners[v]) });
-      }
-    }
-    q.sort((x, y) => x.d - y.d);
     let isoClipCounter = 0;
-    for (const it of q) {
-      if (it.t === "iso_art") {
-        const art = it.item;
-        const cid = `xm-iso-clip-${++isoClipCounter}`;
-        if (art.frontPolys.length) {
-          const dPath = art.frontPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
-          const fOp = ((state.isoShade === "outline" ? 0.04 : 0.14) * alphaScale).toFixed(2);
-          parts.push(`<path d="${dPath}" fill="${escXml(art.col)}" fill-opacity="${fOp}"/>`);
-        }
-        if (state.isoShade === "stipple" && art.stipplePts.length) {
-          parts.push(`<g fill="${escXml(art.col)}">`);
-          for (const d of art.stipplePts) {
-            parts.push(`<circle cx="${d.pt[0].toFixed(1)}" cy="${d.pt[1].toFixed(1)}" r="${d.r.toFixed(2)}" fill-opacity="${Math.min(0.92, d.aa * alphaScale).toFixed(2)}"/>`);
-          }
-          parts.push("</g>");
-        } else if ((state.isoShade === "contour" || state.isoShade === "cross_contour") && art.contourSegs.length) {
-          parts.push(`<g fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.70" stroke-linecap="round">`);
-          for (const seg of art.contourSegs) {
-            parts.push(`<line x1="${seg[0][0].toFixed(1)}" y1="${seg[0][1].toFixed(1)}" x2="${seg[1][0].toFixed(1)}" y2="${seg[1][1].toFixed(1)}"/>`);
-          }
-          parts.push("</g>");
-        } else if (state.isoShade === "scumble" && art.scumblePts.length && art.frontPolys.length) {
-          const sPath = art.frontPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
-          parts.push(`<defs><clipPath id="${cid}"><path d="${sPath}"/></clipPath></defs>`);
-          const [bx0, by0, bx1, by1] = art.bbox;
-          const bw = Math.max(bx1 - bx0, 1), bh = Math.max(by1 - by0, 1);
-          parts.push(`<g clip-path="url(#${cid})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.58" stroke-linecap="round">`);
-          for (const sItem of art.scumblePts) {
-            const th0 = _isoHash(sItem.seed * 5 + 3) * Math.PI * 2;
-            const drift = 0.22 * Math.hypot(bw, bh);
-            const rc = 5.5 + 3.0 * _isoHash(sItem.seed * 5 + 4);
-            const cPts = [];
-            for (let k = 0; k <= 36; k++) {
-              const t = k / 36 - 0.5;
-              const spx = sItem.pt[0] + drift * t * Math.cos(th0 + t * 1.1);
-              const spy = sItem.pt[1] + drift * t * Math.sin(th0 + t * 1.1);
-              const ang = (t + 0.5) * Math.PI * 4.8 + sItem.seed;
-              cPts.push([spx + rc * Math.cos(ang) + 0.18 * rc * Math.sin(2.1 * ang), spy + 0.72 * rc * Math.sin(ang)]);
+    let paneClipCounter = 0;
+    const gradMap = new Map();
+
+    const ensureSphereGrad = (hexCol) => {
+      if (gradMap.has(hexCol)) return gradMap.get(hexCol);
+      const gid = `xm-sph-grad-${gradMap.size + 1}`;
+      gradMap.set(hexCol, gid);
+      const cHi = shadeHexRgba(hexCol, 1.0, 1.16);
+      const cLo = shadeHexRgba(hexCol, 1.0, 0.80);
+      parts.push(
+        `<defs><radialGradient id="${gid}" cx="34%" cy="33%" r="68%" fx="34%" fy="33%">` +
+        `<stop offset="0%" stop-color="${escXml(cHi)}"/>` +
+        `<stop offset="58%" stop-color="${escXml(hexCol)}"/>` +
+        `<stop offset="100%" stop-color="${escXml(cLo)}"/>` +
+        `</radialGradient></defs>`
+      );
+      return gid;
+    };
+
+    const renderScenePaneSVG = (scene, vpX, vpY, vpW, vpH, paneRole) => {
+      const { symbols, uniqueSyms, positions, posFlat, cell, bonds, hbonds, polyhedra, vectors, isosurfaces } = scene;
+      const nAtoms = symbols.length;
+      const paneClipId = `xm-pane-clip-${++paneClipCounter}`;
+      parts.push(
+        `<defs><clipPath id="${paneClipId}"><rect x="${vpX}" y="${vpY}" width="${vpW}" height="${vpH}"/></clipPath></defs>`
+      );
+      parts.push(`<g clip-path="url(#${paneClipId})">`);
+
+      const pivot = [0, 0, 0];
+      if (cell && state.cellMode !== "off") {
+        for (let d = 0; d < 3; d++) pivot[d] = 0.5 * (cell[0][d] + cell[1][d] + cell[2][d]);
+      } else {
+        for (const p of positions) { pivot[0] += p[0]; pivot[1] += p[1]; pivot[2] += p[2]; }
+        pivot[0] /= Math.max(nAtoms, 1);
+        pivot[1] /= Math.max(nAtoms, 1);
+        pivot[2] /= Math.max(nAtoms, 1);
+      }
+      const basis = rotationBasis();
+      const sceneSpan = computeSceneSpan(positions, cell, pivot, basis);
+      projectFlatIntoBuffers(posFlat, nAtoms, pivot, basis, sceneSpan);
+      const proj = positions.map((_, i) => [projX[i], projY[i], projZ[i]]);
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      proj.forEach((p, i) => {
+        const r = visualRadius(symbols[i]);
+        minX = Math.min(minX, p[0] - r * 1.4); maxX = Math.max(maxX, p[0] + r * 1.4);
+        minY = Math.min(minY, p[1] - r * 1.4); maxY = Math.max(maxY, p[1] + r * 1.4);
+      });
+      let cellCorners = null;
+      if (cell && state.cellMode !== "off") {
+        const rawC = [];
+        for (let i = 0; i < 2; i++) {
+          for (let j = 0; j < 2; j++) {
+            for (let k = 0; k < 2; k++) {
+              rawC.push([
+                i * cell[0][0] + j * cell[1][0] + k * cell[2][0],
+                i * cell[0][1] + j * cell[1][1] + k * cell[2][1],
+                i * cell[0][2] + j * cell[1][2] + k * cell[2][2],
+              ]);
             }
-            parts.push(`<polyline points="${_svgPolylinePoints(cPts)}"/>`);
           }
-          parts.push("</g>");
-        } else if ((state.isoShade === "hatch" || state.isoShade === "crosshatch") && art.shadowPolys.length) {
-          const sPath = art.shadowPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
-          parts.push(`<defs><clipPath id="${cid}"><path d="${sPath}"/></clipPath></defs>`);
-          const [bx0, by0, bx1, by1] = art.bbox;
-          const diag = Math.hypot(bx1 - bx0, by1 - by0);
-          parts.push(`<g clip-path="url(#${cid})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.38" stroke-width="0.68" stroke-linecap="round">`);
-          for (let d = -diag; d <= diag; d += 9.0) {
-            const qPts = wiggledSegment([bx0 + d, by1], [bx0 + d + diag * 0.84, by1 - diag], Math.max(state.wiggle * 0.5, 0.5), Math.abs(Math.round(d)));
-            parts.push(`<polyline points="${_svgPolylinePoints(qPts)}"/>`);
+        }
+        cellCorners = projectList(rawC, pivot, basis, sceneSpan);
+        for (const c of cellCorners) {
+          minX = Math.min(minX, c[0] - 0.6); maxX = Math.max(maxX, c[0] + 0.6);
+          minY = Math.min(minY, c[1] - 0.6); maxY = Math.max(maxY, c[1] + 0.6);
+        }
+      }
+      const legendPad = state.showLegend ? 38 : 14;
+      const pxPerA = Math.min((vpW - 48) / Math.max(maxX - minX, 2), (vpH - 40 - legendPad) / Math.max(maxY - minY, 2));
+      const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
+      const sc = (xy) => [
+        vpX + vpW * 0.5 + (xy[0] - midX) * pxPerA,
+        vpY + (vpH - legendPad) * 0.5 - (xy[1] - midY) * pxPerA,
+      ];
+
+      const cellEdgesIdx = [
+        [0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3],
+        [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7],
+      ];
+      let backCornerIdx = 0;
+      if (cellCorners) {
+        for (let i = 1; i < 8; i++) {
+          if (cellCorners[i][2] < cellCorners[backCornerIdx][2]) backCornerIdx = i;
+        }
+        if (state.cellMode === "box") {
+          const ptsStr = [0, 4, 6, 2].map((ci) => sc(cellCorners[ci]).map((v) => v.toFixed(1)).join(",")).join(" ");
+          const fillCol = dark ? "rgba(180,190,210,0.12)" : "rgba(236,238,244,0.65)";
+          parts.push(`<polygon points="${ptsStr}" fill="${fillCol}" stroke="none"/>`);
+        }
+        const dashCol = dark ? "#9ca3af" : "#6e7681";
+        for (const [u, v] of cellEdgesIdx) {
+          if (u !== backCornerIdx && v !== backCornerIdx) continue;
+          const p0 = sc(cellCorners[u]), p1 = sc(cellCorners[v]);
+          parts.push(`<line x1="${p0[0].toFixed(1)}" y1="${p0[1].toFixed(1)}" x2="${p1[0].toFixed(1)}" y2="${p1[1].toFixed(1)}" stroke="${dashCol}" stroke-opacity="0.65" stroke-width="1.15" stroke-dasharray="6,5" stroke-linecap="round"/>`);
+        }
+      }
+
+      const hasIsoNow = Boolean(isosurfaces && isosurfaces.length && state.showIso);
+      const drawAtomsNow = !hasIsoNow || state.showIsoAtoms;
+      const stickW = Math.max(2, Math.min(6, 0.095 * pxPerA)) * 2;
+      const alphaScale = Math.max(0.2, Math.min(2.8, state.isoAlpha / DEFAULT_ISO_ALPHA));
+      const q = [];
+
+      if (drawAtomsNow && state.showBonds && state.style !== "spacefill" && state.style !== "polyhedra") {
+        bonds.forEach(([i, j, order, shift], idx) => {
+          if (i >= proj.length || j >= proj.length) return;
+          const isInternal = shift[0] === 0 && shift[1] === 0 && shift[2] === 0;
+          if (isInternal || !cell) {
+            const iBack = proj[i][2] <= proj[j][2] ? i : j;
+            const iFront = iBack === i ? j : i;
+            const dz = proj[iFront][2] - proj[iBack][2];
+            const bd = dz < 0.25 ? proj[iBack][2] - 0.04 : 0.5 * (proj[iBack][2] + proj[iFront][2]) - 0.02;
+            const pBack = sc(proj[iBack]);
+            const pFront = sc(proj[iFront]);
+            if (dz >= 0.25) {
+              const dx2 = pFront[0] - pBack[0], dy2 = pFront[1] - pBack[1];
+              const len2D = Math.hypot(dx2, dy2);
+              if (len2D > 1e-3) {
+                const dzPx = dz * state.zoom * pxPerA;
+                const sinTh = len2D / Math.max(1e-6, Math.hypot(len2D, dzPx));
+                const radBackPx = Math.max(1.4, visualRadius(symbols[iBack]) * pxPerA);
+                const pierce = Math.min(len2D * 0.42, radBackPx * sinTh * 0.85);
+                pBack[0] += (dx2 / len2D) * pierce;
+                pBack[1] += (dy2 / len2D) * pierce;
+              }
+            }
+            q.push({ d: bd, t: "b2", a: pBack, b: pFront, c0: elementColor(symbols[iBack]), c1: elementColor(symbols[iFront]), order, seed: idx + 1 });
+          } else {
+            const sv = [
+              shift[0] * cell[0][0] + shift[1] * cell[1][0] + shift[2] * cell[2][0],
+              shift[0] * cell[0][1] + shift[1] * cell[1][1] + shift[2] * cell[2][1],
+              shift[0] * cell[0][2] + shift[1] * cell[1][2] + shift[2] * cell[2][2],
+            ];
+            const pi = positions[i], pj = positions[j];
+            const sProj = projectList([
+              [pi[0] + 0.42 * (pj[0] + sv[0] - pi[0]), pi[1] + 0.42 * (pj[1] + sv[1] - pi[1]), pi[2] + 0.42 * (pj[2] + sv[2] - pi[2])],
+              [pj[0] + 0.42 * (pi[0] - sv[0] - pj[0]), pj[1] + 0.42 * (pi[1] - sv[1] - pj[1]), pj[2] + 0.42 * (pi[2] - sv[2] - pj[2])],
+            ], pivot, basis, sceneSpan);
+            q.push({ d: proj[i][2] - 0.06, t: "b", a: sc(proj[i]), b: sc(sProj[0]), c: elementColor(symbols[i]), order, seed: idx + 1 });
+            q.push({ d: proj[j][2] - 0.06, t: "b", a: sc(proj[j]), b: sc(sProj[1]), c: elementColor(symbols[j]), order, seed: idx + 100 });
           }
-          parts.push("</g>");
-          if (state.isoShade === "crosshatch" && art.corePolys.length) {
-            const cidCore = `xm-iso-core-${++isoClipCounter}`;
-            const cPath = art.corePolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
-            parts.push(`<defs><clipPath id="${cidCore}"><path d="${cPath}"/></clipPath></defs>`);
-            parts.push(`<g clip-path="url(#${cidCore})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.70" stroke-linecap="round">`);
-            for (let d = -diag; d <= diag; d += 9.0) {
-              const qPts2 = wiggledSegment([bx0 + d, by0], [bx0 + d + diag * 0.90, by0 + diag], Math.max(state.wiggle * 0.5, 0.5), Math.abs(Math.round(d)) + 13);
-              parts.push(`<polyline points="${_svgPolylinePoints(qPts2)}"/>`);
+        });
+      }
+      if (drawAtomsNow && hbonds && hbonds.length) {
+        const hbCol = dark ? "#56B4E9" : "#0072B2";
+        for (const [hi, ai] of hbonds) {
+          q.push({ d: 0.5 * (proj[hi][2] + proj[ai][2]) - 0.05, t: "hbond", a: sc(proj[hi]), b: sc(proj[ai]), c: hbCol });
+        }
+      }
+      if (state.style === "polyhedra" && polyhedra && polyhedra.length) {
+        for (const poly of polyhedra) {
+          const vProj = projectList(poly.vertices, pivot, basis, sceneSpan);
+          const col = elementColor(poly.center_symbol);
+          for (const [f0, f1, f2] of poly.faces) {
+            const md = (vProj[f0][2] + vProj[f1][2] + vProj[f2][2]) / 3 - 0.03;
+            const sh = polyShadeFactor(poly.vertices[f0], poly.vertices[f1], poly.vertices[f2], basis);
+            q.push({ d: md, t: "tri", pts: [sc(vProj[f0]), sc(vProj[f1]), sc(vProj[f2])], c: shadeHexRgba(col, 0.44, sh) });
+          }
+        }
+      }
+      if (hasIsoNow) {
+        for (const iso of isosurfaces) {
+          const res = collectIsoLobeArt(iso, pivot, basis, sceneSpan, sc, drawAtomsNow ? nAtoms : 0, positions, false);
+          if (state.isoShade === "solid") {
+            for (const it of res.triItems) {
+              q.push({ d: it.depth, t: "iso_tri", pts: [sc(it.pts[0]), sc(it.pts[1]), sc(it.pts[2])], c: it.col, rim: it.nz < 0.26 });
+            }
+          } else {
+            for (const artItem of res.artItems) {
+              q.push({ d: artItem.depth, t: "iso_art", item: artItem });
+            }
+          }
+        }
+      }
+      if (state.showVectors && vectors && vectors.length === nAtoms) {
+        const tipProj = projectList(positions.map((p, i) => [p[0] + vectors[i][0], p[1] + vectors[i][1], p[2] + vectors[i][2]]), pivot, basis, sceneSpan);
+        for (let i = 0; i < proj.length; i++) {
+          if (norm3(vectors[i]) < 1e-6) continue;
+          q.push({ d: 0.5 * (proj[i][2] + tipProj[i][2]) + 0.05, t: "vec", a: sc(proj[i]), b: sc(tipProj[i]), c: "#D55E00" });
+        }
+      }
+      if (drawAtomsNow) {
+        proj.forEach((p, i) => q.push({ d: p[2], t: "a", c: sc(p), r: visualRadius(symbols[i]) * pxPerA, fill: elementColor(symbols[i]), sym: symbols[i], seed: i + 1 }));
+      }
+      if (cellCorners) {
+        for (const [u, v] of cellEdgesIdx) {
+          if (u === backCornerIdx || v === backCornerIdx) continue;
+          const d = 0.5 * (cellCorners[u][2] + cellCorners[v][2]) - 0.05;
+          q.push({ d, t: "cell_edge", a: sc(cellCorners[u]), b: sc(cellCorners[v]) });
+        }
+      }
+      q.sort((x, y) => x.d - y.d);
+      const outlineW = Math.max(0.95, Math.min(2.4, 0.042 * pxPerA)).toFixed(2);
+      for (const it of q) {
+        if (it.t === "iso_art") {
+          const art = it.item;
+          const cid = `xm-iso-clip-${++isoClipCounter}`;
+          if (art.frontPolys.length) {
+            const dPath = art.frontPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
+            const fOp = ((state.isoShade === "outline" ? 0.04 : 0.14) * alphaScale).toFixed(2);
+            parts.push(`<path d="${dPath}" fill="${escXml(art.col)}" fill-opacity="${fOp}"/>`);
+          }
+          if (state.isoShade === "stipple" && art.stipplePts.length) {
+            parts.push(`<g fill="${escXml(art.col)}">`);
+            for (const d of art.stipplePts) {
+              parts.push(`<circle cx="${d.pt[0].toFixed(1)}" cy="${d.pt[1].toFixed(1)}" r="${d.r.toFixed(2)}" fill-opacity="${Math.min(0.92, d.aa * alphaScale).toFixed(2)}"/>`);
             }
             parts.push("</g>");
+          } else if ((state.isoShade === "contour" || state.isoShade === "cross_contour") && art.contourSegs.length) {
+            parts.push(`<g fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.70" stroke-linecap="round">`);
+            for (const seg of art.contourSegs) {
+              parts.push(`<line x1="${seg[0][0].toFixed(1)}" y1="${seg[0][1].toFixed(1)}" x2="${seg[1][0].toFixed(1)}" y2="${seg[1][1].toFixed(1)}"/>`);
+            }
+            parts.push("</g>");
+          } else if (state.isoShade === "scumble" && art.scumblePts.length && art.frontPolys.length) {
+            const sPath = art.frontPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
+            parts.push(`<defs><clipPath id="${cid}"><path d="${sPath}"/></clipPath></defs>`);
+            const [bx0, by0, bx1, by1] = art.bbox;
+            const bw = Math.max(bx1 - bx0, 1), bh = Math.max(by1 - by0, 1);
+            parts.push(`<g clip-path="url(#${cid})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.58" stroke-linecap="round">`);
+            for (const sItem of art.scumblePts) {
+              const th0 = _isoHash(sItem.seed * 5 + 3) * Math.PI * 2;
+              const drift = 0.22 * Math.hypot(bw, bh);
+              const rc = 5.5 + 3.0 * _isoHash(sItem.seed * 5 + 4);
+              const cPts = [];
+              for (let k = 0; k <= 36; k++) {
+                const t = k / 36 - 0.5;
+                const spx = sItem.pt[0] + drift * t * Math.cos(th0 + t * 1.1);
+                const spy = sItem.pt[1] + drift * t * Math.sin(th0 + t * 1.1);
+                const ang = (t + 0.5) * Math.PI * 4.8 + sItem.seed;
+                cPts.push([spx + rc * Math.cos(ang) + 0.18 * rc * Math.sin(2.1 * ang), spy + 0.72 * rc * Math.sin(ang)]);
+              }
+              parts.push(`<polyline points="${_svgPolylinePoints(cPts)}"/>`);
+            }
+            parts.push("</g>");
+          } else if ((state.isoShade === "hatch" || state.isoShade === "crosshatch") && art.shadowPolys.length) {
+            const sPath = art.shadowPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
+            parts.push(`<defs><clipPath id="${cid}"><path d="${sPath}"/></clipPath></defs>`);
+            const [bx0, by0, bx1, by1] = art.bbox;
+            const diag = Math.hypot(bx1 - bx0, by1 - by0);
+            parts.push(`<g clip-path="url(#${cid})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.38" stroke-width="0.68" stroke-linecap="round">`);
+            for (let d = -diag; d <= diag; d += 9.0) {
+              const qPts = wiggledSegment([bx0 + d, by1], [bx0 + d + diag * 0.84, by1 - diag], Math.max(state.wiggle * 0.5, 0.5), Math.abs(Math.round(d)));
+              parts.push(`<polyline points="${_svgPolylinePoints(qPts)}"/>`);
+            }
+            parts.push("</g>");
+            if (state.isoShade === "crosshatch" && art.corePolys.length) {
+              const cidCore = `xm-iso-core-${++isoClipCounter}`;
+              const cPath = art.corePolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
+              parts.push(`<defs><clipPath id="${cidCore}"><path d="${cPath}"/></clipPath></defs>`);
+              parts.push(`<g clip-path="url(#${cidCore})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.70" stroke-linecap="round">`);
+              for (let d = -diag; d <= diag; d += 9.0) {
+                const qPts2 = wiggledSegment([bx0 + d, by0], [bx0 + d + diag * 0.90, by0 + diag], Math.max(state.wiggle * 0.5, 0.5), Math.abs(Math.round(d)) + 13);
+                parts.push(`<polyline points="${_svgPolylinePoints(qPts2)}"/>`);
+              }
+              parts.push("</g>");
+            }
           }
-        }
-        const [bx0, by0, bx1, by1] = art.bbox;
-        const rcx = 0.5 * (bx0 + bx1), rcy = 0.5 * (by0 + by1);
-        for (const seg of art.rimSegs) {
-          const mx = 0.5 * (seg[0][0] + seg[1][0]) - rcx, my = 0.5 * (seg[0][1] + seg[1][1]) - rcy;
-          const ml = Math.hypot(mx, my) || 1;
-          const litV = (-0.67 * mx - 0.74 * my) / ml;
-          const wRim = litV > 0.22 ? "1.05" : litV < -0.18 ? "1.85" : "1.42";
-          const alRim = litV > 0.22 ? "0.40" : litV < -0.18 ? "0.78" : "0.58";
-          parts.push(`<line x1="${seg[0][0].toFixed(1)}" y1="${seg[0][1].toFixed(1)}" x2="${seg[1][0].toFixed(1)}" y2="${seg[1][1].toFixed(1)}" stroke="${escXml(art.col)}" stroke-opacity="${alRim}" stroke-width="${wRim}" stroke-linecap="round"/>`);
-        }
-      } else if (it.t === "iso_tri") {
-        const ptsStr = it.pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-        const fillOp = Math.min(0.85, (state.isoShade === "solid" ? 0.24 : 0.12) * alphaScale).toFixed(2);
-        if (state.isoShade === "solid") {
-          const sw = it.rim ? "0.8" : "0.2";
-          const so = it.rim ? "0.42" : "0.10";
-          parts.push(`<polygon points="${ptsStr}" fill="${escXml(it.c)}" fill-opacity="${fillOp}" stroke="${escXml(it.c)}" stroke-opacity="${so}" stroke-width="${sw}"/>`);
-        } else {
-          parts.push(`<polygon points="${ptsStr}" fill="${escXml(it.c)}" fill-opacity="${fillOp}" stroke="none"/>`);
-        }
-      } else if (it.t === "hbond") {
-        parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${escXml(it.c)}" stroke-width="1.45" stroke-dasharray="5,4" stroke-linecap="round"/>`);
-      } else if (it.t === "vec") {
-        parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${ink}" stroke-width="3.8" stroke-linecap="round"/>`);
-        parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${escXml(it.c)}" stroke-width="2.0" stroke-linecap="round"/>`);
-      } else if (it.t === "tri") {
-        const ptsStr = it.pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-        parts.push(`<polygon points="${ptsStr}" fill="${it.c}" stroke="${ink}" stroke-width="1.05" stroke-linejoin="round"/>`);
-      } else if (it.t === "b2") {
-        const dx = it.b[0] - it.a[0], dy = it.b[1] - it.a[1], l = Math.hypot(dx, dy) || 1;
-        const nx = -dy / l, ny = dx / l;
-        const offs = it.order >= 2.5 ? [-1.05, 0, 1.05] : it.order >= 1.5 ? [-0.78, 0.78] : [0];
-        const sw = it.order >= 2.5 ? 0.42 : it.order >= 1.5 ? 0.52 : 1.0;
-        const ow = stickW * sw + 2.2, iw = Math.max(1.5, stickW * sw - 0.8);
-        const wAmp = Math.max(state.wiggle * 0.42, 0.0);
-        for (const ofst of offs) {
-          const ox = nx * ofst * stickW * 0.5, oy = ny * ofst * stickW * 0.5;
-          const bPts = wiggledSegment([it.a[0] + ox, it.a[1] + oy], [it.b[0] + ox, it.b[1] + oy], wAmp, it.seed || 1);
-          parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${ink}" stroke-width="${ow.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
-          if (it.c0 === it.c1) {
-            parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${escXml(it.c0)}" stroke-width="${iw.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+          const [bx0, by0, bx1, by1] = art.bbox;
+          const rcx = 0.5 * (bx0 + bx1), rcy = 0.5 * (by0 + by1);
+          for (const seg of art.rimSegs) {
+            const mx = 0.5 * (seg[0][0] + seg[1][0]) - rcx, my = 0.5 * (seg[0][1] + seg[1][1]) - rcy;
+            const ml = Math.hypot(mx, my) || 1;
+            const litV = (-0.67 * mx - 0.74 * my) / ml;
+            const wRim = litV > 0.22 ? "1.05" : litV < -0.18 ? "1.85" : "1.42";
+            const alRim = litV > 0.22 ? "0.40" : litV < -0.18 ? "0.78" : "0.58";
+            parts.push(`<line x1="${seg[0][0].toFixed(1)}" y1="${seg[0][1].toFixed(1)}" x2="${seg[1][0].toFixed(1)}" y2="${seg[1][1].toFixed(1)}" stroke="${escXml(art.col)}" stroke-opacity="${alRim}" stroke-width="${wRim}" stroke-linecap="round"/>`);
+          }
+        } else if (it.t === "iso_tri") {
+          const ptsStr = it.pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+          const fillOp = Math.min(0.85, (state.isoShade === "solid" ? 0.24 : 0.12) * alphaScale).toFixed(2);
+          if (state.isoShade === "solid") {
+            const sw = it.rim ? "0.8" : "0.2";
+            const so = it.rim ? "0.42" : "0.10";
+            parts.push(`<polygon points="${ptsStr}" fill="${escXml(it.c)}" fill-opacity="${fillOp}" stroke="${escXml(it.c)}" stroke-opacity="${so}" stroke-width="${sw}"/>`);
           } else {
-            const nl = bPts.length - 1;
-            const mi = Math.max(1, Math.min(nl - 1, Math.round(0.5 * nl)));
-            parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts.slice(0, Math.min(bPts.length, mi + 2)))}" stroke="${escXml(it.c0)}" stroke-width="${iw.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
-            parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts.slice(mi))}" stroke="${escXml(it.c1)}" stroke-width="${iw.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+            parts.push(`<polygon points="${ptsStr}" fill="${escXml(it.c)}" fill-opacity="${fillOp}" stroke="none"/>`);
+          }
+        } else if (it.t === "hbond") {
+          parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${escXml(it.c)}" stroke-width="1.45" stroke-dasharray="5,4" stroke-linecap="round"/>`);
+        } else if (it.t === "vec") {
+          parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${ink}" stroke-width="3.8" stroke-linecap="round"/>`);
+          parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${escXml(it.c)}" stroke-width="2.0" stroke-linecap="round"/>`);
+        } else if (it.t === "tri") {
+          const ptsStr = it.pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+          parts.push(`<polygon points="${ptsStr}" fill="${it.c}" stroke="${ink}" stroke-width="1.05" stroke-linejoin="round"/>`);
+        } else if (it.t === "b2") {
+          const dx = it.b[0] - it.a[0], dy = it.b[1] - it.a[1], l = Math.hypot(dx, dy) || 1;
+          const nx = -dy / l, ny = dx / l;
+          const offs = it.order >= 2.5 ? [-1.05, 0, 1.05] : it.order >= 1.5 ? [-0.78, 0.78] : [0];
+          const sw = it.order >= 2.5 ? 0.42 : it.order >= 1.5 ? 0.52 : 1.0;
+          const ow = stickW * sw + 2.2, iw = Math.max(1.5, stickW * sw - 0.8);
+          const wAmp = Math.max(state.wiggle * 0.42, 0.0);
+          for (const ofst of offs) {
+            const ox = nx * ofst * stickW * 0.5, oy = ny * ofst * stickW * 0.5;
+            const bPts = wiggledSegment([it.a[0] + ox, it.a[1] + oy], [it.b[0] + ox, it.b[1] + oy], wAmp, it.seed || 1);
+            parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${ink}" stroke-width="${ow.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+            if (it.c0 === it.c1) {
+              parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${escXml(it.c0)}" stroke-width="${iw.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+            } else {
+              const nl = bPts.length - 1;
+              const mi = Math.max(1, Math.min(nl - 1, Math.round(0.5 * nl)));
+              parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts.slice(0, Math.min(bPts.length, mi + 2)))}" stroke="${escXml(it.c0)}" stroke-width="${iw.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+              parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts.slice(mi))}" stroke="${escXml(it.c1)}" stroke-width="${iw.toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+            }
+          }
+        } else if (it.t === "b") {
+          const bPts = wiggledSegment(it.a, it.b, Math.max(state.wiggle * 0.42, 0.0), it.seed || 1);
+          parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${ink}" stroke-width="${(stickW + 2.4).toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+          parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${escXml(it.c)}" stroke-width="${Math.max(1.5, stickW - 0.8).toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+        } else if (it.t === "cell_edge") {
+          const ePts = wiggledSegment(it.a, it.b, state.wiggle * 0.55, 25);
+          parts.push(`<polyline fill="none" points="${_svgPolylinePoints(ePts)}" stroke="${ink}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`);
+        } else {
+          const fillAttr = it.r >= 4.0 ? `url(#${ensureSphereGrad(it.fill)})` : escXml(it.fill);
+          if (state.wiggle <= 0.02 || it.r < 3.0) {
+            parts.push(`<circle cx="${it.c[0].toFixed(1)}" cy="${it.c[1].toFixed(1)}" r="${it.r.toFixed(1)}" fill="${fillAttr}" stroke="${ink}" stroke-width="${outlineW}"/>`);
+          } else {
+            const steps = 24;
+            const cSegs = [];
+            for (let k = 0; k < steps; k++) {
+              const th = (2 * Math.PI * k) / steps;
+              const wr = it.r + state.wiggle * 0.62 * Math.sin(3 * th + (it.seed || 1) * 1.7);
+              const px = it.c[0] + wr * Math.cos(th);
+              const py = it.c[1] + wr * Math.sin(th);
+              cSegs.push(`${k === 0 ? "M" : "L"}${px.toFixed(1)},${py.toFixed(1)}`);
+            }
+            parts.push(`<path d="${cSegs.join("")}Z" fill="${fillAttr}" stroke="${ink}" stroke-width="${outlineW}" stroke-linejoin="round"/>`);
+          }
+          if (state.style !== "stick" && it.r >= 3.2) {
+            parts.push(`<circle cx="${(it.c[0] - it.r * 0.34).toFixed(1)}" cy="${(it.c[1] - it.r * 0.34).toFixed(1)}" r="${Math.max(1.4, it.r * 0.16).toFixed(1)}" fill="#ffffff" fill-opacity="0.92"/>`);
+          }
+          if (state.showLabels && it.r >= 5.5) {
+            const fSize = Math.max(10, Math.min(16, Math.round(it.r * 0.92)));
+            parts.push(`<text x="${it.c[0].toFixed(1)}" y="${(it.c[1] + 0.5).toFixed(1)}" fill="${contrastLabelColor(it.fill)}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="${fSize}" font-weight="bold" text-anchor="middle" dominant-baseline="central">${escXml(it.sym)}</text>`);
           }
         }
-      } else if (it.t === "b") {
-        const bPts = wiggledSegment(it.a, it.b, Math.max(state.wiggle * 0.42, 0.0), it.seed || 1);
-        parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${ink}" stroke-width="${(stickW + 2.4).toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
-        parts.push(`<polyline fill="none" points="${_svgPolylinePoints(bPts)}" stroke="${escXml(it.c)}" stroke-width="${Math.max(1.5, stickW - 0.8).toFixed(1)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
-      } else if (it.t === "cell_edge") {
-        parts.push(`<line x1="${it.a[0].toFixed(1)}" y1="${it.a[1].toFixed(1)}" x2="${it.b[0].toFixed(1)}" y2="${it.b[1].toFixed(1)}" stroke="${ink}" stroke-width="1.65" stroke-linecap="round"/>`);
+      }
+      if (cellCorners && state.axesMode === "edges") {
+        for (const [c0, c1, label] of [[cellCorners[0], cellCorners[4], "a"], [cellCorners[0], cellCorners[2], "b"], [cellCorners[0], cellCorners[1], "c"]]) {
+          const p0 = sc(c0), p1 = sc(c1);
+          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
+          parts.push(`<text x="${(p1[0] + (dx / l) * 14).toFixed(1)}" y="${(p1[1] + (dy / l) * 14).toFixed(1)}" fill="${ink}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="17" font-weight="bold" text-anchor="middle" dominant-baseline="central">${label}</text>`);
+        }
+      }
+      if (cell && (state.axesMode === "corner" || state.axesMode === "origin")) {
+        const aCols = dark
+          ? ["#FDBA74", "#6EE7B7", "#7DD3FC"]
+          : ["#D55E00", "#009E73", "#0072B2"];
+        const aNames = ["a", "b", "c"];
+        const lenPx = state.axesMode === "origin" ? 42 : 44;
+        const vecs = cell.map((v, k) => {
+          const n = norm3(v) || 1;
+          const u = [v[0] / n, v[1] / n, v[2] / n];
+          return { k, dx: dot3(u, basis[0]) * lenPx, dy: -dot3(u, basis[1]) * lenPx, depth: dot3(u, basis[2]) };
+        });
+        const oPt = state.axesMode === "origin" && cellCorners ? sc(cellCorners[0]) : null;
+        const ox = oPt ? oPt[0] : vpX + 26 - Math.min(0, ...vecs.map((v) => v.dx));
+        const oy = oPt ? oPt[1] : vpY + vpH - (state.showLegend ? 46 : 22) - 18 - Math.max(0, ...vecs.map((v) => v.dy));
+        vecs.sort((a, b) => a.depth - b.depth);
+        for (const v of vecs) {
+          const tx = ox + v.dx, ty = oy + v.dy, seg = Math.hypot(v.dx, v.dy);
+          if (seg < 2) continue;
+          const ux = v.dx / seg, uy = v.dy / seg;
+          const ah = 7.2, aw = 3.6;
+          const aPts = `${tx.toFixed(1)},${ty.toFixed(1)} ${(tx - ah * ux + aw * uy).toFixed(1)},${(ty - ah * uy - aw * ux).toFixed(1)} ${(tx - ah * ux - aw * uy).toFixed(1)},${(ty - ah * uy + aw * ux).toFixed(1)}`;
+          parts.push(`<line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${aCols[v.k]}" stroke-width="1.85" stroke-linecap="round"/>`);
+          parts.push(`<polygon points="${aPts}" fill="${aCols[v.k]}"/>`);
+          const lx = (tx + ux * 12).toFixed(1), ly = (ty + uy * 12).toFixed(1);
+          parts.push(`<text x="${lx}" y="${ly}" fill="none" stroke="${escXml(state.background)}" stroke-width="3.2" stroke-linejoin="round" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="14.5" font-weight="bold" text-anchor="middle" dominant-baseline="central">${aNames[v.k]}</text>`);
+          parts.push(`<text x="${lx}" y="${ly}" fill="${aCols[v.k]}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="14.5" font-weight="bold" text-anchor="middle" dominant-baseline="central">${aNames[v.k]}</text>`);
+        }
+        parts.push(`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="2.8" fill="${ink}"/>`);
+      }
+      if (state.showLegend) {
+        const step = Math.min(72, Math.max(46, (vpW - 40) / Math.max(uniqueSyms.length, 1)));
+        const startX = vpX + vpW * 0.5 - ((uniqueSyms.length - 1) * step) * 0.5;
+        const ly = vpY + vpH - 18;
+        uniqueSyms.forEach((sym, i) => {
+          const lx = startX + i * step;
+          parts.push(`<circle cx="${(lx - 10).toFixed(1)}" cy="${ly.toFixed(1)}" r="7" fill="${escXml(elementColor(sym))}" stroke="${ink}" stroke-width="1.25"/>`);
+          parts.push(`<text x="${(lx + 2).toFixed(1)}" y="${(ly + 1).toFixed(1)}" fill="${ink}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="15" dominant-baseline="central">${escXml(sym)}</text>`);
+        });
+      }
+      for (let hIdx = 0; hIdx < svgOverlayHooks.length; hIdx++) {
+        const extraSvg = svgOverlayHooks[hIdx]({
+          scene,
+          paneRole,
+          proj,
+          sc,
+          pxPerA,
+          vpX,
+          vpY,
+          vpW,
+          vpH,
+          w,
+          h,
+          dark,
+          ink,
+          escXml,
+          splitDiffState,
+          buildSceneForStruct,
+          visualRadius,
+          elementColor,
+        });
+        if (extraSvg) parts.push(extraSvg);
+      }
+      parts.push("</g>");
+    };
+
+    if (splitDiffState.enabled && splitDiffState.pristineStruct) {
+      const pristineScene = buildSceneForStruct(splitDiffState.pristineStruct);
+      const sideBySide = (typeof window === "undefined" || window.innerWidth >= 768) && w >= 480;
+      const divCol = dark ? "rgba(148,163,184,0.65)" : "rgba(71,85,105,0.55)";
+      if (sideBySide) {
+        const halfW = Math.floor(w * 0.5);
+        renderScenePaneSVG(pristineScene, 0, 0, halfW, h, "pristine");
+        renderScenePaneSVG(mainScene, halfW, 0, w - halfW, h, "modified");
+        parts.push(`<line x1="${halfW}" y1="0" x2="${halfW}" y2="${h}" stroke="${divCol}" stroke-width="1.6" stroke-dasharray="6,4"/>`);
       } else {
-        parts.push(`<circle cx="${it.c[0].toFixed(1)}" cy="${it.c[1].toFixed(1)}" r="${it.r.toFixed(1)}" fill="${escXml(it.fill)}" stroke="${ink}" stroke-width="1.6"/>`);
-        if (state.style !== "stick" && it.r >= 3.2) {
-          parts.push(`<circle cx="${(it.c[0] - it.r * 0.34).toFixed(1)}" cy="${(it.c[1] - it.r * 0.34).toFixed(1)}" r="${Math.max(1.5, it.r * 0.16).toFixed(1)}" fill="#ffffff" fill-opacity="0.92"/>`);
-        }
-        if (state.showLabels && it.r >= 5.5) {
-          const fSize = Math.max(10, Math.min(16, Math.round(it.r * 0.92)));
-          parts.push(`<text x="${it.c[0].toFixed(1)}" y="${(it.c[1] + 0.5).toFixed(1)}" fill="${contrastLabelColor(it.fill)}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="${fSize}" font-weight="bold" text-anchor="middle" dominant-baseline="central">${escXml(it.sym)}</text>`);
-        }
+        const halfH = Math.floor(h * 0.5);
+        renderScenePaneSVG(pristineScene, 0, 0, w, halfH, "pristine");
+        renderScenePaneSVG(mainScene, 0, halfH, w, h - halfH, "modified");
+        parts.push(`<line x1="0" y1="${halfH}" x2="${w}" y2="${halfH}" stroke="${divCol}" stroke-width="1.6" stroke-dasharray="6,4"/>`);
       }
+    } else {
+      renderScenePaneSVG(mainScene, 0, 0, w, h, "single");
     }
-    if (cellCorners && state.axesMode === "edges") {
-      for (const [c0, c1, label] of [[cellCorners[0], cellCorners[4], "a"], [cellCorners[0], cellCorners[2], "b"], [cellCorners[0], cellCorners[1], "c"]]) {
-        const p0 = sc(c0), p1 = sc(c1);
-        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-        parts.push(`<text x="${(p1[0] + (dx / l) * 14).toFixed(1)}" y="${(p1[1] + (dy / l) * 14).toFixed(1)}" fill="${ink}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="17" font-weight="bold" text-anchor="middle" dominant-baseline="central">${label}</text>`);
-      }
-    }
-    if (cell && (state.axesMode === "corner" || state.axesMode === "origin")) {
-      const aCols = ["#D55E00", "#009E73", "#0072B2"];
-      const aNames = ["a", "b", "c"];
-      const lenPx = 44;
-      const vecs = cell.map((v, k) => {
-        const n = norm3(v) || 1;
-        const u = [v[0] / n, v[1] / n, v[2] / n];
-        return { k, dx: dot3(u, basis[0]) * lenPx, dy: -dot3(u, basis[1]) * lenPx, depth: dot3(u, basis[2]) };
-      });
-      const oPt = state.axesMode === "origin" && cellCorners ? sc(cellCorners[0]) : null;
-      const ox = oPt ? oPt[0] : 26 - Math.min(0, ...vecs.map((v) => v.dx));
-      const oy = oPt ? oPt[1] : h - (state.showLegend ? 46 : 22) - 18 - Math.max(0, ...vecs.map((v) => v.dy));
-      vecs.sort((a, b) => a.depth - b.depth);
-      for (const v of vecs) {
-        const tx = ox + v.dx, ty = oy + v.dy, seg = Math.hypot(v.dx, v.dy);
-        if (seg < 2) continue;
-        const ux = v.dx / seg, uy = v.dy / seg;
-        parts.push(`<line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${aCols[v.k]}" stroke-width="2.4" stroke-linecap="round"/>`);
-        parts.push(`<text x="${(tx + ux * 12).toFixed(1)}" y="${(ty + uy * 12).toFixed(1)}" fill="${aCols[v.k]}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="central">${aNames[v.k]}</text>`);
-      }
-      parts.push(`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="3.2" fill="${ink}"/>`);
-    }
-    if (state.showLegend) {
-      const step = Math.min(72, Math.max(46, (w - 40) / Math.max(uniqueSyms.length, 1)));
-      const startX = w * 0.5 - ((uniqueSyms.length - 1) * step) * 0.5;
-      const ly = h - 18;
-      uniqueSyms.forEach((sym, i) => {
-        const lx = startX + i * step;
-        parts.push(`<circle cx="${(lx - 10).toFixed(1)}" cy="${ly.toFixed(1)}" r="7" fill="${escXml(elementColor(sym))}" stroke="${ink}" stroke-width="1.25"/>`);
-        parts.push(`<text x="${(lx + 2).toFixed(1)}" y="${(ly + 1).toFixed(1)}" fill="${ink}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="15" dominant-baseline="central">${escXml(sym)}</text>`);
-      });
-    }
-    for (let hIdx = 0; hIdx < svgOverlayHooks.length; hIdx++) {
-      const extraSvg = svgOverlayHooks[hIdx]({
-        scene,
-        proj,
-        sc,
-        pxPerA,
-        w,
-        h,
-        dark,
-        ink,
-        escXml,
-        splitDiffState,
-        buildSceneForStruct,
-        visualRadius,
-        elementColor,
-      });
-      if (extraSvg) parts.push(extraSvg);
-    }
+
     parts.push("</svg>");
     return parts.join("\n");
   }
@@ -5615,6 +5763,9 @@ __XM_EDITOR_CSS__
   }
 
   function applySampleState(smp, isUpload) {
+    if (smp && typeof smp === "object") {
+      smp.is_uploaded = Boolean(isUpload);
+    }
     currentSample = smp;
     baseData = cloneStruct(smp);
     const cam = smp.camera || {};
@@ -5978,6 +6129,7 @@ __XM_EDITOR_CSS__
   }
 
   const studioBridge = {
+    payload: PAYLOAD,
     getPayload: () => PAYLOAD,
     getSamples: () => samples,
     getCurrentSample: () => currentSample,
@@ -6060,6 +6212,7 @@ __XM_EDITOR_CSS__
     },
     buildPythonSnippet,
     buildDefaultPythonSnippet,
+    exportSVGString,
   };
   if (typeof window !== "undefined") window.XMStudioBridge = studioBridge;
   if (typeof globalThis !== "undefined") globalThis.XMStudioBridge = studioBridge;

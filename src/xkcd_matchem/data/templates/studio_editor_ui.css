@@ -128,24 +128,21 @@
 }
 
 .xm-split-diff-badge {
-  position: absolute;
-  left: 50%;
-  top: 8px;
-  transform: translateX(-50%);
-  z-index: 5;
+  align-self: center;
+  margin: 0 auto 2px;
   font-size: 0.80rem;
   font-weight: 700;
-  padding: 3px 11px;
+  padding: 3px 12px;
   border-radius: 999px;
   background: var(--ui-card);
   color: var(--ui-ink);
   border: 1px solid var(--ui-accent-solid);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
-  pointer-events: none;
-  max-width: calc(100% - 24px);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.10);
+  max-width: calc(100% - 8px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: center;
 }
 
 /* 4-Tab Editor Navigation */

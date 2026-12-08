@@ -264,6 +264,7 @@ if TYPE_CHECKING:
     set_cell = core.set_cell
     set_default_font = style.set_default_font
     set_positions = core.set_positions
+    set_selective_dynamics = core.set_selective_dynamics
     shade_between = style.shade_between
     space_group_operations = data.space_group_operations
     spacegroup_to_crystal_system = plots.spacegroup_to_crystal_system
@@ -523,6 +524,7 @@ __all__ = [
     "set_cell",
     "set_default_font",
     "set_positions",
+    "set_selective_dynamics",
     "shade_between",
     "space_group_operations",
     "spacegroup_to_crystal_system",
@@ -794,6 +796,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "set_cell": (_CORE, "set_cell"),
     "set_default_font": (_STYLE, "set_default_font"),
     "set_positions": (_CORE, "set_positions"),
+    "set_selective_dynamics": (_CORE, "set_selective_dynamics"),
     "shade_between": (_STYLE, "shade_between"),
     "space_group_operations": (_DATA, "space_group_operations"),
     "spacegroup_to_crystal_system": (

@@ -60,6 +60,7 @@
     SYMBOL_LOWER_TO_CANON[sym.toLowerCase()] = sym;
   }
 
+  /* @xm-standalone-start:const DEFAULT_SG_TABLE = null; */
   const DEFAULT_SG_TABLE = {
     specs: {
       "1":[1,"P",["x,y,z"]],"2":[2,"P",["-x,-y,-z"]],"3":[2,"P",["-x,y,-z"]],"4":[2,"P",["-x,y+1/2,-z"]],
@@ -310,6 +311,7 @@
       "23","23","23","23","23","m-3","m-3","m-3","m-3","m-3","m-3","m-3","432","432","432","432","432","432","432","432","-43m","-43m","-43m","-43m","-43m","-43m","m-3m","m-3m","m-3m","m-3m","m-3m","m-3m","m-3m","m-3m","m-3m","m-3m"
     ]
   };
+  /* @xm-standalone-end */
 
   const CENTERING_VECTORS = {
     P: [[0.0, 0.0, 0.0]],
@@ -3250,13 +3252,45 @@
    * 6. Bond Inference & Organic Bond-Order Perception (for PDB Dummy-Box Guard)
    * ====================================================================== */
 
+  const NONMETAL_SET = new Set([
+    "H","He","B","C","N","O","F","Ne","Si","P","S","Cl","Ar",
+    "Ge","As","Se","Br","Kr","Sb","Te","I","Xe","At","Rn","Ts","Og"
+  ]);
+
+  function filterSpuriousMetalMetalBondsJS(syms, rawBonds) {
+    const n = syms.length;
+    const isMetal = syms.map((s) => !NONMETAL_SET.has(s));
+    const nmCnt = new Int32Array(n);
+    const minNmD = new Float64Array(n).fill(Infinity);
+    for (const b of rawBonds) {
+      if (isMetal[b.i] && !isMetal[b.j]) {
+        nmCnt[b.i]++;
+        if (b.d < minNmD[b.i]) minNmD[b.i] = b.d;
+      }
+      if (isMetal[b.j] && !isMetal[b.i]) {
+        nmCnt[b.j]++;
+        if (b.d < minNmD[b.j]) minNmD[b.j] = b.d;
+      }
+    }
+    const out = [];
+    for (const b of rawBonds) {
+      if (isMetal[b.i] && isMetal[b.j]) {
+        const isSelfImg = b.i === b.j && (b.s[0] !== 0 || b.s[1] !== 0 || b.s[2] !== 0);
+        if (isSelfImg && nmCnt[b.i] >= 2 && b.d > 1.15 * minNmD[b.i]) continue;
+        if (nmCnt[b.i] >= 2 && nmCnt[b.j] >= 2 && b.d > 1.22 * Math.min(minNmD[b.i], minNmD[b.j])) continue;
+      }
+      out.push(makeBondRecord(b.i, b.j, 1.0, b.s));
+    }
+    return out;
+  }
+
   function inferBondsJS(syms, pos, cell, pbc, scale, tables) {
     const sc = scale === undefined ? DEFAULT_BOND_SCALE : Number(scale);
     const n = syms.length;
     if (n < 2) return [];
     const radii = syms.map((s) => getCovalentRadiusJS(s, tables));
     const usePbc = Boolean(cell && pbc && (pbc[0] || pbc[1] || pbc[2]));
-    const bonds = [];
+    const rawBonds = [];
 
     if (!usePbc) {
       for (let i = 0; i < n - 1; i++) {
@@ -3266,11 +3300,11 @@
           const d = Math.hypot(pj[0] - pi[0], pj[1] - pi[1], pj[2] - pi[2]);
           const cut = Math.min(3.6, sc * (radii[i] + radii[j]));
           if (d >= 0.4 && d <= cut) {
-            bonds.push(makeBondRecord(i, j, 1.0, [0, 0, 0]));
+            rawBonds.push({ i, j, d, s: [0, 0, 0] });
           }
         }
       }
-      return bonds;
+      return filterSpuriousMetalMetalBondsJS(syms, rawBonds);
     }
 
     const r0 = pbc[0] ? [-1, 0, 1] : [0];
@@ -3294,14 +3328,14 @@
                 pj[2] + sv[2] - pi[2]
               );
               if (d >= 0.4 && d <= cut) {
-                bonds.push(makeBondRecord(i, j, 1.0, [s0, s1, s2]));
+                rawBonds.push({ i, j, d, s: [s0, s1, s2] });
               }
             }
           }
         }
       }
     }
-    return bonds;
+    return filterSpuriousMetalMetalBondsJS(syms, rawBonds);
   }
 
   function inferBondOrdersJS(syms, pos, bonds) {

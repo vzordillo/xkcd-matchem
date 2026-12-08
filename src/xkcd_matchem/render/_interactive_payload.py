@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from xkcd_matchem.core import _editor_codegen
@@ -26,8 +27,45 @@ from xkcd_matchem.data import elements
 __all__ = [
     "build_periodic_table_payload",
     "build_spacegroup_payload",
+    "compact_bundled_js",
     "serialize_editor_fields",
 ]
+
+_STANDALONE_BLOCK_RE = re.compile(
+    r"/\*\s*@xm-standalone-start(?::(.*?))?\s*\*/"
+    r".*?"
+    r"/\*\s*@xm-standalone-end\s*\*/",
+    re.DOTALL,
+)
+_REGEX_PREV_TOKENS: frozenset[str] = frozenset(
+    {
+        "",
+        "(",
+        ",",
+        "=",
+        ":",
+        "[",
+        "!",
+        "&",
+        "|",
+        "?",
+        "{",
+        "}",
+        ";",
+        "+",
+        "-",
+        "~",
+        "^",
+        "return",
+        "throw",
+        "case",
+        "typeof",
+        "void",
+        "delete",
+        "in",
+        "of",
+    }
+)
 
 _RESERVED_METADATA_KEYS: frozenset[str] = frozenset(
     {"occupancies", "selective_dynamics", "site_ids", "site_species"}
@@ -225,3 +263,116 @@ def serialize_editor_fields(atoms: structure.AtomsData) -> dict[str, Any]:
         "energies": {str(k): float(v) for k, v in atoms.energies.items()},
         "metadata": clean_meta,
     }
+
+
+def _scan_js_string_or_template(src: str, start: int) -> int:
+    """Advances past a JS ``'...'``, ``"..."``, or `` `...` `` literal."""
+    quote = src[start]
+    idx = start + 1
+    n_len = len(src)
+    depth = 0
+    while idx < n_len:
+        ch = src[idx]
+        if ch == "\\":
+            idx += 2
+            continue
+        if quote == "`":
+            if ch == "$" and idx + 1 < n_len and src[idx + 1] == "{":
+                depth += 1
+                idx += 2
+                continue
+            if ch == "}" and depth > 0:
+                depth -= 1
+                idx += 1
+                continue
+            if ch == "`" and depth == 0:
+                return idx + 1
+        elif ch == quote:
+            return idx + 1
+        idx += 1
+    return n_len
+
+
+def _scan_js_regex_literal(src: str, start: int) -> int:
+    """Advances past a JS ``/pattern/flags`` regular expression literal."""
+    idx = start + 1
+    n_len = len(src)
+    in_class = False
+    while idx < n_len:
+        ch = src[idx]
+        if ch == "\\":
+            idx += 2
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "]":
+            in_class = False
+        elif ch == "/" and not in_class:
+            idx += 1
+            while idx < n_len and src[idx].isalpha():
+                idx += 1
+            return idx
+        elif ch == "\n":
+            return idx
+        idx += 1
+    return n_len
+
+
+def compact_bundled_js(js_source: str) -> str:
+    """Strips standalone-only blocks, comments, and indentation from JS source.
+
+    Preserves string literals, template literals, regular-expression literals,
+    and line boundaries (avoiding Automatic Semicolon Insertion hazards) while
+    eliminating standalone-Node fallback blocks and comment/whitespace bulk
+    when bundling offline Studio HTML documents.
+
+    Args:
+      js_source: Raw JavaScript source text.
+
+    Returns:
+      Compacted JavaScript text ready for inline ``<script>`` embedding.
+    """
+    trimmed = _STANDALONE_BLOCK_RE.sub(
+        lambda m: (m.group(1) or "").strip(),
+        js_source,
+    )
+    out: list[str] = []
+    idx = 0
+    n_len = len(trimmed)
+    prev_tok = ""
+    while idx < n_len:
+        ch = trimmed[idx]
+        if ch in ('"', "'", "`"):
+            end = _scan_js_string_or_template(trimmed, idx)
+            out.append(trimmed[idx:end])
+            prev_tok = "LIT"
+            idx = end
+        elif ch == "/" and idx + 1 < n_len and trimmed[idx + 1] == "/":
+            idx += 2
+            while idx < n_len and trimmed[idx] != "\n":
+                idx += 1
+        elif ch == "/" and idx + 1 < n_len and trimmed[idx + 1] == "*":
+            end_c = trimmed.find("*/", idx + 2)
+            idx = n_len if end_c < 0 else end_c + 2
+        elif ch == "/" and prev_tok in _REGEX_PREV_TOKENS:
+            end = _scan_js_regex_literal(trimmed, idx)
+            out.append(trimmed[idx:end])
+            prev_tok = "RGX"
+            idx = end
+        elif ch.isalpha() or ch in ("_", "$"):
+            start_id = idx
+            idx += 1
+            while idx < n_len and (
+                trimmed[idx].isalnum() or trimmed[idx] in ("_", "$")
+            ):
+                idx += 1
+            word = trimmed[start_id:idx]
+            out.append(word)
+            prev_tok = word
+        else:
+            out.append(ch)
+            if not ch.isspace():
+                prev_tok = ch
+            idx += 1
+    lines = [ln.strip() for ln in "".join(out).splitlines() if ln.strip()]
+    return "\n".join(lines)
