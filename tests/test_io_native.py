@@ -274,6 +274,9 @@ def test_p0_vasp_lammps_qe_and_cif_fixes(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
     mix_atoms = cif.read_cif(cif_mix)
-    assert len(mix_atoms) == 2
-    assert mix_atoms.formula() == "FeMn"
-    assert mix_atoms.metadata["occupancies"] == pytest.approx([0.6, 0.4])
+    assert len(mix_atoms) == 1
+    assert mix_atoms.symbols == ["Fe"]
+    assert mix_atoms.occupancies == pytest.approx([1.0])
+    assert mix_atoms.metadata["site_species"] == [
+        {"Fe": pytest.approx(0.6), "Mn": pytest.approx(0.4)}
+    ]

@@ -16,15 +16,23 @@
 from __future__ import annotations
 
 from xkcd_matchem.io import adapters
+from xkcd_matchem.io import fidelity
 from xkcd_matchem.io import loader
 from xkcd_matchem.io import native
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import cif
+from xkcd_matchem.io.native import vasp
+from xkcd_matchem.io.native import xyz
 
 
 __all__ = [
+    "ExportFidelityReport",
+    "ExportWarning",
     "FormatSpec",
     "adapters",
+    "assess_export_fidelity",
     "detect_format",
+    "fidelity",
     "from_ase",
     "from_cclib",
     "from_mdanalysis",
@@ -41,11 +49,18 @@ __all__ = [
     "read_via_ase",
     "read_via_cclib",
     "save",
+    "save_structure",
     "to_ase",
     "to_pymatgen",
+    "write_cif",
+    "write_poscar",
+    "write_xyz",
 ]
 
+ExportFidelityReport = fidelity.ExportFidelityReport
+ExportWarning = fidelity.ExportWarning
 FormatSpec = registry.FormatSpec
+assess_export_fidelity = fidelity.assess_export_fidelity
 detect_format = registry.detect_format
 from_ase = adapters.from_ase
 from_cclib = adapters.from_cclib
@@ -62,5 +77,9 @@ load_trajectory = loader.load_trajectory
 read_via_ase = adapters.read_via_ase
 read_via_cclib = adapters.read_via_cclib
 save = loader.save
+save_structure = fidelity.save_structure
 to_ase = adapters.to_ase
 to_pymatgen = adapters.to_pymatgen
+write_cif = cif.write_cif
+write_poscar = vasp.write_poscar
+write_xyz = xyz.write_xyz
