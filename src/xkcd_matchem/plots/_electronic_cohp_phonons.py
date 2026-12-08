@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import math
 import pathlib
 
 from matplotlib import axes as maxes
@@ -149,7 +150,9 @@ def plot_phonon_bands(
         if ylim is not None:
             ax.set_ylim(ylim)
         disp_unit = (
-            "$\\mathrm{cm}^{-1}$" if unit.strip().lower() == "cm-1" else unit
+            "$\\mathrm{cm}^{-1}$"
+            if unit.strip().lower() in ("cm-1", "cm^-1")
+            else unit
         )
         ax.set_xlabel("Wavevector Path")
         ax.set_ylabel(f"Frequency ({disp_unit})")
@@ -159,6 +162,74 @@ def plot_phonon_bands(
         if title:
             ax.set_title(title, color=ink_col)
     return ax
+
+
+def resolve_phonon_dos_arrays(
+    freqs: np.ndarray,
+    dos_frequencies: Sequence[float] | np.ndarray | None,
+    dos_values: Sequence[float] | np.ndarray | None,
+    sigma: float,
+    freq_range: tuple[float, float] | None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Resolves explicit PhDOS arrays or computes Gaussian-broadened PhDOS."""
+    if dos_values is not None:
+        g_vals = np.asarray(dos_values, dtype=np.float64)
+        if g_vals.ndim != 1 or g_vals.size < 2 or not np.all(
+            np.isfinite(g_vals)
+        ):
+            raise exceptions.StructureError(
+                "dos_values must be a finite 1D sequence with >= 2 points."
+            )
+        if dos_frequencies is None:
+            f_lo = (
+                freq_range[0]
+                if freq_range is not None
+                else float(np.min(freqs))
+            )
+            f_hi = (
+                freq_range[1]
+                if freq_range is not None
+                else float(np.max(freqs))
+            )
+            f_grid = np.linspace(f_lo, max(f_hi, f_lo + 1e-3), g_vals.size)
+        else:
+            f_grid = np.asarray(dos_frequencies, dtype=np.float64)
+            if f_grid.shape != g_vals.shape or not np.all(np.isfinite(f_grid)):
+                raise exceptions.StructureError(
+                    "dos_frequencies and dos_values must have matching shapes."
+                )
+        return f_grid, g_vals
+
+    sig = float(sigma)
+    if not math.isfinite(sig) or sig <= 0.0:
+        raise exceptions.StructureError("PhDOS broadening sigma must be > 0.")
+    if dos_frequencies is not None:
+        f_grid = np.asarray(dos_frequencies, dtype=np.float64)
+        if f_grid.ndim != 1 or f_grid.size < 2 or not np.all(
+            np.isfinite(f_grid)
+        ):
+            raise exceptions.StructureError(
+                "dos_frequencies must be a finite 1D sequence with >= 2 points."
+            )
+    else:
+        f_lo = (
+            float(freq_range[0])
+            if freq_range is not None
+            else min(0.0, float(np.min(freqs))) - 3.5 * sig
+        )
+        f_hi = (
+            float(freq_range[1])
+            if freq_range is not None
+            else float(np.max(freqs)) + 3.5 * sig
+        )
+        f_grid = np.linspace(
+            f_lo, max(f_hi, f_lo + 1.0), 360, dtype=np.float64
+        )
+    n_q = max(int(freqs.shape[0]), 1)
+    diff = (f_grid[:, None] - freqs.ravel()[None, :]) / sig
+    norm = float(n_q) * sig * math.sqrt(2.0 * math.pi)
+    g_vals = np.sum(np.exp(-0.5 * diff * diff), axis=1) / norm
+    return f_grid, np.asarray(g_vals, dtype=np.float64)
 
 
 def draw_cohp_series(
