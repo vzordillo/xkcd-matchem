@@ -1,0 +1,7418 @@
+{
+  "schema_version": "1.0",
+  "license": "Apache-2.0",
+  "provenance": "100% original procedural Apache-2.0 2D vector coordinates authored for xkcd-matchem.",
+  "skeleton": {
+    "ground_y": 0.0,
+    "top_y": 1.0,
+    "head_center": [
+      0.0,
+      0.88
+    ],
+    "head_radius": 0.12,
+    "neck": [
+      0.0,
+      0.76
+    ],
+    "shoulder": [
+      0.0,
+      0.7
+    ],
+    "shoulder_torso_ratio": 0.842105,
+    "hip": [
+      0.0,
+      0.38
+    ],
+    "torso_length": 0.38,
+    "upper_arm": 0.17,
+    "lower_arm": 0.16,
+    "upper_leg": 0.2,
+    "lower_leg": 0.19
+  },
+  "angle_convention": {
+    "local_frame": "Canonical facing='right' (+x forward, +y up). Ground between feet y=0.0, top of upright head circle y=1.0. Mirror x -> -x when effective facing is 'left'.",
+    "torso_lean_deg": "Clockwise lean from vertical up (0, +1): u_torso = (sin(rad), cos(rad)); +deg leans forward (+x).",
+    "head_tilt_deg": "Additive clockwise head tilt relative to torso: head_deg = torso_lean_deg + head_tilt_deg + expression.head_tilt_delta_deg.",
+    "limb_zero_deg": "0 deg points straight downward (0, -1). Positive angle (+deg) swings forward/upward counter-clockwise: v(deg) = (sin(rad), -cos(rad)).",
+    "relative_bend_deg": "elbow_deg and knee_deg add to the parent segment angle: lower_deg = upper_deg + bend_deg.",
+    "prop_attachment": "align='forearm' rotates prop +x shaft to forearm Cartesian angle + grip_offset_deg (symmetrically upward for left hand); align='upright' keeps prop +y vertical tilted by grip_offset_deg; anchor='stage' places room equipment at stage_origin."
+  },
+  "aliases": {
+    "characters": {
+      "theorist": "computationalist",
+      "experimentalist": "spectroscopist"
+    },
+    "poses": {
+      "celebrate": "cheer"
+    },
+    "hairstyles": {
+      "megan": "short_bob"
+    },
+    "accessories": {
+      "goggles": "safety_goggles",
+      "glasses": "round_glasses"
+    },
+    "props": {
+      "coffee": "coffee_mug",
+      "crystal_model": "crystal_sample"
+    },
+    "expressions": {
+      "?": "curious",
+      "??": "confused",
+      "!": "surprised",
+      "sparkles": "excited",
+      "...": "skeptical",
+      "sweat": "worried",
+      "zzz": "exhausted",
+      "anger": "frustrated",
+      "idea": "eureka"
+    }
+  },
+  "character_aliases": {
+    "theorist": "computationalist",
+    "experimentalist": "spectroscopist"
+  },
+  "pose_aliases": {
+    "celebrate": "cheer"
+  },
+  "hairstyle_aliases": {
+    "megan": "short_bob"
+  },
+  "accessory_aliases": {
+    "goggles": "safety_goggles",
+    "glasses": "round_glasses"
+  },
+  "prop_aliases": {
+    "coffee": "coffee_mug",
+    "crystal_model": "crystal_sample"
+  },
+  "expression_aliases": {
+    "?": "curious",
+    "??": "confused",
+    "!": "surprised",
+    "sparkles": "excited",
+    "...": "skeptical",
+    "sweat": "worried",
+    "zzz": "exhausted",
+    "anger": "frustrated",
+    "idea": "eureka"
+  },
+  "characters": {
+    "cueball": {
+      "label": "Cueball",
+      "category": "classic",
+      "hair": "none",
+      "accessory": "none",
+      "clothing": "none",
+      "default_accent": "#0072B2",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "ponytail": {
+      "label": "Ponytail",
+      "category": "classic",
+      "hair": "ponytail",
+      "accessory": "none",
+      "clothing": "none",
+      "default_accent": "#2A9D8F",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "megan": {
+      "label": "Megan",
+      "category": "classic",
+      "hair": "short_bob",
+      "accessory": "none",
+      "clothing": "none",
+      "default_accent": "#D55E00",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "beret": {
+      "label": "Beret",
+      "category": "classic",
+      "hair": "none",
+      "accessory": "beret",
+      "clothing": "none",
+      "default_accent": "#CC79A7",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "goggles": {
+      "label": "Goggles",
+      "category": "classic",
+      "hair": "none",
+      "accessory": "safety_goggles",
+      "clothing": "none",
+      "default_accent": "#56B4E9",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "researcher": {
+      "label": "Researcher",
+      "category": "scientific_role",
+      "hair": "curly_crown",
+      "accessory": "round_glasses",
+      "clothing": "id_badge",
+      "default_accent": "#2A9D8F",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "professor": {
+      "label": "Professor",
+      "category": "scientific_role",
+      "hair": "side_part",
+      "accessory": "rect_glasses",
+      "clothing": "collar_tie",
+      "default_accent": "#0072B2",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "grad_student": {
+      "label": "Grad Student",
+      "category": "scientific_role",
+      "hair": "spiky",
+      "accessory": "round_glasses",
+      "clothing": "none",
+      "default_accent": "#E69F00",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "lab_scientist": {
+      "label": "Lab Scientist",
+      "category": "scientific_role",
+      "hair": "top_bun",
+      "accessory": "safety_goggles",
+      "clothing": "lab_coat",
+      "default_accent": "#009E73",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "computationalist": {
+      "label": "Computationalist",
+      "category": "scientific_role",
+      "aliases": [
+        "theorist"
+      ],
+      "hair": "wavy_shoulder",
+      "accessory": "rect_glasses",
+      "clothing": "id_badge",
+      "default_accent": "#9B5DE5",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "engineer": {
+      "label": "Engineer",
+      "category": "scientific_role",
+      "hair": "short_bob",
+      "accessory": "hard_hat",
+      "clothing": "id_badge",
+      "default_accent": "#E69F00",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "technician": {
+      "label": "Technician",
+      "category": "scientific_role",
+      "hair": "side_part",
+      "accessory": "face_shield",
+      "clothing": "lab_apron",
+      "default_accent": "#56B4E9",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "reviewer": {
+      "label": "Peer Reviewer",
+      "category": "scientific_role",
+      "hair": "none",
+      "accessory": "rect_glasses",
+      "clothing": "collar_tie",
+      "default_accent": "#D55E00",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "presenter": {
+      "label": "Presenter",
+      "category": "scientific_role",
+      "hair": "ponytail",
+      "accessory": "headset",
+      "clothing": "id_badge",
+      "default_accent": "#0072B2",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "audience_member": {
+      "label": "Audience Member",
+      "category": "scientific_role",
+      "hair": "curly_crown",
+      "accessory": "none",
+      "clothing": "none",
+      "default_accent": "#2A9D8F",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "spectroscopist": {
+      "label": "Spectroscopist",
+      "category": "scientific_role",
+      "aliases": [
+        "experimentalist"
+      ],
+      "hair": "wavy_shoulder",
+      "accessory": "safety_goggles",
+      "clothing": "lab_coat",
+      "default_accent": "#CC79A7",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    },
+    "safety_lead": {
+      "label": "Safety Lead",
+      "category": "scientific_role",
+      "hair": "top_bun",
+      "accessory": "hard_hat",
+      "clothing": "gloves",
+      "default_accent": "#009E73",
+      "proportions": {
+        "torso_scale": 1.0,
+        "limb_scale": 1.0,
+        "head_scale": 1.0
+      }
+    }
+  },
+  "hairstyles": {
+    "none": {
+      "label": "Bald / Classic Cueball",
+      "primitives": []
+    },
+    "ponytail": {
+      "label": "Ponytail",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.086,
+              0.068
+            ],
+            [
+              0.012,
+              0.118
+            ],
+            [
+              -0.104,
+              0.042
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.104,
+              0.038
+            ],
+            [
+              -0.174,
+              0.032
+            ],
+            [
+              -0.204,
+              -0.036
+            ],
+            [
+              -0.158,
+              -0.104
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.108,
+          "cy": 0.038,
+          "r": 0.014,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "short_bob": {
+      "label": "Short Bob (Megan)",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.094,
+              0.058
+            ],
+            [
+              0.03,
+              0.124
+            ],
+            [
+              -0.054,
+              0.12
+            ],
+            [
+              -0.116,
+              0.036
+            ],
+            [
+              -0.124,
+              -0.094
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.09,
+              0.06
+            ],
+            [
+              0.114,
+              -0.066
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "curly_crown": {
+      "label": "Curly Crown",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1341,
+              0.0625
+            ],
+            [
+              0.0899,
+              0.0883
+            ],
+            [
+              0.0649,
+              0.133
+            ],
+            [
+              0.0143,
+              0.1252
+            ],
+            [
+              -0.0333,
+              0.1442
+            ],
+            [
+              -0.0677,
+              0.1063
+            ],
+            [
+              -0.1166,
+              0.0911
+            ],
+            [
+              -0.1195,
+              0.04
+            ],
+            [
+              -0.148,
+              -0.0026
+            ],
+            [
+              -0.118,
+              -0.0441
+            ],
+            [
+              -0.1134,
+              -0.0951
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "top_bun": {
+      "label": "Top Bun",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.084,
+              0.072
+            ],
+            [
+              0.01,
+              0.122
+            ],
+            [
+              -0.096,
+              0.062
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.068,
+          "cy": 0.146,
+          "r": 0.044,
+          "color_role": "ink",
+          "fill_role": "bg",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.098,
+              0.116
+            ],
+            [
+              -0.034,
+              0.128
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "spiky": {
+      "label": "Spiky Short Hair",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.092,
+              0.072
+            ],
+            [
+              0.078,
+              0.146
+            ],
+            [
+              0.036,
+              0.118
+            ],
+            [
+              0.012,
+              0.164
+            ],
+            [
+              -0.024,
+              0.118
+            ],
+            [
+              -0.066,
+              0.158
+            ],
+            [
+              -0.082,
+              0.104
+            ],
+            [
+              -0.132,
+              0.12
+            ],
+            [
+              -0.114,
+              0.046
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "wavy_shoulder": {
+      "label": "Wavy Shoulder-Length",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.092,
+              0.066
+            ],
+            [
+              0.024,
+              0.126
+            ],
+            [
+              -0.062,
+              0.122
+            ],
+            [
+              -0.126,
+              0.052
+            ],
+            [
+              -0.148,
+              -0.02
+            ],
+            [
+              -0.128,
+              -0.088
+            ],
+            [
+              -0.156,
+              -0.154
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.088,
+              0.064
+            ],
+            [
+              0.118,
+              -0.012
+            ],
+            [
+              0.104,
+              -0.084
+            ],
+            [
+              0.126,
+              -0.138
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "side_part": {
+      "label": "Neat Side Part",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.112,
+              0.042
+            ],
+            [
+              -0.072,
+              0.118
+            ],
+            [
+              0.018,
+              0.13
+            ],
+            [
+              0.096,
+              0.084
+            ],
+            [
+              0.064,
+              0.062
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.038,
+              0.112
+            ],
+            [
+              0.046,
+              0.092
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    }
+  },
+  "accessories": {
+    "none": {
+      "label": "No Headwear",
+      "primitives": []
+    },
+    "beret": {
+      "label": "Classic Beret",
+      "primitives": [
+        {
+          "kind": "ellipse",
+          "cx": -0.015,
+          "cy": 0.11,
+          "rx": 0.14,
+          "ry": 0.048,
+          "angle_deg": -10.0,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.016,
+              0.152
+            ],
+            [
+              -0.03,
+              0.184
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "safety_goggles": {
+      "label": "Lab Safety Goggles",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.118,
+              0.016
+            ],
+            [
+              0.114,
+              0.016
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.038,
+              -0.02
+            ],
+            [
+              0.098,
+              -0.02
+            ],
+            [
+              0.106,
+              0.042
+            ],
+            [
+              -0.03,
+              0.042
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.032,
+              -0.01
+            ],
+            [
+              0.032,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "round_glasses": {
+      "label": "Round Spectacles",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.096,
+              0.018
+            ],
+            [
+              -0.016,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.016,
+          "cy": 0.01,
+          "r": 0.03,
+          "color_role": "ink",
+          "fill_role": "bg",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.084,
+          "cy": 0.01,
+          "r": 0.028,
+          "color_role": "ink",
+          "fill_role": "bg",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.046,
+              0.012
+            ],
+            [
+              0.056,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "rect_glasses": {
+      "label": "Rectangular Glasses",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.098,
+              0.018
+            ],
+            [
+              -0.016,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.016,
+              -0.014
+            ],
+            [
+              0.044,
+              -0.014
+            ],
+            [
+              0.044,
+              0.032
+            ],
+            [
+              -0.016,
+              0.032
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "bg",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.058,
+              -0.014
+            ],
+            [
+              0.112,
+              -0.014
+            ],
+            [
+              0.112,
+              0.032
+            ],
+            [
+              0.058,
+              0.032
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "bg",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.044,
+              0.012
+            ],
+            [
+              0.058,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "hard_hat": {
+      "label": "Engineering Hard Hat",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.132,
+              0.064
+            ],
+            [
+              -0.12,
+              0.134
+            ],
+            [
+              -0.062,
+              0.178
+            ],
+            [
+              0.018,
+              0.182
+            ],
+            [
+              0.088,
+              0.144
+            ],
+            [
+              0.118,
+              0.068
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.144,
+              0.064
+            ],
+            [
+              0.162,
+              0.058
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.032,
+              0.178
+            ],
+            [
+              0.034,
+              0.18
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "face_shield": {
+      "label": "Safety Face Shield",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.122,
+              0.056
+            ],
+            [
+              0.126,
+              0.056
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.064,
+              0.056
+            ],
+            [
+              0.138,
+              0.052
+            ],
+            [
+              0.142,
+              -0.104
+            ],
+            [
+              0.074,
+              -0.116
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay",
+          "alpha": 0.55
+        }
+      ]
+    },
+    "headset": {
+      "label": "Presenter Headset",
+      "primitives": [
+        {
+          "kind": "arc",
+          "cx": -0.008,
+          "cy": 0.012,
+          "rx": 0.126,
+          "ry": 0.126,
+          "theta1": 35.0,
+          "theta2": 165.0,
+          "angle_deg": 0.0,
+          "color_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.018,
+          "cy": -0.004,
+          "r": 0.024,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.01,
+              -0.018
+            ],
+            [
+              0.048,
+              -0.066
+            ],
+            [
+              0.108,
+              -0.06
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.112,
+          "cy": -0.058,
+          "r": 0.01,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "leader"
+        }
+      ]
+    }
+  },
+  "clothing": {
+    "none": {
+      "label": "Classic Stick Figure",
+      "attach": "torso",
+      "primitives": []
+    },
+    "lab_coat": {
+      "label": "Laboratory Coat",
+      "attach": "torso",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.046,
+              0.33
+            ],
+            [
+              0.046,
+              0.33
+            ],
+            [
+              0.084,
+              -0.075
+            ],
+            [
+              -0.084,
+              -0.075
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.026,
+              0.33
+            ],
+            [
+              0.004,
+              0.23
+            ],
+            [
+              0.03,
+              0.33
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.004,
+              0.23
+            ],
+            [
+              0.004,
+              -0.075
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.022,
+              0.165
+            ],
+            [
+              0.054,
+              0.165
+            ],
+            [
+              0.054,
+              0.205
+            ],
+            [
+              0.022,
+              0.205
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "gloves": {
+      "label": "Nitrile Safety Gloves",
+      "attach": "hands",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.026,
+              -0.018
+            ],
+            [
+              -0.026,
+              0.018
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.0,
+          "r": 0.022,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "id_badge": {
+      "label": "Conference / Lab ID Lanyard",
+      "attach": "torso",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.022,
+              0.335
+            ],
+            [
+              0.02,
+              0.215
+            ],
+            [
+              0.03,
+              0.335
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.004,
+              0.15
+            ],
+            [
+              0.048,
+              0.15
+            ],
+            [
+              0.048,
+              0.215
+            ],
+            [
+              -0.004,
+              0.215
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.004,
+              0.196
+            ],
+            [
+              0.04,
+              0.196
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "collar_tie": {
+      "label": "Collar & Tie",
+      "attach": "torso",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.028,
+              0.338
+            ],
+            [
+              0.002,
+              0.302
+            ],
+            [
+              0.03,
+              0.338
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.002,
+              0.302
+            ],
+            [
+              0.022,
+              0.15
+            ],
+            [
+              0.004,
+              0.118
+            ],
+            [
+              -0.014,
+              0.15
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "lab_apron": {
+      "label": "Chemical Lab Apron",
+      "attach": "torso",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.016,
+              0.335
+            ],
+            [
+              0.018,
+              0.28
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.04,
+              0.278
+            ],
+            [
+              0.048,
+              0.278
+            ],
+            [
+              0.072,
+              -0.095
+            ],
+            [
+              -0.064,
+              -0.095
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.056,
+              0.11
+            ],
+            [
+              0.062,
+              0.11
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        }
+      ]
+    }
+  },
+  "poses": {
+    "stand": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": 0.0,
+      "left_arm": [
+        -16.0,
+        8.0
+      ],
+      "right_arm": [
+        16.0,
+        -8.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "sit": {
+      "torso_lean_deg": 2.0,
+      "head_tilt_deg": 0.0,
+      "left_arm": [
+        24.0,
+        42.0
+      ],
+      "right_arm": [
+        32.0,
+        48.0
+      ],
+      "left_leg": [
+        58.0,
+        -56.0
+      ],
+      "right_leg": [
+        64.0,
+        -60.0
+      ]
+    },
+    "walk": {
+      "torso_lean_deg": 4.0,
+      "head_tilt_deg": 0.0,
+      "left_arm": [
+        -28.0,
+        18.0
+      ],
+      "right_arm": [
+        32.0,
+        22.0
+      ],
+      "left_leg": [
+        24.0,
+        -14.0
+      ],
+      "right_leg": [
+        -20.0,
+        -18.0
+      ]
+    },
+    "run": {
+      "torso_lean_deg": 14.0,
+      "head_tilt_deg": -4.0,
+      "left_arm": [
+        -48.0,
+        72.0
+      ],
+      "right_arm": [
+        56.0,
+        78.0
+      ],
+      "left_leg": [
+        46.0,
+        -32.0
+      ],
+      "right_leg": [
+        -38.0,
+        -52.0
+      ]
+    },
+    "think": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": 4.0,
+      "left_arm": [
+        -16.0,
+        12.0
+      ],
+      "right_arm": [
+        67.4,
+        137.33
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "explain": {
+      "torso_lean_deg": 2.0,
+      "head_tilt_deg": 0.0,
+      "left_arm": [
+        -22.0,
+        38.0
+      ],
+      "right_arm": [
+        52.0,
+        36.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "read": {
+      "torso_lean_deg": 5.0,
+      "head_tilt_deg": 14.0,
+      "left_arm": [
+        36.0,
+        52.0
+      ],
+      "right_arm": [
+        44.0,
+        54.0
+      ],
+      "left_leg": [
+        -12.0,
+        0.0
+      ],
+      "right_leg": [
+        12.0,
+        0.0
+      ]
+    },
+    "write": {
+      "torso_lean_deg": 6.0,
+      "head_tilt_deg": 12.0,
+      "left_arm": [
+        28.0,
+        44.0
+      ],
+      "right_arm": [
+        54.0,
+        34.0
+      ],
+      "left_leg": [
+        -12.0,
+        0.0
+      ],
+      "right_leg": [
+        14.0,
+        0.0
+      ]
+    },
+    "point": {
+      "torso_lean_deg": 2.0,
+      "head_tilt_deg": -2.0,
+      "left_arm": [
+        -18.0,
+        10.0
+      ],
+      "right_arm": [
+        78.0,
+        18.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "point_up": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": -10.0,
+      "left_arm": [
+        -18.0,
+        10.0
+      ],
+      "right_arm": [
+        112.0,
+        26.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "point_down": {
+      "torso_lean_deg": 4.0,
+      "head_tilt_deg": 10.0,
+      "left_arm": [
+        -18.0,
+        10.0
+      ],
+      "right_arm": [
+        46.0,
+        -8.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "present": {
+      "torso_lean_deg": 2.0,
+      "head_tilt_deg": -3.0,
+      "left_arm": [
+        -30.0,
+        34.0
+      ],
+      "right_arm": [
+        74.0,
+        24.0
+      ],
+      "left_leg": [
+        -14.0,
+        0.0
+      ],
+      "right_leg": [
+        14.0,
+        0.0
+      ]
+    },
+    "whiteboard": {
+      "torso_lean_deg": 4.0,
+      "head_tilt_deg": -4.0,
+      "left_arm": [
+        -16.0,
+        20.0
+      ],
+      "right_arm": [
+        96.0,
+        28.0
+      ],
+      "left_leg": [
+        -15.0,
+        0.0
+      ],
+      "right_leg": [
+        12.0,
+        0.0
+      ]
+    },
+    "operate_lab": {
+      "torso_lean_deg": 5.0,
+      "head_tilt_deg": 8.0,
+      "left_arm": [
+        38.0,
+        42.0
+      ],
+      "right_arm": [
+        56.0,
+        34.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "computer": {
+      "torso_lean_deg": 6.0,
+      "head_tilt_deg": 8.0,
+      "left_arm": [
+        40.0,
+        48.0
+      ],
+      "right_arm": [
+        48.0,
+        44.0
+      ],
+      "left_leg": [
+        -12.0,
+        0.0
+      ],
+      "right_leg": [
+        12.0,
+        0.0
+      ]
+    },
+    "hold_one": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": 4.0,
+      "left_arm": [
+        -16.0,
+        10.0
+      ],
+      "right_arm": [
+        42.0,
+        52.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "hold_both": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": 3.0,
+      "left_arm": [
+        -36.0,
+        -52.0
+      ],
+      "right_arm": [
+        36.0,
+        52.0
+      ],
+      "left_leg": [
+        -14.0,
+        0.0
+      ],
+      "right_leg": [
+        14.0,
+        0.0
+      ]
+    },
+    "discuss": {
+      "torso_lean_deg": 3.0,
+      "head_tilt_deg": 0.0,
+      "left_arm": [
+        -24.0,
+        44.0
+      ],
+      "right_arm": [
+        46.0,
+        48.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "argue": {
+      "torso_lean_deg": 9.0,
+      "head_tilt_deg": -2.0,
+      "left_arm": [
+        -38.0,
+        54.0
+      ],
+      "right_arm": [
+        82.0,
+        26.0
+      ],
+      "left_leg": [
+        -18.0,
+        0.0
+      ],
+      "right_leg": [
+        20.0,
+        -6.0
+      ]
+    },
+    "inspect": {
+      "torso_lean_deg": 12.0,
+      "head_tilt_deg": 14.0,
+      "left_arm": [
+        -14.0,
+        18.0
+      ],
+      "right_arm": [
+        58.0,
+        62.0
+      ],
+      "left_leg": [
+        -15.0,
+        0.0
+      ],
+      "right_leg": [
+        16.0,
+        -4.0
+      ]
+    },
+    "cheer": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": -6.0,
+      "left_arm": [
+        -138.0,
+        -14.0
+      ],
+      "right_arm": [
+        138.0,
+        14.0
+      ],
+      "left_leg": [
+        -16.0,
+        0.0
+      ],
+      "right_leg": [
+        16.0,
+        0.0
+      ]
+    },
+    "frustrated": {
+      "torso_lean_deg": 8.0,
+      "head_tilt_deg": 10.0,
+      "left_arm": [
+        -72.0,
+        -110.0
+      ],
+      "right_arm": [
+        78.0,
+        112.0
+      ],
+      "left_leg": [
+        -15.0,
+        0.0
+      ],
+      "right_leg": [
+        15.0,
+        0.0
+      ]
+    },
+    "shrug": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": 3.0,
+      "left_arm": [
+        -52.0,
+        -58.0
+      ],
+      "right_arm": [
+        52.0,
+        58.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "wave": {
+      "torso_lean_deg": 0.0,
+      "head_tilt_deg": -3.0,
+      "left_arm": [
+        -16.0,
+        8.0
+      ],
+      "right_arm": [
+        118.0,
+        36.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "facepalm": {
+      "torso_lean_deg": 10.0,
+      "head_tilt_deg": 16.0,
+      "left_arm": [
+        -14.0,
+        12.0
+      ],
+      "right_arm": [
+        74.0,
+        134.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "carry": {
+      "torso_lean_deg": -4.0,
+      "head_tilt_deg": 4.0,
+      "left_arm": [
+        34.0,
+        56.0
+      ],
+      "right_arm": [
+        42.0,
+        54.0
+      ],
+      "left_leg": [
+        -15.0,
+        0.0
+      ],
+      "right_leg": [
+        16.0,
+        -4.0
+      ]
+    },
+    "microscope": {
+      "torso_lean_deg": 14.0,
+      "head_tilt_deg": 16.0,
+      "left_arm": [
+        36.0,
+        40.0
+      ],
+      "right_arm": [
+        48.0,
+        44.0
+      ],
+      "left_leg": [
+        -14.0,
+        0.0
+      ],
+      "right_leg": [
+        14.0,
+        0.0
+      ]
+    },
+    "teach": {
+      "torso_lean_deg": 2.0,
+      "head_tilt_deg": 0.0,
+      "left_arm": [
+        32.0,
+        48.0
+      ],
+      "right_arm": [
+        88.0,
+        22.0
+      ],
+      "left_leg": [
+        -13.0,
+        0.0
+      ],
+      "right_leg": [
+        13.0,
+        0.0
+      ]
+    },
+    "eureka": {
+      "torso_lean_deg": -3.0,
+      "head_tilt_deg": -8.0,
+      "left_arm": [
+        -34.0,
+        36.0
+      ],
+      "right_arm": [
+        132.0,
+        22.0
+      ],
+      "left_leg": [
+        -15.0,
+        0.0
+      ],
+      "right_leg": [
+        18.0,
+        -6.0
+      ]
+    }
+  },
+  "expressions": {
+    "neutral": {
+      "label": "Neutral (Authentic Faceless xkcd)",
+      "head_tilt_delta_deg": 0.0,
+      "torso_lean_delta_deg": 0.0,
+      "primitives": []
+    },
+    "curious": {
+      "label": "Curious (?)",
+      "emote": "?",
+      "head_tilt_delta_deg": -6.0,
+      "torso_lean_delta_deg": 0.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1491,
+              0.1512
+            ],
+            [
+              0.1617,
+              0.1701
+            ],
+            [
+              0.1869,
+              0.1659
+            ],
+            [
+              0.1911,
+              0.1428
+            ],
+            [
+              0.1701,
+              0.126
+            ],
+            [
+              0.1701,
+              0.1113
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.1701,
+          "cy": 0.0903,
+          "r": 0.0058,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "confused": {
+      "label": "Confused (??)",
+      "emote": "??",
+      "head_tilt_delta_deg": 5.0,
+      "torso_lean_delta_deg": 0.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1414,
+              0.1405
+            ],
+            [
+              0.1525,
+              0.157
+            ],
+            [
+              0.1746,
+              0.1534
+            ],
+            [
+              0.1782,
+              0.1331
+            ],
+            [
+              0.1598,
+              0.1184
+            ],
+            [
+              0.1598,
+              0.1055
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.1598,
+          "cy": 0.0871,
+          "r": 0.0051,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1987,
+              0.1654
+            ],
+            [
+              0.2089,
+              0.1807
+            ],
+            [
+              0.2293,
+              0.1773
+            ],
+            [
+              0.2327,
+              0.1586
+            ],
+            [
+              0.2157,
+              0.145
+            ],
+            [
+              0.2157,
+              0.1331
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.2157,
+          "cy": 0.1161,
+          "r": 0.0047,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "excited": {
+      "label": "Excited (Sparkles)",
+      "emote": "sparkles",
+      "head_tilt_delta_deg": -5.0,
+      "torso_lean_delta_deg": -2.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.168,
+              0.174
+            ],
+            [
+              0.178,
+              0.146
+            ],
+            [
+              0.206,
+              0.136
+            ],
+            [
+              0.178,
+              0.126
+            ],
+            [
+              0.168,
+              0.098
+            ],
+            [
+              0.158,
+              0.126
+            ],
+            [
+              0.13,
+              0.136
+            ],
+            [
+              0.158,
+              0.146
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.222,
+              0.174
+            ],
+            [
+              0.222,
+              0.206
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.206,
+              0.19
+            ],
+            [
+              0.238,
+              0.19
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "skeptical": {
+      "label": "Skeptical",
+      "emote": "...",
+      "head_tilt_delta_deg": -4.0,
+      "torso_lean_delta_deg": -2.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.044,
+              0.044
+            ],
+            [
+              0.088,
+              0.056
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.156,
+          "cy": 0.086,
+          "r": 0.006,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.18,
+          "cy": 0.092,
+          "r": 0.006,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.204,
+          "cy": 0.098,
+          "r": 0.006,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "surprised": {
+      "label": "Surprised (!)",
+      "emote": "!",
+      "head_tilt_delta_deg": -7.0,
+      "torso_lean_delta_deg": -3.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.164,
+              0.176
+            ],
+            [
+              0.164,
+              0.114
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.164,
+          "cy": 0.092,
+          "r": 0.0065,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.122,
+              0.148
+            ],
+            [
+              0.14,
+              0.166
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.192,
+              0.166
+            ],
+            [
+              0.21,
+              0.148
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        }
+      ]
+    },
+    "worried": {
+      "label": "Worried (Sweat Drop)",
+      "emote": "sweat",
+      "head_tilt_delta_deg": 6.0,
+      "torso_lean_delta_deg": 3.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.156,
+              0.114
+            ],
+            [
+              -0.174,
+              0.07
+            ],
+            [
+              -0.156,
+              0.052
+            ],
+            [
+              -0.138,
+              0.07
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "exhausted": {
+      "label": "Exhausted (zzz + Slump)",
+      "emote": "zzz",
+      "head_tilt_delta_deg": 14.0,
+      "torso_lean_delta_deg": 10.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.146,
+              0.104
+            ],
+            [
+              0.168,
+              0.104
+            ],
+            [
+              0.146,
+              0.082
+            ],
+            [
+              0.168,
+              0.082
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.18,
+              0.146
+            ],
+            [
+              0.208,
+              0.146
+            ],
+            [
+              0.18,
+              0.118
+            ],
+            [
+              0.208,
+              0.118
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.218,
+              0.196
+            ],
+            [
+              0.252,
+              0.196
+            ],
+            [
+              0.218,
+              0.162
+            ],
+            [
+              0.252,
+              0.162
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "frustrated": {
+      "label": "Frustrated (Anger Mark)",
+      "emote": "anger",
+      "head_tilt_delta_deg": 6.0,
+      "torso_lean_delta_deg": 4.0,
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.176,
+              0.146
+            ],
+            [
+              -0.154,
+              0.146
+            ],
+            [
+              -0.154,
+              0.168
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.116,
+              0.146
+            ],
+            [
+              -0.138,
+              0.146
+            ],
+            [
+              -0.138,
+              0.168
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.176,
+              0.128
+            ],
+            [
+              -0.154,
+              0.128
+            ],
+            [
+              -0.154,
+              0.106
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.116,
+              0.128
+            ],
+            [
+              -0.138,
+              0.128
+            ],
+            [
+              -0.138,
+              0.106
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "eureka": {
+      "label": "Eureka! (Idea Lightbulb)",
+      "emote": "idea",
+      "head_tilt_delta_deg": -8.0,
+      "torso_lean_delta_deg": -2.0,
+      "primitives": [
+        {
+          "kind": "circle",
+          "cx": 0.168,
+          "cy": 0.172,
+          "r": 0.036,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.154,
+              0.136
+            ],
+            [
+              0.182,
+              0.136
+            ],
+            [
+              0.178,
+              0.118
+            ],
+            [
+              0.158,
+              0.118
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.168,
+              0.22
+            ],
+            [
+              0.168,
+              0.242
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.208,
+              0.204
+            ],
+            [
+              0.226,
+              0.218
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.128,
+              0.204
+            ],
+            [
+              0.11,
+              0.218
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.216,
+              0.168
+            ],
+            [
+              0.238,
+              0.168
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        }
+      ]
+    }
+  },
+  "props": {
+    "pointer": {
+      "label": "Teaching Pointer",
+      "anchor": "hand",
+      "align": "forearm",
+      "grip_offset_deg": 28.0,
+      "default_accent": "#E69F00",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.008,
+              -0.012
+            ],
+            [
+              0.052,
+              -0.012
+            ],
+            [
+              0.052,
+              0.012
+            ],
+            [
+              -0.008,
+              0.012
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.052,
+              0.0
+            ],
+            [
+              0.242,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.248,
+          "cy": 0.0,
+          "r": 0.011,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "laser_pointer": {
+      "label": "Laser Pointer",
+      "anchor": "hand",
+      "align": "forearm",
+      "grip_offset_deg": 28.0,
+      "default_accent": "#E63946",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.01,
+              -0.013
+            ],
+            [
+              0.076,
+              -0.013
+            ],
+            [
+              0.076,
+              0.013
+            ],
+            [
+              -0.01,
+              0.013
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.036,
+          "cy": 0.013,
+          "r": 0.006,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "leader"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.082,
+              0.0
+            ],
+            [
+              0.26,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "leader",
+          "linestyle": "dashed"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.266,
+          "cy": 0.0,
+          "r": 0.012,
+          "color_role": "accent",
+          "fill_role": "accent",
+          "stroke_tier": "leader"
+        }
+      ]
+    },
+    "flask": {
+      "label": "Erlenmeyer Flask",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#2A9D8F",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.044,
+              -0.024
+            ],
+            [
+              -0.062,
+              -0.074
+            ],
+            [
+              0.062,
+              -0.074
+            ],
+            [
+              0.044,
+              -0.024
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.76
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.042,
+              -0.024
+            ],
+            [
+              0.0,
+              -0.03
+            ],
+            [
+              0.042,
+              -0.024
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.018,
+              0.062
+            ],
+            [
+              -0.018,
+              0.02
+            ],
+            [
+              -0.066,
+              -0.076
+            ],
+            [
+              0.066,
+              -0.076
+            ],
+            [
+              0.018,
+              0.02
+            ],
+            [
+              0.018,
+              0.062
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.025,
+              0.062
+            ],
+            [
+              0.025,
+              0.062
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.014,
+          "cy": -0.05,
+          "r": 0.008,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.018,
+          "cy": -0.056,
+          "r": 0.006,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "beaker": {
+      "label": "Graduated Beaker",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.048,
+              -0.068
+            ],
+            [
+              0.048,
+              -0.068
+            ],
+            [
+              0.048,
+              -0.004
+            ],
+            [
+              -0.048,
+              -0.004
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.74
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.06,
+              0.052
+            ],
+            [
+              -0.05,
+              0.042
+            ],
+            [
+              -0.05,
+              -0.07
+            ],
+            [
+              0.05,
+              -0.07
+            ],
+            [
+              0.05,
+              0.052
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.038,
+              -0.042
+            ],
+            [
+              -0.016,
+              -0.042
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.038,
+              -0.016
+            ],
+            [
+              -0.016,
+              -0.016
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.038,
+              0.012
+            ],
+            [
+              -0.016,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "test_tube": {
+      "label": "Test Tube",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 10.0,
+      "default_accent": "#CC79A7",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.018,
+              -0.07
+            ],
+            [
+              0.018,
+              -0.07
+            ],
+            [
+              0.018,
+              -0.004
+            ],
+            [
+              -0.018,
+              -0.004
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.76
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": -0.07,
+          "r": 0.018,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.76
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.02,
+              0.06
+            ],
+            [
+              -0.02,
+              -0.07
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.02,
+              -0.07
+            ],
+            [
+              0.02,
+              0.06
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "arc",
+          "cx": 0.0,
+          "cy": -0.07,
+          "rx": 0.02,
+          "ry": 0.02,
+          "theta1": 180.0,
+          "theta2": 360.0,
+          "angle_deg": 0.0,
+          "color_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.026,
+              0.06
+            ],
+            [
+              0.026,
+              0.06
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "pipette": {
+      "label": "Micropipette",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": -12.0,
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.014,
+              -0.012
+            ],
+            [
+              0.014,
+              -0.012
+            ],
+            [
+              0.016,
+              0.056
+            ],
+            [
+              -0.016,
+              0.056
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.022,
+              0.056
+            ],
+            [
+              0.022,
+              0.056
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.056
+            ],
+            [
+              0.0,
+              0.076
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.012,
+              0.076
+            ],
+            [
+              0.012,
+              0.076
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.01,
+              -0.012
+            ],
+            [
+              -0.003,
+              -0.088
+            ],
+            [
+              0.003,
+              -0.088
+            ],
+            [
+              0.01,
+              -0.012
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": -0.104,
+          "r": 0.007,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "leader"
+        }
+      ]
+    },
+    "sample_vial": {
+      "label": "Sample Vial",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#009E73",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.028,
+              -0.056
+            ],
+            [
+              0.028,
+              -0.056
+            ],
+            [
+              0.028,
+              0.026
+            ],
+            [
+              -0.028,
+              0.026
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.026,
+              -0.054
+            ],
+            [
+              0.026,
+              -0.054
+            ],
+            [
+              0.026,
+              -0.012
+            ],
+            [
+              -0.026,
+              -0.012
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "guide",
+          "alpha": 0.78
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.022,
+              0.026
+            ],
+            [
+              0.022,
+              0.026
+            ],
+            [
+              0.022,
+              0.048
+            ],
+            [
+              -0.022,
+              0.048
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "microscope": {
+      "label": "Optical Microscope",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.01,
+              -0.09
+            ],
+            [
+              0.12,
+              -0.09
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "arc",
+          "cx": 0.072,
+          "cy": -0.02,
+          "rx": 0.052,
+          "ry": 0.052,
+          "theta1": -75.0,
+          "theta2": 80.0,
+          "angle_deg": 0.0,
+          "color_role": "ink",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.026,
+              -0.036
+            ],
+            [
+              0.088,
+              -0.036
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.046,
+              0.016
+            ],
+            [
+              0.068,
+              0.016
+            ],
+            [
+              0.048,
+              0.076
+            ],
+            [
+              0.026,
+              0.076
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.056,
+              0.016
+            ],
+            [
+              0.056,
+              -0.014
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "molecular_model": {
+      "label": "Ball-and-Stick Molecular Model",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#E63946",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.02,
+              0.024
+            ],
+            [
+              -0.032,
+              -0.028
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.02,
+              0.024
+            ],
+            [
+              0.072,
+              -0.02
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.02,
+              0.024
+            ],
+            [
+              0.028,
+              0.082
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.02,
+          "cy": 0.024,
+          "r": 0.022,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.034,
+          "cy": -0.03,
+          "r": 0.015,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.074,
+          "cy": -0.022,
+          "r": 0.015,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.028,
+          "cy": 0.084,
+          "r": 0.015,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "crystal_sample": {
+      "label": "Faceted Crystal Sample",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.016,
+              0.078
+            ],
+            [
+              0.062,
+              0.032
+            ],
+            [
+              0.044,
+              -0.044
+            ],
+            [
+              -0.012,
+              -0.044
+            ],
+            [
+              -0.03,
+              0.032
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.82
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.016,
+              0.078
+            ],
+            [
+              0.016,
+              -0.044
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.03,
+              0.032
+            ],
+            [
+              0.062,
+              0.032
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "laptop": {
+      "label": "Research Laptop",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.02,
+              -0.024
+            ],
+            [
+              0.082,
+              -0.024
+            ],
+            [
+              0.102,
+              -0.038
+            ],
+            [
+              -0.03,
+              -0.038
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.076,
+              -0.024
+            ],
+            [
+              0.104,
+              0.066
+            ],
+            [
+              0.022,
+              0.066
+            ],
+            [
+              -0.006,
+              -0.024
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.049,
+          "cy": 0.021,
+          "r": 0.011,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "monitor": {
+      "label": "Workstation Monitor",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.01,
+              -0.01
+            ],
+            [
+              0.146,
+              -0.01
+            ],
+            [
+              0.146,
+              0.09
+            ],
+            [
+              0.01,
+              0.09
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.024,
+              0.018
+            ],
+            [
+              0.056,
+              0.056
+            ],
+            [
+              0.088,
+              0.03
+            ],
+            [
+              0.128,
+              0.072
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.078,
+              -0.01
+            ],
+            [
+              0.078,
+              -0.044
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.044,
+              -0.044
+            ],
+            [
+              0.112,
+              -0.044
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "paper": {
+      "label": "Manuscript Preprint",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 8.0,
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.048,
+              -0.066
+            ],
+            [
+              0.054,
+              -0.066
+            ],
+            [
+              0.054,
+              0.048
+            ],
+            [
+              0.032,
+              0.07
+            ],
+            [
+              -0.048,
+              0.07
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.032,
+              0.07
+            ],
+            [
+              0.032,
+              0.048
+            ],
+            [
+              0.054,
+              0.048
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.032,
+              0.038
+            ],
+            [
+              0.02,
+              0.038
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.032,
+              0.012
+            ],
+            [
+              0.036,
+              0.012
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.032,
+              -0.014
+            ],
+            [
+              0.036,
+              -0.014
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.032,
+              -0.04
+            ],
+            [
+              0.024,
+              -0.04
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "notebook": {
+      "label": "Lab Notebook",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 6.0,
+      "default_accent": "#2A9D8F",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.048,
+              -0.068
+            ],
+            [
+              0.054,
+              -0.068
+            ],
+            [
+              0.054,
+              0.068
+            ],
+            [
+              -0.048,
+              0.068
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.03,
+              -0.068
+            ],
+            [
+              -0.03,
+              0.068
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.012,
+              0.016
+            ],
+            [
+              0.036,
+              0.016
+            ],
+            [
+              0.036,
+              0.044
+            ],
+            [
+              -0.012,
+              0.044
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "clipboard": {
+      "label": "Lab Clipboard",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 5.0,
+      "default_accent": "#E69F00",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.054,
+              -0.076
+            ],
+            [
+              0.054,
+              -0.076
+            ],
+            [
+              0.054,
+              0.07
+            ],
+            [
+              -0.054,
+              0.07
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.024,
+              0.058
+            ],
+            [
+              0.024,
+              0.058
+            ],
+            [
+              0.024,
+              0.082
+            ],
+            [
+              -0.024,
+              0.082
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.034,
+              0.032
+            ],
+            [
+              0.034,
+              0.032
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.034,
+              0.006
+            ],
+            [
+              0.034,
+              0.006
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.034,
+              -0.02
+            ],
+            [
+              0.034,
+              -0.02
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.034,
+              -0.046
+            ],
+            [
+              0.018,
+              -0.046
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "whiteboard": {
+      "label": "Equation Whiteboard",
+      "anchor": "stage",
+      "stage_origin": [
+        0.46,
+        0.56
+      ],
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.16,
+              -0.16
+            ],
+            [
+              0.16,
+              -0.16
+            ],
+            [
+              0.16,
+              0.16
+            ],
+            [
+              -0.16,
+              0.16
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "frame"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.17,
+              -0.16
+            ],
+            [
+              0.17,
+              -0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.12,
+              0.08
+            ],
+            [
+              -0.02,
+              0.08
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.12,
+              -0.08
+            ],
+            [
+              -0.06,
+              -0.06
+            ],
+            [
+              0.0,
+              0.05
+            ],
+            [
+              0.06,
+              -0.04
+            ],
+            [
+              0.12,
+              0.09
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "presentation_screen": {
+      "label": "Presentation Screen",
+      "anchor": "stage",
+      "stage_origin": [
+        0.48,
+        0.58
+      ],
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#2A9D8F",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.18,
+              0.18
+            ],
+            [
+              0.18,
+              0.18
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.16,
+              -0.14
+            ],
+            [
+              0.16,
+              -0.14
+            ],
+            [
+              0.16,
+              0.18
+            ],
+            [
+              -0.16,
+              0.18
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "frame"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.12,
+              -0.09
+            ],
+            [
+              -0.12,
+              0.12
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.12,
+              -0.09
+            ],
+            [
+              0.12,
+              -0.09
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.1,
+              -0.06
+            ],
+            [
+              -0.03,
+              0.04
+            ],
+            [
+              0.04,
+              -0.01
+            ],
+            [
+              0.11,
+              0.1
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "server_rack": {
+      "label": "HPC Server Rack",
+      "anchor": "stage",
+      "stage_origin": [
+        0.44,
+        0.3
+      ],
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#009E73",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.11,
+              -0.3
+            ],
+            [
+              0.11,
+              -0.3
+            ],
+            [
+              0.11,
+              0.3
+            ],
+            [
+              -0.11,
+              0.3
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "frame"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.09,
+              0.14
+            ],
+            [
+              0.09,
+              0.14
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.09,
+              -0.02
+            ],
+            [
+              0.09,
+              -0.02
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.09,
+              -0.18
+            ],
+            [
+              0.09,
+              -0.18
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.06,
+          "cy": 0.22,
+          "r": 0.012,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.02,
+          "cy": 0.22,
+          "r": 0.012,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.06,
+          "cy": 0.06,
+          "r": 0.012,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.02,
+          "cy": 0.06,
+          "r": 0.012,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.06,
+          "cy": -0.1,
+          "r": 0.012,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "coffee_mug": {
+      "label": "Researcher Coffee Mug",
+      "anchor": "hand",
+      "align": "upright",
+      "grip_offset_deg": 0.0,
+      "default_accent": "#D55E00",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.034,
+              -0.048
+            ],
+            [
+              0.034,
+              -0.048
+            ],
+            [
+              0.034,
+              0.034
+            ],
+            [
+              -0.034,
+              0.034
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "arc",
+          "cx": 0.034,
+          "cy": -0.006,
+          "rx": 0.022,
+          "ry": 0.022,
+          "theta1": -90.0,
+          "theta2": 90.0,
+          "angle_deg": 0.0,
+          "color_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.014,
+              0.05
+            ],
+            [
+              -0.006,
+              0.072
+            ],
+            [
+              -0.016,
+              0.092
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.012,
+              0.05
+            ],
+            [
+              0.02,
+              0.072
+            ],
+            [
+              0.01,
+              0.092
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "chalk": {
+      "label": "Board Chalk",
+      "anchor": "hand",
+      "align": "forearm",
+      "grip_offset_deg": 25.0,
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              -0.011
+            ],
+            [
+              0.068,
+              -0.011
+            ],
+            [
+              0.068,
+              0.011
+            ],
+            [
+              0.0,
+              0.011
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.074,
+              0.002
+            ],
+            [
+              0.098,
+              0.018
+            ],
+            [
+              0.118,
+              0.006
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "leader"
+        }
+      ]
+    },
+    "magnifying_glass": {
+      "label": "Magnifying Glass",
+      "anchor": "hand",
+      "align": "forearm",
+      "grip_offset_deg": 24.0,
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.068,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.116,
+          "cy": 0.0,
+          "r": 0.048,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary",
+          "alpha": 0.65
+        },
+        {
+          "kind": "arc",
+          "cx": 0.116,
+          "cy": 0.0,
+          "rx": 0.032,
+          "ry": 0.032,
+          "theta1": 110.0,
+          "theta2": 170.0,
+          "angle_deg": 0.0,
+          "color_role": "accent",
+          "stroke_tier": "guide"
+        }
+      ]
+    }
+  },
+  "icons": {
+    "flask": {
+      "label": "Erlenmeyer Flask",
+      "default_accent": "#2A9D8F",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.1
+            ],
+            [
+              -0.43,
+              -0.44
+            ],
+            [
+              0.43,
+              -0.44
+            ],
+            [
+              0.34,
+              -0.1
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.72
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.22,
+              0.5
+            ],
+            [
+              -0.22,
+              0.22
+            ],
+            [
+              -0.43,
+              -0.44
+            ],
+            [
+              0.43,
+              -0.44
+            ],
+            [
+              0.22,
+              0.22
+            ],
+            [
+              0.22,
+              0.5
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.275,
+              0.5
+            ],
+            [
+              0.275,
+              0.5
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "frame"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.08,
+          "cy": -0.24,
+          "r": 0.055,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.11,
+          "cy": -0.29,
+          "r": 0.045,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.02,
+          "cy": 0.04,
+          "r": 0.048,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "beaker": {
+      "label": "Graduated Beaker",
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.33,
+              -0.41
+            ],
+            [
+              0.33,
+              -0.41
+            ],
+            [
+              0.33,
+              0.04
+            ],
+            [
+              -0.33,
+              0.04
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "overlay",
+          "alpha": 0.7
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.42,
+              0.43
+            ],
+            [
+              -0.36,
+              0.38
+            ],
+            [
+              -0.36,
+              -0.43
+            ],
+            [
+              0.36,
+              -0.43
+            ],
+            [
+              0.36,
+              0.43
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              -0.21
+            ],
+            [
+              -0.1,
+              -0.21
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              -0.04
+            ],
+            [
+              -0.1,
+              -0.04
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              0.13
+            ],
+            [
+              -0.1,
+              0.13
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "atom": {
+      "label": "Bohr Atom",
+      "default_accent": "#E76F51",
+      "primitives": [
+        {
+          "kind": "ellipse",
+          "cx": 0.0,
+          "cy": 0.0,
+          "rx": 0.49,
+          "ry": 0.19,
+          "angle_deg": 0.0,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "ellipse",
+          "cx": 0.0,
+          "cy": 0.0,
+          "rx": 0.49,
+          "ry": 0.19,
+          "angle_deg": 60.0,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "ellipse",
+          "cx": 0.0,
+          "cy": 0.0,
+          "rx": 0.49,
+          "ry": 0.19,
+          "angle_deg": 120.0,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.0,
+          "r": 0.14,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "molecule": {
+      "label": "Triatomic Molecule",
+      "default_accent": "#E63946",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.14
+            ],
+            [
+              -0.34,
+              -0.2
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.14
+            ],
+            [
+              0.34,
+              -0.2
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.14,
+          "r": 0.18,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.34,
+          "cy": -0.2,
+          "r": 0.12,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.34,
+          "cy": -0.2,
+          "r": 0.12,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "benzene": {
+      "label": "Aromatic Benzene",
+      "default_accent": "#457B9D",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.3811,
+              0.22
+            ],
+            [
+              0.0,
+              0.44
+            ],
+            [
+              -0.3811,
+              0.22
+            ],
+            [
+              -0.3811,
+              -0.22
+            ],
+            [
+              -0.0,
+              -0.44
+            ],
+            [
+              0.3811,
+              -0.22
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.0,
+          "r": 0.24,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "crystal": {
+      "label": "Unit Cell Crystal",
+      "default_accent": "#56B4E9",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.2
+            ],
+            [
+              0.1,
+              -0.36
+            ],
+            [
+              0.34,
+              0.0
+            ],
+            [
+              -0.1,
+              0.16
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "surface",
+          "stroke_tier": "guide",
+          "alpha": 0.6
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.2
+            ],
+            [
+              -0.1,
+              0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide",
+          "linestyle": "dashed"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.1,
+              0.16
+            ],
+            [
+              0.34,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide",
+          "linestyle": "dashed"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.1,
+              0.16
+            ],
+            [
+              -0.1,
+              0.4
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide",
+          "linestyle": "dashed"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.2
+            ],
+            [
+              0.1,
+              -0.36
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.2
+            ],
+            [
+              -0.34,
+              0.24
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1,
+              -0.36
+            ],
+            [
+              0.34,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1,
+              -0.36
+            ],
+            [
+              0.1,
+              0.08
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              0.24
+            ],
+            [
+              0.1,
+              0.08
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              0.24
+            ],
+            [
+              -0.1,
+              0.4
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.34,
+              0.0
+            ],
+            [
+              0.34,
+              0.24
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.1,
+              0.08
+            ],
+            [
+              0.34,
+              0.24
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.1,
+              0.4
+            ],
+            [
+              0.34,
+              0.24
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.34,
+          "cy": -0.2,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.1,
+          "cy": -0.36,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.1,
+          "cy": 0.16,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.34,
+          "cy": 0.24,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.34,
+          "cy": 0.0,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.1,
+          "cy": 0.08,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.1,
+          "cy": 0.4,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.34,
+          "cy": 0.24,
+          "r": 0.072,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "graphene": {
+      "label": "2D Graphene Lattice",
+      "default_accent": "#2A9D8F",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0525,
+              0.0
+            ],
+            [
+              -0.0525,
+              0.1819
+            ],
+            [
+              -0.2625,
+              0.1819
+            ],
+            [
+              -0.3675,
+              0.0
+            ],
+            [
+              -0.2625,
+              -0.1819
+            ],
+            [
+              -0.0525,
+              -0.1819
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.3675,
+              0.1819
+            ],
+            [
+              0.2625,
+              0.3637
+            ],
+            [
+              0.0525,
+              0.3637
+            ],
+            [
+              -0.0525,
+              0.1819
+            ],
+            [
+              0.0525,
+              0.0
+            ],
+            [
+              0.2625,
+              0.0
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.3675,
+              -0.1819
+            ],
+            [
+              0.2625,
+              0.0
+            ],
+            [
+              0.0525,
+              0.0
+            ],
+            [
+              -0.0525,
+              -0.1819
+            ],
+            [
+              0.0525,
+              -0.3637
+            ],
+            [
+              0.2625,
+              -0.3637
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "battery": {
+      "label": "Battery Cell",
+      "default_accent": "#2ECC71",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.4,
+              -0.24
+            ],
+            [
+              0.4,
+              -0.24
+            ],
+            [
+              0.4,
+              0.24
+            ],
+            [
+              -0.4,
+              0.24
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.41,
+              -0.12
+            ],
+            [
+              0.49,
+              -0.12
+            ],
+            [
+              0.49,
+              0.12
+            ],
+            [
+              0.41,
+              0.12
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "ink",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.33,
+              -0.17
+            ],
+            [
+              -0.19,
+              -0.17
+            ],
+            [
+              -0.19,
+              0.17
+            ],
+            [
+              -0.33,
+              0.17
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.14,
+              -0.17
+            ],
+            [
+              0.0,
+              -0.17
+            ],
+            [
+              0.0,
+              0.17
+            ],
+            [
+              -0.14,
+              0.17
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.05,
+              -0.17
+            ],
+            [
+              0.19,
+              -0.17
+            ],
+            [
+              0.19,
+              0.17
+            ],
+            [
+              0.05,
+              0.17
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "catalyst": {
+      "label": "Surface Catalyst",
+      "default_accent": "#7F8C9A",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.44,
+              -0.42
+            ],
+            [
+              0.44,
+              -0.42
+            ],
+            [
+              0.44,
+              -0.14
+            ],
+            [
+              -0.44,
+              -0.14
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              -0.14
+            ],
+            [
+              0.0,
+              0.1
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "guide",
+          "linestyle": "dashed"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.16,
+          "r": 0.14,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.22,
+          "cy": 0.3,
+          "r": 0.1,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "magnet": {
+      "label": "Horseshoe Magnet",
+      "default_accent": "#E74C3C",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.36,
+              -0.36
+            ],
+            [
+              0.36,
+              0.08
+            ],
+            [
+              0.3531,
+              0.1502
+            ],
+            [
+              0.3326,
+              0.2178
+            ],
+            [
+              0.2993,
+              0.28
+            ],
+            [
+              0.2546,
+              0.3346
+            ],
+            [
+              0.2,
+              0.3793
+            ],
+            [
+              0.1378,
+              0.4126
+            ],
+            [
+              0.0702,
+              0.4331
+            ],
+            [
+              0.0,
+              0.44
+            ],
+            [
+              -0.0702,
+              0.4331
+            ],
+            [
+              -0.1378,
+              0.4126
+            ],
+            [
+              -0.2,
+              0.3793
+            ],
+            [
+              -0.2546,
+              0.3346
+            ],
+            [
+              -0.2993,
+              0.28
+            ],
+            [
+              -0.3326,
+              0.2178
+            ],
+            [
+              -0.3531,
+              0.1502
+            ],
+            [
+              -0.36,
+              0.08
+            ],
+            [
+              -0.36,
+              -0.36
+            ],
+            [
+              -0.18,
+              -0.36
+            ],
+            [
+              -0.18,
+              0.08
+            ],
+            [
+              -0.1765,
+              0.1151
+            ],
+            [
+              -0.1663,
+              0.1489
+            ],
+            [
+              -0.1497,
+              0.18
+            ],
+            [
+              -0.1273,
+              0.2073
+            ],
+            [
+              -0.1,
+              0.2297
+            ],
+            [
+              -0.0689,
+              0.2463
+            ],
+            [
+              -0.0351,
+              0.2565
+            ],
+            [
+              0.0,
+              0.26
+            ],
+            [
+              0.0351,
+              0.2565
+            ],
+            [
+              0.0689,
+              0.2463
+            ],
+            [
+              0.1,
+              0.2297
+            ],
+            [
+              0.1273,
+              0.2073
+            ],
+            [
+              0.1497,
+              0.18
+            ],
+            [
+              0.1663,
+              0.1489
+            ],
+            [
+              0.1765,
+              0.1151
+            ],
+            [
+              0.18,
+              0.08
+            ],
+            [
+              0.18,
+              -0.36
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.36,
+              -0.36
+            ],
+            [
+              -0.18,
+              -0.36
+            ],
+            [
+              -0.18,
+              -0.21
+            ],
+            [
+              -0.36,
+              -0.21
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.18,
+              -0.36
+            ],
+            [
+              0.36,
+              -0.36
+            ],
+            [
+              0.36,
+              -0.21
+            ],
+            [
+              0.18,
+              -0.21
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "photon": {
+      "label": "Photon Wave",
+      "default_accent": "#E69F00",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.44,
+              0.0
+            ],
+            [
+              -0.4169,
+              0.066
+            ],
+            [
+              -0.3937,
+              0.1164
+            ],
+            [
+              -0.3706,
+              0.1393
+            ],
+            [
+              -0.3475,
+              0.1293
+            ],
+            [
+              -0.3244,
+              0.0888
+            ],
+            [
+              -0.3013,
+              0.0273
+            ],
+            [
+              -0.2781,
+              -0.0406
+            ],
+            [
+              -0.255,
+              -0.099
+            ],
+            [
+              -0.2319,
+              -0.134
+            ],
+            [
+              -0.2087,
+              -0.1373
+            ],
+            [
+              -0.1856,
+              -0.1082
+            ],
+            [
+              -0.1625,
+              -0.0536
+            ],
+            [
+              -0.1394,
+              0.0137
+            ],
+            [
+              -0.1163,
+              0.0778
+            ],
+            [
+              -0.0931,
+              0.1235
+            ],
+            [
+              -0.07,
+              0.14
+            ],
+            [
+              -0.0469,
+              0.1235
+            ],
+            [
+              -0.0237,
+              0.0778
+            ],
+            [
+              -0.0006,
+              0.0137
+            ],
+            [
+              0.0225,
+              -0.0536
+            ],
+            [
+              0.0456,
+              -0.1082
+            ],
+            [
+              0.0688,
+              -0.1373
+            ],
+            [
+              0.0919,
+              -0.134
+            ],
+            [
+              0.115,
+              -0.099
+            ],
+            [
+              0.1381,
+              -0.0406
+            ],
+            [
+              0.1612,
+              0.0273
+            ],
+            [
+              0.1844,
+              0.0888
+            ],
+            [
+              0.2075,
+              0.1293
+            ],
+            [
+              0.2306,
+              0.1393
+            ],
+            [
+              0.2537,
+              0.1164
+            ],
+            [
+              0.2769,
+              0.066
+            ],
+            [
+              0.3,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.24,
+              0.0
+            ],
+            [
+              0.46,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.34,
+              0.1
+            ],
+            [
+              0.46,
+              0.0
+            ],
+            [
+              0.34,
+              -0.1
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "text",
+          "x": 0.0,
+          "y": 0.3,
+          "text": "hv",
+          "size_scale": 0.2,
+          "color_role": "ink",
+          "stroke_tier": "overlay",
+          "ha": "center",
+          "va": "center"
+        }
+      ]
+    },
+    "xrd": {
+      "label": "Powder XRD Pattern",
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.44,
+              -0.3
+            ],
+            [
+              -0.44,
+              -0.3
+            ],
+            [
+              -0.4217,
+              -0.3
+            ],
+            [
+              -0.4033,
+              -0.3
+            ],
+            [
+              -0.385,
+              -0.3
+            ],
+            [
+              -0.3667,
+              -0.3
+            ],
+            [
+              -0.3483,
+              -0.3
+            ],
+            [
+              -0.33,
+              -0.3
+            ],
+            [
+              -0.3117,
+              -0.2997
+            ],
+            [
+              -0.2933,
+              -0.2978
+            ],
+            [
+              -0.275,
+              -0.2885
+            ],
+            [
+              -0.2567,
+              -0.2548
+            ],
+            [
+              -0.2383,
+              -0.1676
+            ],
+            [
+              -0.22,
+              -0.0104
+            ],
+            [
+              -0.2017,
+              0.1731
+            ],
+            [
+              -0.1833,
+              0.2772
+            ],
+            [
+              -0.165,
+              0.226
+            ],
+            [
+              -0.1467,
+              0.0581
+            ],
+            [
+              -0.1283,
+              -0.1179
+            ],
+            [
+              -0.11,
+              -0.2308
+            ],
+            [
+              -0.0917,
+              -0.2804
+            ],
+            [
+              -0.0733,
+              -0.2957
+            ],
+            [
+              -0.055,
+              -0.2981
+            ],
+            [
+              -0.0367,
+              -0.2933
+            ],
+            [
+              -0.0183,
+              -0.2735
+            ],
+            [
+              0.0,
+              -0.2203
+            ],
+            [
+              0.0183,
+              -0.1211
+            ],
+            [
+              0.0367,
+              0.0
+            ],
+            [
+              0.055,
+              0.0759
+            ],
+            [
+              0.0733,
+              0.0518
+            ],
+            [
+              0.0917,
+              -0.0541
+            ],
+            [
+              0.11,
+              -0.1716
+            ],
+            [
+              0.1283,
+              -0.2499
+            ],
+            [
+              0.1467,
+              -0.2851
+            ],
+            [
+              0.165,
+              -0.2948
+            ],
+            [
+              0.1833,
+              -0.2903
+            ],
+            [
+              0.2017,
+              -0.2683
+            ],
+            [
+              0.22,
+              -0.2189
+            ],
+            [
+              0.2383,
+              -0.1447
+            ],
+            [
+              0.2567,
+              -0.0778
+            ],
+            [
+              0.275,
+              -0.0626
+            ],
+            [
+              0.2933,
+              -0.1105
+            ],
+            [
+              0.3117,
+              -0.187
+            ],
+            [
+              0.33,
+              -0.2497
+            ],
+            [
+              0.3483,
+              -0.2833
+            ],
+            [
+              0.3667,
+              -0.2958
+            ],
+            [
+              0.385,
+              -0.2992
+            ],
+            [
+              0.4033,
+              -0.2999
+            ],
+            [
+              0.4217,
+              -0.3
+            ],
+            [
+              0.44,
+              -0.3
+            ],
+            [
+              0.44,
+              -0.3
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "guide",
+          "alpha": 0.35
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.44,
+              -0.3
+            ],
+            [
+              -0.4217,
+              -0.3
+            ],
+            [
+              -0.4033,
+              -0.3
+            ],
+            [
+              -0.385,
+              -0.3
+            ],
+            [
+              -0.3667,
+              -0.3
+            ],
+            [
+              -0.3483,
+              -0.3
+            ],
+            [
+              -0.33,
+              -0.3
+            ],
+            [
+              -0.3117,
+              -0.2997
+            ],
+            [
+              -0.2933,
+              -0.2978
+            ],
+            [
+              -0.275,
+              -0.2885
+            ],
+            [
+              -0.2567,
+              -0.2548
+            ],
+            [
+              -0.2383,
+              -0.1676
+            ],
+            [
+              -0.22,
+              -0.0104
+            ],
+            [
+              -0.2017,
+              0.1731
+            ],
+            [
+              -0.1833,
+              0.2772
+            ],
+            [
+              -0.165,
+              0.226
+            ],
+            [
+              -0.1467,
+              0.0581
+            ],
+            [
+              -0.1283,
+              -0.1179
+            ],
+            [
+              -0.11,
+              -0.2308
+            ],
+            [
+              -0.0917,
+              -0.2804
+            ],
+            [
+              -0.0733,
+              -0.2957
+            ],
+            [
+              -0.055,
+              -0.2981
+            ],
+            [
+              -0.0367,
+              -0.2933
+            ],
+            [
+              -0.0183,
+              -0.2735
+            ],
+            [
+              0.0,
+              -0.2203
+            ],
+            [
+              0.0183,
+              -0.1211
+            ],
+            [
+              0.0367,
+              0.0
+            ],
+            [
+              0.055,
+              0.0759
+            ],
+            [
+              0.0733,
+              0.0518
+            ],
+            [
+              0.0917,
+              -0.0541
+            ],
+            [
+              0.11,
+              -0.1716
+            ],
+            [
+              0.1283,
+              -0.2499
+            ],
+            [
+              0.1467,
+              -0.2851
+            ],
+            [
+              0.165,
+              -0.2948
+            ],
+            [
+              0.1833,
+              -0.2903
+            ],
+            [
+              0.2017,
+              -0.2683
+            ],
+            [
+              0.22,
+              -0.2189
+            ],
+            [
+              0.2383,
+              -0.1447
+            ],
+            [
+              0.2567,
+              -0.0778
+            ],
+            [
+              0.275,
+              -0.0626
+            ],
+            [
+              0.2933,
+              -0.1105
+            ],
+            [
+              0.3117,
+              -0.187
+            ],
+            [
+              0.33,
+              -0.2497
+            ],
+            [
+              0.3483,
+              -0.2833
+            ],
+            [
+              0.3667,
+              -0.2958
+            ],
+            [
+              0.385,
+              -0.2992
+            ],
+            [
+              0.4033,
+              -0.2999
+            ],
+            [
+              0.4217,
+              -0.3
+            ],
+            [
+              0.44,
+              -0.3
+            ]
+          ],
+          "closed": false,
+          "color_role": "accent",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.46,
+              -0.3
+            ],
+            [
+              0.46,
+              -0.3
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "thermometer": {
+      "label": "Lab Thermometer",
+      "default_accent": "#D55E00",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.09,
+              -0.2
+            ],
+            [
+              0.09,
+              -0.2
+            ],
+            [
+              0.09,
+              0.44
+            ],
+            [
+              -0.09,
+              0.44
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.045,
+              -0.22
+            ],
+            [
+              0.045,
+              -0.22
+            ],
+            [
+              0.045,
+              0.24
+            ],
+            [
+              -0.045,
+              0.24
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "accent",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": -0.28,
+          "r": 0.17,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        }
+      ]
+    },
+    "flame": {
+      "label": "Bunsen Flame",
+      "default_accent": "#F4A261",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.48
+            ],
+            [
+              0.28,
+              0.06
+            ],
+            [
+              0.32,
+              -0.22
+            ],
+            [
+              0.14,
+              -0.42
+            ],
+            [
+              -0.14,
+              -0.42
+            ],
+            [
+              -0.32,
+              -0.22
+            ],
+            [
+              -0.24,
+              0.08
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.16
+            ],
+            [
+              0.14,
+              -0.16
+            ],
+            [
+              0.0,
+              -0.36
+            ],
+            [
+              -0.14,
+              -0.16
+            ]
+          ],
+          "closed": true,
+          "color_role": "none",
+          "fill_role": "surface",
+          "stroke_tier": "guide"
+        }
+      ]
+    },
+    "dft": {
+      "label": "DFT Compute Chip",
+      "default_accent": "#3D405B",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.16,
+              0.28
+            ],
+            [
+              -0.16,
+              0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.16,
+              -0.28
+            ],
+            [
+              -0.16,
+              -0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.28,
+              -0.16
+            ],
+            [
+              0.44,
+              -0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              -0.16
+            ],
+            [
+              -0.44,
+              -0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.28
+            ],
+            [
+              0.0,
+              0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              -0.28
+            ],
+            [
+              0.0,
+              -0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.28,
+              0.0
+            ],
+            [
+              0.44,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              0.0
+            ],
+            [
+              -0.44,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.16,
+              0.28
+            ],
+            [
+              0.16,
+              0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.16,
+              -0.28
+            ],
+            [
+              0.16,
+              -0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.28,
+              0.16
+            ],
+            [
+              0.44,
+              0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              0.16
+            ],
+            [
+              -0.44,
+              0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.28,
+              -0.28
+            ],
+            [
+              0.28,
+              -0.28
+            ],
+            [
+              0.28,
+              0.28
+            ],
+            [
+              -0.28,
+              0.28
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "text",
+          "x": 0.0,
+          "y": 0.0,
+          "text": "DFT",
+          "size_scale": 0.22,
+          "color_role": "contrast_text",
+          "stroke_tier": "overlay",
+          "ha": "center",
+          "va": "center"
+        }
+      ]
+    },
+    "neural_net": {
+      "label": "GNN / MLIP",
+      "default_accent": "#9B5DE5",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.22
+            ],
+            [
+              0.0,
+              -0.3
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.22
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.22
+            ],
+            [
+              0.0,
+              0.3
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              0.22
+            ],
+            [
+              0.0,
+              -0.3
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              0.22
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              0.22
+            ],
+            [
+              0.0,
+              0.3
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              -0.3
+            ],
+            [
+              0.34,
+              -0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              -0.3
+            ],
+            [
+              0.34,
+              0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.34,
+              -0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.34,
+              0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.3
+            ],
+            [
+              0.34,
+              -0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.3
+            ],
+            [
+              0.34,
+              0.16
+            ]
+          ],
+          "closed": false,
+          "color_role": "guide",
+          "fill_role": "none",
+          "stroke_tier": "guide"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.34,
+          "cy": -0.22,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": -0.34,
+          "cy": 0.22,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": -0.3,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.0,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": 0.3,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.34,
+          "cy": -0.16,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.34,
+          "cy": 0.16,
+          "r": 0.08,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "pipette": {
+      "label": "Micropipette Icon",
+      "default_accent": "#0072B2",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.08,
+              -0.02
+            ],
+            [
+              0.08,
+              -0.02
+            ],
+            [
+              0.1,
+              0.34
+            ],
+            [
+              -0.1,
+              0.34
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.14,
+              0.34
+            ],
+            [
+              0.14,
+              0.34
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "frame"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.34
+            ],
+            [
+              0.0,
+              0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.08,
+              0.44
+            ],
+            [
+              0.08,
+              0.44
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.06,
+              -0.02
+            ],
+            [
+              -0.02,
+              -0.36
+            ],
+            [
+              0.02,
+              -0.36
+            ],
+            [
+              0.06,
+              -0.02
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "surface",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "circle",
+          "cx": 0.0,
+          "cy": -0.43,
+          "r": 0.036,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "overlay"
+        }
+      ]
+    },
+    "microscope": {
+      "label": "Optical Microscope Icon",
+      "default_accent": "#2A9D8F",
+      "primitives": [
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.34,
+              -0.42
+            ],
+            [
+              0.34,
+              -0.42
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "frame"
+        },
+        {
+          "kind": "arc",
+          "cx": 0.08,
+          "cy": -0.06,
+          "rx": 0.24,
+          "ry": 0.24,
+          "theta1": -75.0,
+          "theta2": 80.0,
+          "angle_deg": 0.0,
+          "color_role": "ink",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.22,
+              -0.14
+            ],
+            [
+              0.14,
+              -0.14
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -0.06,
+              0.08
+            ],
+            [
+              0.06,
+              0.08
+            ],
+            [
+              -0.04,
+              0.4
+            ],
+            [
+              -0.16,
+              0.4
+            ]
+          ],
+          "closed": true,
+          "color_role": "ink",
+          "fill_role": "accent",
+          "stroke_tier": "primary"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.0,
+              0.08
+            ],
+            [
+              0.0,
+              -0.06
+            ]
+          ],
+          "closed": false,
+          "color_role": "ink",
+          "fill_role": "none",
+          "stroke_tier": "overlay"
+        }
+      ]
+    }
+  }
+}
