@@ -1,6 +1,6 @@
-# Interactive 3D xkcd Studio
+# Interactive 3D xkcd Studio & Structure Builder
 
-Explore molecules, crystals, slabs, coordination polyhedra, multi-frame trajectories, and 3D orbital isosurfaces directly in your browser — **100% offline, with no Python server or Binder wait time**.
+Explore, construct, dope, cleave, and validate molecules, crystals, surface slabs, alloy supercells, point/planar defects, multi-frame trajectories, and 3D orbital isosurfaces directly in your browser — **100% offline, with no Python server or Binder wait time**.
 
 <div class="xm-cta-row">
   <a class="xm-cta-btn xm-cta-primary" href="_static/interactive_studio.html" target="_blank" rel="noopener">
@@ -23,10 +23,26 @@ Explore molecules, crystals, slabs, coordination polyhedra, multi-frame trajecto
 ## Try This in 30 Seconds
 
 1. **Switch curated scenes in one tap:** Use the horizontal **Quick Scenes** chip bar across the top (synced with the scene dropdown) to jump immediately between 3D water HOMO orbitals, TiO<sub>2</sub> coordination polyhedra, an animated 9-frame S<sub>N</sub>2 NEB reaction path, aspirin, layered 2H-MoS<sub>2</sub>, diamond silicon, rocksalt NaCl, benzene, and alanine dipeptide.
-2. **Orbit, zoom, keyboard-navigate & snap to crystal axes:** Drag on the canvas to rotate (`Shift + Drag` to roll, scroll wheel or pinch to zoom), focus the canvas with **`Tab`** to orbit with **Arrow keys** and zoom with **`+` / `-`**, or click **Iso**, **Persp**, **Front**, **Side**, **Top**, or crystallographic **`a`, `b`, `c`, `a*`, `b*`, `c*`** (`R` resets camera; `Space` plays/pauses trajectories).
-3. **Explore pen-and-ink shading, supercells & quantitative `Precise` mode:** Click any of the 8 **Ink Shading** pills (`crosshatch`, `hatch`, `contour`, `cross_contour`, `stipple`, `scumble`, `solid`, `outline`). Tile up to `3x3x3` supercells (including live tiled coordination polyhedra), toggle **Precise** (`wiggle = 0` / `xkcd_style(..., precise=True)`) for zero-jitter geometry inspection, swap **White** / **Paper** / **Chalk** backgrounds, or recolor any element swatch.
-4. **Mobile bottom-sheet Studio & large-system LOD:** On phones and narrow viewports (`<= 780px`), headers stay compact on single horizontal chip rails and **Controls** opens as a non-blocking bottom sheet so the 3D scene stays live-visible while adjusting sliders. For large supercells (`400–5,000+` atoms), automatic drag Level-of-Detail (LOD) keeps orbiting smooth and snaps back to full pen-and-ink strokes on pointer release.
-5. **Load local files & export 1:1 Python / SVG / PNG:** Click **Open Structure File** to preview local `.xyz`, `POSCAR`/`.vasp`, `.cif`, `.sdf`/`.mol`, or `.pdb` (`CONECT`) files completely offline on your machine, then click **Copy Python** (`xm.generate_python_snippet()`), **Download PNG**, or **Download SVG**.
+2. **Orbit, zoom, pick atoms & measure geometry:** Drag on the canvas to rotate (`Shift + Drag` to roll, scroll wheel or pinch to zoom), click or tap any atom to inspect it (`Shift + Click` or toggle **Multi-Select** on touchscreens to measure 2-site MIC bond distances $d_{ij}$, 3-site angles $\theta_{ijk}$, and 4-site dihedrals $\phi_{ijkl}$), or focus the canvas with **`Tab`** (`Arrow` keys orbit, `+` / `-` zoom, `[` / `]` cycle canonical sites, `Delete` creates a vacancy, `R` resets camera).
+3. **Switch between `Explore & Style` and `Build & Edit Structure`:** Keep visual styling (8 pen-and-ink **Ink Shading** modes, element palettes, custom swatch colors, **Precise** zero-wiggle mode) cleanly separated from actual crystallographic and chemical edits, with full `Undo` (`Ctrl/Cmd+Z`), `Redo` (`Ctrl/Cmd+Shift+Z`), `Reset to Pristine`, and synchronized **Split Diff (Pristine vs. Modified)** inspection.
+4. **Mobile bottom-sheet Studio & 118-element Periodic Table:** On phones (`320–780px`), controls open in a non-blocking bottom sheet above the live 3D viewport, and the **118-Element IUPAC Periodic Table** renders touch-friendly `>= 44x44px` cards with instant symbol, name, and atomic-number search.
+5. **Full-fidelity offline import, export & `< 1e-12 Å` Python codegen:** Import and export `.cif` (all 230 ITA space groups & co-occupied site disorder), VASP 4/5 `POSCAR` (`Selective dynamics`), `.xyz`, `.extxyz`, `.pdb` (`CONECT`), `.cube`, and `.session.json` completely client-side with live **`ExportFidelityReport`** metadata-loss diagnostics and `< 1e-12 Å` reproducible Python scripts.
+
+## Structure & Defect Editing Workspace (`Build & Edit Structure`)
+
+Switching to **Build & Edit Structure** opens a four-tab atomistic construction and validation workspace backed by an immutable `StructureSession` command log:
+
+| Tab | Capabilities & Scientific Safeguards |
+| :--- | :--- |
+| **1. `Atoms & Sites`** | Persistent `site_id` lineage; **Canonical Periodic Ghost Resolution** (clicking any boundary ghost highlights both the ghost and its `[0, 1)³` partner without duplicating sites); editable **Fractional** $(u, v, w)$ & **Cartesian** $(x, y, z)\text{ \AA}$ coordinates; symmetry multiplicity & orbit selection; local coordination $CN$; co-occupied `site_species` disorder badge; `Selective dynamics` (`Tx, Ty, Tz`); and **118-Element Periodic Table** substitution, insertion, duplication, and vacancy creation. |
+| **2. `Cell & Slab`** | Editable $(a, b, c, \alpha, \beta, \gamma)$ & $3\times 3$ lattice matrix with explicit **`Preserve Fractional Coordinates` vs. `Preserve Cartesian Coordinates`** toggle; general $3\times 3$ supercells (`2×2×1`, `2×2×2`, `(√3×√3)R30°`); `(hkl)` slab & termination builder; 6-component Voigt strain; rigid subset translation/rotation; and `Wrap to Cell`, `Center in Cell`, `Niggli Reduce`, `Find Primitive Cell`, and `Standardize Cell`. |
+| **3. `Doping & Defects`** | Seeded sublattice alloy doping with live **`DopingReport`** (`k / N_sub` concentration & supercell recommendation); disorder supercell realization; point defects (`Vacancy`, `Antisite`, `Antisite Swap`, 3D Voronoi `Octahedral / Tetrahedral Interstitials`, `NV / Frenkel / Divacancy` complexes); and planar/extended defects (`Stacking Fault`, `Mirror Twin Boundary`, `Coherent Interface` mismatch readout, `Volterra Screw/Edge Dislocation`) with explicit **`Atomistic Configuration` vs. `Schematic Illustration`** mode toggle. |
+| **4. `Validate & Export`** | Live nonorthogonal LLL MIC **`validateStructureJS`** card ($d_{\min}^{\text{MIC}}$, clickable covalent clash list, `< 8.0 Å` Wigner–Seitz self-image warning, partial-occupancy check); synchronized **Pristine vs. Modified Split View** ($\Delta\text{Formula}$, $\Delta N$, $\Delta V$); explicit **Opt-In Structural Relaxation Recipe** (`xm.relax_structure`); operation history; and `CIF` / `POSCAR` / `XYZ` / `extXYZ` / `Session JSON` / Python export with live **`ExportFidelityReport`** warnings. |
+
+:::{important}
+**Scientific Honesty Boundary — Geometric Validation vs. Force Relaxation:**
+Live `validateStructureJS` checks geometric interatomic distances, periodic defect self-image separation, and occupancy completeness only; it **never** implies DFT electronic convergence, phonon dynamical stability, or thermodynamic convex-hull stability. Browser edits remain unrelaxed geometric constructions until you explicitly run the opt-in `xm.relax_structure(atoms, calculator=...)` workflow in Python.
+:::
 
 ## Curated 9-Scene Quick Switcher Lineup
 
@@ -37,44 +53,44 @@ Built via `xm.render.interactive.build_playground_scenes()` and embedded when `e
 | 1 | **Water HOMO 3D Orbital** (`water_homo.cube`) | 3D Orbitals | Default scene; compare all 8 pen-and-ink **Ink Shading** modes |
 | 2 | **TiO2 (110) Octahedra** (`tio2_slab.poscar`) | Crystals & Slabs | Depth-sorted TiO<sub>6</sub> coordination polyhedra across `2x2x1` supercells |
 | 3 | **SN2 Reaction Path** (`sn2_neb.xyz`) | Reactions & MD | Press **`Space`** or **Play** to scrub all 9 climbing-image NEB frames |
-| 4 | **Aspirin Molecule** (`aspirin.xyz`) | Molecules | Try `spacefill` van der Waals spheres or custom atom swatch colors |
-| 5 | **2H-MoS2 Monolayer** (`mos2_2h.poscar`) | Crystals & Slabs | Tile a `2x2x1` supercell and snap to **`c*`** (top) vs. **`a`** (side) |
-| 6 | **Silicon Diamond Cell** (`si_diamond.cif`) | Crystals & Slabs | Toggle **Boundary** (`Si8` canonical stoichiometry preserved) and **`a, b, c`** axes |
-| 7 | **Rock-Salt NaCl** (`nacl.cif`) | Crystals & Slabs | Toggle **Bonds** off for a pure bond-free `Na4Cl4` ionic lattice view |
-| 8 | **Benzene Ring** (`benzene.sdf`) | Molecules | Inspect explicit alternating aromatic bond orders |
+| 4 | **Aspirin Molecule** (`aspirin.xyz`) | Molecules | Measure dihedral angles across 4 backbone atoms or substitute functional groups |
+| 5 | **2H-MoS2 Monolayer** (`mos2_2h.poscar`) | Crystals & Slabs | Build a `(√3×√3)R30°` supercell and introduce a W<sub>Mo</sub> antisite or S vacancy |
+| 6 | **Silicon Diamond Cell** (`si_diamond.cif`) | Crystals & Slabs | Click a boundary ghost to see canonical `site_id` resolution, or cleave a `(111)` slab |
+| 7 | **Rock-Salt NaCl** (`nacl.cif`) | Crystals & Slabs | Scan Voronoi interstitial voids, dope the cation sublattice, and toggle **Split Diff** |
+| 8 | **Benzene Ring** (`benzene.sdf`) | Molecules | Inspect explicit alternating aromatic bond orders and ring angles |
 | 9 | **Alanine Dipeptide** (`alaninedipeptide.pdb`) | Biomolecules | Intact 12-atom peptide backbone rendered with explicit PDB `CONECT` topology |
 
-## Launching from Python or the Terminal
+## Launching & Round-Tripping with Python
 
-Open the exact same offline studio inside a Jupyter notebook, save a shareable single-file `.html`, or launch directly in your system web browser:
+Open the offline Studio in Jupyter or your browser, or replay exported `.session.json` / Python edits and run opt-in relaxation locally:
 
 ```python
 import xkcd_matchem as xm
 
-# Render inline in Jupyter via _repr_html_()
+# Launch interactive 3D Studio in Jupyter or browser
 view = xm.view_structure(
-    "tio2_slab.poscar",
-    style="polyhedra",
-    polyhedra=("Ti", "O"),
-    supercell=(2, 2, 1),
-    palette={"Ti": "#4E79A7", "O": "#E15759"},
+    "si_diamond.cif",
+    style="ball_and_stick",
+    palette="xkcd",
 )
 view
 
-# Explore a 3D orbital CUBE or scrub a multi-frame NEB trajectory
-xm.view_structure("water_homo.cube", iso_shade="crosshatch")
-xm.view_structure(xm.load_trajectory("sn2_neb.xyz"))
+# Replay an exported browser StructureSession JSON (< 1e-12 A parity)
+# session = xm.StructureSession.from_json(Path("Si8.session.json").read_text())
+# atoms = session.current_atoms
 
-# Or open directly in your system web browser
-xm.view_structure("aspirin.xyz", backend="browser")
+# Optional explicit force relaxation (requires pip install 'xkcd-matchem[ase]')
+# from ase.calculators.emt import EMT
+# relaxed, report = xm.relax_structure(
+#     xm.load("cu_md.lammpstrj")[0],
+#     calculator=EMT(),
+#     optimizer="BFGS",
+#     fmax=0.05,
+# )
 ```
 
 From the command line:
 
 ```bash
-xkcd-matchem view tio2_slab.poscar --supercell 2 2 1 --view perspective --colors Ti=#E07A5F O=#3D405B --backend browser
+xkcd-matchem view tio2_slab.poscar --supercell 2 2 1 --view perspective --backend browser
 ```
-
-:::{note}
-Browser-side `.cif` drag-and-drop reads the explicit unit cell and fractional sites directly for instant previews. For full symmetry-operation expansion (`_symmetry_equiv_pos_as_xyz` or built-in 61-group ITA space-group lookup), load your `.cif` in Python via `xm.view_structure("crystal.cif")` or `xkcd-matchem view crystal.cif`.
-:::
