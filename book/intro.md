@@ -3,7 +3,7 @@
 <div class="xm-hero">
   <p class="xm-hero-lead">
     <strong>Approachable hand-drawn science communication backed by honest periodic geometry.</strong>
-    <code>xkcd-matchem</code> turns molecules, crystals, slabs, electronic band structures, spectra, reaction pathways, and MD trajectories into clear figures for lectures, talks, graphical abstracts, and posters — powered by <strong>29 zero-dependency file readers</strong>, a <strong>4-tier stroke hierarchy</strong>, quantitative <code>precise=True</code> straight-line mode, and an <strong>offline Interactive 3D Studio</strong>.
+    <code>xkcd-matchem</code> turns molecules, crystals, slabs, electronic band structures, spectra, reaction pathways, and MD trajectories into clear figures for lectures, talks, graphical abstracts, and posters — powered by <strong>29 zero-dependency file readers</strong>, a <strong>4-tier stroke hierarchy</strong>, quantitative <code>precise=True</code> straight-line mode, and an <strong>offline 6-Workspace Interactive Studio</strong>.
   </p>
   <div class="xm-cta-row">
     <a class="xm-cta-btn xm-cta-primary" href="_static/interactive_studio.html" target="_blank" rel="noopener">
@@ -11,6 +11,9 @@
     </a>
     <a class="xm-cta-btn xm-cta-secondary" href="playground.html">
       Embedded Playground
+    </a>
+    <a class="xm-cta-btn xm-cta-secondary" href="cookbook.html">
+      15-Domain Cookbook
     </a>
     <a class="xm-cta-btn xm-cta-secondary" href="gallery.html">
       Explore Visual Gallery
@@ -21,8 +24,8 @@
   </div>
   <div class="xm-meta-strip" aria-label="Platform highlights">
     <span class="xm-pill">Python 3.10+ &middot; NumPy + SciPy + Matplotlib</span>
-    <span class="xm-pill">29 Native Readers &middot; 18 Bundled Samples</span>
-    <span class="xm-pill">100% Offline 3D Studio &amp; Docs</span>
+    <span class="xm-pill">29 Native Readers &middot; 230 ITA Space Groups</span>
+    <span class="xm-pill">100% Offline 6-Workspace Studio &amp; Docs</span>
     <span class="xm-pill">SIL OFL 1.1 Commercial-Safe Default Font</span>
   </div>
 </div>
@@ -38,9 +41,22 @@ Install with `pip install xkcd-matchem` and plot any bundled sample or local sim
 ```python
 import xkcd_matchem as xm
 
-with xm.xkcd_style("classic", precise=False):  # pass precise=True for straight quantitative curves
-    ax = xm.plot_crystal("si_diamond.cif", miller_planes=[(1, 1, 1)], crystal_axes="corner", title="Si (111)")
-    xm.draw_stick_scientist(ax, xy=(0.12, 0.72), scale=0.20, character="ponytail", pose="point", speech="Check (111)!")
+# Pass precise=True for zero-jitter straight quantitative curves
+with xm.xkcd_style("classic", precise=False):
+    ax = xm.plot_crystal(
+        "si_diamond.cif",
+        miller_planes=[(1, 1, 1)],
+        crystal_axes="corner",
+        title="Si (111)",
+    )
+    xm.draw_stick_scientist(
+        ax,
+        xy=(0.12, 0.72),
+        size=0.20,
+        character="ponytail",
+        pose="point",
+        speech="Check (111)!",
+    )
     xm.save_figure(ax.figure, "si_111.svg")
 ```
 
@@ -81,16 +97,22 @@ with xm.xkcd_style("classic", precise=False):  # pass precise=True for straight 
 ::::{grid} 1 2 2 3
 :gutter: 3
 
-:::{grid-item-card} Interactive 3D Studio
+:::{grid-item-card} Interactive 6-Workspace Studio
 :link: playground
 :link-type: doc
-Spin 9 curated scenes right in your browser (3D orbitals, TiO<sub>2</sub> polyhedra, S<sub>N</sub>2 NEB frames, crystals, biomolecules), test all 8 pen-and-ink shading modes, and copy 1:1 Python code.
+Build &amp; dope 3D crystals, compute live powder XRD, scrub 2D-to-3D trajectories, pose 7-joint FK characters, compose millimeter posters/comics, and export `.xkcdmc.json` + Python code offline.
 :::
 
-:::{grid-item-card} Visual Gallery (21 Figures & 5 GIFs)
+:::{grid-item-card} Scientific Visualization Cookbook
+:link: cookbook
+:link-type: doc
+Equations, physical interpretations, units, assumptions, primary citations, and `<= 80`-column Python recipes across 4 communication objectives and all 15 scientific domains.
+:::
+
+:::{grid-item-card} Visual Gallery & Character Atlas
 :link: gallery
 :link-type: doc
-Browse every scientific domain side by side — each figure links straight to the tutorial notebook that builds it.
+Browse showcase figures, looping GIFs, and the 17-role articulated Character, Pose, Prop &amp; Icon Atlas — each linked straight to runnable Python code.
 :::
 
 :::{grid-item-card} Installation & Setup
@@ -99,31 +121,25 @@ Browse every scientific domain side by side — each figure links straight to th
 Install the lightweight core (`numpy`, `scipy`, `matplotlib`), optional ASE/pymatgen/RDKit/cclib bridges, and deterministic contributor virtualenvs.
 :::
 
-:::{grid-item-card} Basic Usage (Tutorials 01–05)
+:::{grid-item-card} Guided Tutorials (01–16)
 :link: tutorials/01_quickstart_and_themes
 :link-type: doc
-Hands-on one-line defaults for themes & palettes, 3D/2D molecules, crystals/slabs/polyhedra, electronic bands & DOS, and molecular orbitals & volumetric cubes.
+Sequential hands-on notebooks from quickstart themes, molecules, crystals, bands, and cubes (`01–05`) through spectra, NEB, MD, hulls, posters, phonons, volcanos, NMR/XPS, animations, and storytelling (`06–16`).
 :::
 
-:::{grid-item-card} Advanced Usage (Tutorials 06–15)
-:link: tutorials/06_spectroscopy_and_powder_xrd
+:::{grid-item-card} Architecture, Capabilities & API
+:link: reference/architecture
 :link-type: doc
-IR/UV-Vis & powder XRD, NEB barriers, triclinic MD & RDF, hulls & EOS fits, millimeter poster boards, periodic tables & GNN graphs, 3D isosurfaces/phonons/Wulff/comics, Brillouin zones/COHP/volcanos/defects, CV/NMR/XPS & turnkey templates, and GIF animations.
-:::
-
-:::{grid-item-card} Capabilities, Formats & API
-:link: reference/capabilities
-:link-type: doc
-Inspect validated numerical invariants vs. approximate models, canonical units (`Å`, `eV`, `fs`, `GPa`), 29 file parser contracts, and the domain-indexed Python API.
+Inspect the 10-capability platform design, `.xkcdmc.json` &amp; `StructureSession` parity contracts, 3-tier Fidelity &amp; `B1–B12` Backlog Matrix, 29 parser specs, and domain-split Python API.
 :::
 ::::
 
 :::{note}
 **Commercial-Safe Defaults First, Full Control Always**
-Every built-in preset, library plot, and Interactive 3D Studio export defaults out of the box to commercial-safe **SIL OFL 1.1 `Patrick Hand`** typography (alongside bundled **`Comic Neue`** under SIL OFL 1.1), pairing cleanly with the **Apache-2.0** codebase. Optional non-commercial **`xkcd Script`** (**CC BY-NC 3.0**) is strictly opt-in via `xm.use_xkcd_script()` and hard-blocked whenever `XM_COMMERCIAL_SAFE=1` is set — see [Citation & Scientific Attributions](reference/attributions.md).
+Every built-in preset, library plot, and Interactive Studio export defaults out of the box to commercial-safe **SIL OFL 1.1 `Patrick Hand`** typography (alongside bundled **`Comic Neue`** under SIL OFL 1.1), pairing cleanly with the **Apache-2.0** codebase. Optional non-commercial **`xkcd Script`** (**CC BY-NC 3.0**) is strictly opt-in via `xm.use_xkcd_script()` and hard-blocked whenever `XM_COMMERCIAL_SAFE=1` is set — see [Citation & Scientific Attributions](reference/attributions.md).
 :::
 
 :::{warning}
 **Playful Exploration vs. Quantitative Curve Inspection (`precise=True`)**
-Intentional xkcd-style path wiggle makes slides, posters, and lectures engaging while straight reference guides (`sketch=(0, 0, 0)`) preserve honest coordinate alignment. Whenever you want exact straight-line peak shoulders or quantitative curve inspection with the same 4-tier stroke hierarchy and Okabe–Ito palettes, wrap your call in `with xm.xkcd_style(precise=True):` (or toggle **Precise** in the 3D Studio), and consult the **[Capability & Validation Matrix](reference/capabilities.md)**.
+Intentional xkcd-style path wiggle makes slides, posters, and lectures engaging while straight reference guides (`sketch=(0, 0, 0)`) preserve honest coordinate alignment. Whenever you want exact straight-line peak shoulders or quantitative curve inspection with the same 4-tier stroke hierarchy and Okabe–Ito palettes, wrap your call in `with xm.xkcd_style(precise=True):` (or toggle **Precise** in the Interactive Studio), and consult the **[Capability, Fidelity & Backlog Matrix](reference/capabilities.md)**.
 :::
