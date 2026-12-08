@@ -18,6 +18,7 @@ from __future__ import annotations
 import collections
 import pathlib
 import re
+import warnings
 
 import numpy as np
 
@@ -25,6 +26,7 @@ from xkcd_matchem.core import electronic
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import structure
 from xkcd_matchem.core import trajectory
+from xkcd_matchem.io import fidelity
 from xkcd_matchem.io import registry
 from xkcd_matchem.io.native import _limits
 
@@ -32,11 +34,11 @@ from xkcd_matchem.io.native import _limits
 _split_touching_floats = _limits.split_touching_floats
 
 
-def _parse_poscar_header(
+def _parse_poscar_header_with_selective(
     lines: list[str],
     source: str | pathlib.Path = "",
-) -> tuple[str, np.ndarray, np.ndarray, list[str], bool, int]:
-    """Parses the common VASP 4/5 header lines through coordinate mode."""
+) -> tuple[str, np.ndarray, np.ndarray, list[str], bool, bool, int]:
+    """Parses VASP 4/5 header lines including Selective dynamics flag."""
     if len(lines) < 8:
         raise exceptions.ParseError("VASP POSCAR header is too short.")
     comment = lines[0].strip()
@@ -96,13 +98,45 @@ def _parse_poscar_header(
 
     if idx >= len(lines):
         raise exceptions.ParseError("Truncated VASP coordinate mode line.")
-    if lines[idx].strip().lower().startswith("s"):
+    has_selective = lines[idx].strip().lower().startswith("s")
+    if has_selective:
         idx += 1
     if idx >= len(lines):
         raise exceptions.ParseError("Truncated VASP coordinate mode line.")
     mode = lines[idx].strip().lower()
     is_cartesian = mode.startswith(("c", "k"))
-    return comment, cell, scale_vec, symbols, is_cartesian, idx + 1
+    return (
+        comment,
+        cell,
+        scale_vec,
+        symbols,
+        is_cartesian,
+        has_selective,
+        idx + 1,
+    )
+
+
+def _parse_poscar_header(
+    lines: list[str],
+    source: str | pathlib.Path = "",
+) -> tuple[str, np.ndarray, np.ndarray, list[str], bool, int]:
+    """Parses the common VASP 4/5 header lines through coordinate mode."""
+    comment, cell, scale_vec, symbols, is_cartesian, _, start_row = (
+        _parse_poscar_header_with_selective(lines, source=source)
+    )
+    return comment, cell, scale_vec, symbols, is_cartesian, start_row
+
+
+def _parse_selective_flag(token: str, source: pathlib.Path) -> bool:
+    """Parses a VASP ``T`` or ``F`` Selective dynamics token."""
+    norm = token.strip().upper()
+    if norm in ("T", "TRUE", ".TRUE."):
+        return True
+    if norm in ("F", "FALSE", ".FALSE."):
+        return False
+    raise exceptions.ParseError(
+        f"Invalid Selective dynamics flag {token!r} in {source}."
+    )
 
 
 def read_poscar(path: str | pathlib.Path) -> structure.AtomsData:
@@ -110,8 +144,8 @@ def read_poscar(path: str | pathlib.Path) -> structure.AtomsData:
     p = pathlib.Path(path)
     _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
-    comment, cell, scale_vec, symbols, is_cart, start_row = (
-        _parse_poscar_header(lines, source=p)
+    comment, cell, scale_vec, symbols, is_cart, has_selective, start_row = (
+        _parse_poscar_header_with_selective(lines, source=p)
     )
     n_atoms = len(symbols)
     if start_row + n_atoms > len(lines):
@@ -119,40 +153,83 @@ def read_poscar(path: str | pathlib.Path) -> structure.AtomsData:
             f"Truncated POSCAR coordinate block in {p}."
         )
     coords = np.zeros((n_atoms, 3), dtype=np.float64)
+    sel_arr = (
+        np.zeros((n_atoms, 3), dtype=bool) if has_selective else None
+    )
     for k in range(n_atoms):
         parts = lines[start_row + k].split()
+        if len(parts) < 3:
+            raise exceptions.ParseError(
+                f"Malformed POSCAR coordinate line {start_row + k + 1} in {p}."
+            )
         coords[k] = [float(parts[0]), float(parts[1]), float(parts[2])]
-    if is_cart:
-        return structure.AtomsData(
-            symbols=symbols,
-            positions=coords * scale_vec[None, :],
-            cell=cell,
-            pbc=(True, True, True),
-            metadata={"comment": comment, "source": str(p)},
-        )
-    return structure.AtomsData.from_fractional(
+        if sel_arr is not None:
+            if len(parts) < 6:
+                raise exceptions.ParseError(
+                    f"Missing Selective dynamics T/F flags at line "
+                    f"{start_row + k + 1} in {p}."
+                )
+            sel_arr[k] = [
+                _parse_selective_flag(parts[3], p),
+                _parse_selective_flag(parts[4], p),
+                _parse_selective_flag(parts[5], p),
+            ]
+    positions = coords * scale_vec[None, :] if is_cart else coords @ cell
+    return fidelity.build_atoms_data(
         symbols=symbols,
-        frac_positions=coords,
+        positions=positions,
         cell=cell,
         pbc=(True, True, True),
         metadata={"comment": comment, "source": str(p)},
+        selective_dynamics=sel_arr,
     )
 
 
 def write_poscar(
     atoms: structure.AtomsData,
     path: str | pathlib.Path,
-) -> None:
-    """Writes an ``AtomsData`` crystal structure in VASP 5 Direct POSCAR."""
+    *,
+    allow_disorder: bool = False,
+    warn_on_loss: bool = False,
+) -> fidelity.ExportFidelityReport:
+    """Writes ``AtomsData`` in VASP 5 Direct POSCAR format with fidelity report.
+
+    Args:
+      atoms: Crystal structure with a non-None unit cell.
+      path: Destination ``POSCAR`` / ``.vasp`` file path.
+      allow_disorder: Allows collapsing partial occupancies / co-occupied
+        ``site_species`` to majority species when True.
+      warn_on_loss: Emits ``ExportWarning`` when fields are dropped or sites
+        are permuted by species grouping.
+
+    Returns:
+      ``ExportFidelityReport`` recording preserved/dropped fields and exact
+      species-grouping ``site_permutation``.
+    """
     if atoms.cell is None:
         raise exceptions.StructureError("Writing POSCAR requires a unit cell.")
+    report = fidelity.assess_export_fidelity(
+        atoms, "poscar", allow_disorder=allow_disorder
+    )
+    if warn_on_loss and report.warnings:
+        warnings.warn(
+            "; ".join(report.warnings),
+            fidelity.ExportWarning,
+            stacklevel=2,
+        )
+
     p = pathlib.Path(path)
     grouped: collections.OrderedDict[str, list[int]] = collections.OrderedDict()
     for idx, sym in enumerate(atoms.symbols):
         grouped.setdefault(sym, []).append(idx)
     species = list(grouped.keys())
     counts = [str(len(grouped[s])) for s in species]
-    frac = atoms.fractional_positions()
+    frac = (
+        np.zeros((0, 3), dtype=np.float64)
+        if len(atoms) == 0
+        else atoms.fractional_positions()
+    )
+    sel = fidelity.get_selective_dynamics(atoms)
     lines = [
         str(atoms.metadata.get("comment", atoms.formula())),
         "1.0",
@@ -161,12 +238,24 @@ def write_poscar(
         lines.append(f"  {row[0]:18.12f} {row[1]:18.12f} {row[2]:18.12f}")
     lines.append("  " + "  ".join(species))
     lines.append("  " + "  ".join(counts))
+    if sel is not None:
+        lines.append("Selective dynamics")
     lines.append("Direct")
     for sym in species:
         for idx in grouped[sym]:
             f = frac[idx]
-            lines.append(f"  {f[0]:18.12f} {f[1]:18.12f} {f[2]:18.12f}")
+            flag_suffix = (
+                f"  {'T' if sel[idx, 0] else 'F'}"
+                f"  {'T' if sel[idx, 1] else 'F'}"
+                f"  {'T' if sel[idx, 2] else 'F'}"
+                if sel is not None
+                else ""
+            )
+            lines.append(
+                f"  {f[0]:18.12f} {f[1]:18.12f} {f[2]:18.12f}{flag_suffix}"
+            )
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return report
 
 
 def _is_xdatcar_coord_header(line: str) -> tuple[bool, bool]:
