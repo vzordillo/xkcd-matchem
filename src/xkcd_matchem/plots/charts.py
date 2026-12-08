@@ -16,18 +16,300 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import math
+from typing import Any
 
 from matplotlib import axes as maxes
 from matplotlib import colors as mcolors
+from matplotlib import figure as mfigure
 from matplotlib import patches
 from matplotlib import pyplot as plt
 import numpy as np
+from scipy import stats
 
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.style import layout
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import patterns
 from xkcd_matchem.style import theme
+
+
+def _resolve_parity_density_mode(
+    density: bool | str,
+    n_points: int,
+) -> str:
+    """Normalizes ``density`` into ``'none'``, ``'kde'``, or ``'hexbin'``."""
+    if isinstance(density, bool):
+        return "kde" if density else "none"
+    key = str(density).strip().lower()
+    if key in ("false", "none", "off", ""):
+        return "none"
+    if key == "kde":
+        return "kde"
+    if key == "auto":
+        return "kde" if n_points > 500 else "none"
+    if key == "hexbin":
+        return "hexbin"
+    raise exceptions.StructureError(
+        f"Unsupported parity density mode {density!r}; expected False, True, "
+        "'kde', 'auto', or 'hexbin'."
+    )
+
+
+def _evaluate_parity_kde(yt: np.ndarray, yp: np.ndarray) -> np.ndarray:
+    """Computes 2D Gaussian KDE densities with singular-matrix fallback."""
+    if yt.size < 3:
+        return np.ones_like(yt, dtype=np.float64)
+    pts = np.vstack([yt, yp])
+    train = pts
+    if yt.size > 2500:
+        stride = max(1, yt.size // 2000)
+        train = pts[:, ::stride]
+    try:
+        kde = stats.gaussian_kde(train)
+        return np.asarray(kde(pts), dtype=np.float64)
+    except (np.linalg.LinAlgError, ValueError):
+        proj = 0.5 * (yt + yp)
+        if float(np.ptp(proj)) <= 1e-12:
+            return np.ones_like(yt, dtype=np.float64)
+        kde_1d = stats.gaussian_kde(proj)
+        return np.asarray(kde_1d(proj), dtype=np.float64)
+
+
+def _draw_parity_uncertainty(
+    ax: maxes.Axes,
+    yt: np.ndarray,
+    yp: np.ndarray,
+    std_arr: np.ndarray,
+    pt_col: str,
+    guide_lw: float,
+) -> None:
+    """Draws epistemic +/-1 and +/-2 sigma bands and bars behind data."""
+    if yt.size == 0:
+        return
+    ord_x = np.argsort(yt)
+    xs = yt[ord_x]
+    ys = yp[ord_x]
+    ss = std_arr[ord_x]
+    if yt.size >= 3:
+        if yt.size > 36:
+            n_bins = min(32, max(8, yt.size // 12))
+            edges = np.linspace(float(xs[0]), float(xs[-1]), n_bins + 1)
+            bx_list: list[float] = []
+            by_list: list[float] = []
+            bs_list: list[float] = []
+            for b_i in range(n_bins):
+                if b_i == n_bins - 1:
+                    m_b = (xs >= edges[b_i]) & (xs <= edges[b_i + 1])
+                else:
+                    m_b = (xs >= edges[b_i]) & (xs < edges[b_i + 1])
+                if np.any(m_b):
+                    bx_list.append(float(np.mean(xs[m_b])))
+                    by_list.append(float(np.mean(ys[m_b])))
+                    bs_list.append(float(np.mean(ss[m_b])))
+            fx = np.asarray(bx_list, dtype=np.float64)
+            fy = np.asarray(by_list, dtype=np.float64)
+            fs = np.asarray(bs_list, dtype=np.float64)
+        else:
+            fx, fy, fs = xs, ys, ss
+        if fx.size >= 2:
+            ax.fill_between(
+                fx,
+                fy - 2.0 * fs,
+                fy + 2.0 * fs,
+                color=pt_col,
+                alpha=0.11,
+                zorder=1.3,
+            )
+            ax.fill_between(
+                fx,
+                fy - fs,
+                fy + fs,
+                color=pt_col,
+                alpha=0.19,
+                zorder=1.6,
+            )
+
+    eb = ax.errorbar(
+        yt,
+        yp,
+        yerr=std_arr,
+        fmt="none",
+        ecolor=pt_col,
+        elinewidth=guide_lw,
+        alpha=0.48 if yt.size <= 120 else 0.20,
+        capsize=2.0 if yt.size <= 50 else 0.0,
+        zorder=2.3,
+    )
+    for bar_col in eb[2]:
+        bar_col.set_sketch_params(0.0, 0.0, 0.0)
+    for cap_line in eb[1]:
+        cap_line.set_sketch_params(0.0, 0.0, 0.0)
+
+
+def _draw_parity_residual_inset(
+    ax: maxes.Axes,
+    err: np.ndarray,
+    pt_col: str,
+    preset_obj: theme.ThemePreset,
+    guide_lw: float,
+) -> maxes.Axes:
+    """Renders a compact zero-centered residual distribution inset."""
+    ax_ins = ax.inset_axes((0.60, 0.12, 0.35, 0.24))
+    ax_ins.set_facecolor(preset_obj.axes_facecolor)
+    ax_ins.patch.set_sketch_params(0.0, 0.0, 0.0)
+    ax_ins.grid(False)
+    n_bins = min(max(6, int(round(math.sqrt(float(err.size))))), 20)
+    _, _, bars_raw = ax_ins.hist(
+        err,
+        bins=n_bins,
+        color=pt_col,
+        edgecolor=preset_obj.ink_color,
+        linewidth=0.75,
+        alpha=0.72,
+        zorder=3.0,
+    )
+    bars_iter: Any = bars_raw
+    for bar_p in bars_iter:
+        bar_p.set_sketch_params(0.0, 0.0, 0.0)
+    z0 = ax_ins.axvline(
+        0.0,
+        color=preset_obj.ink_color,
+        linestyle="--",
+        lw=guide_lw,
+        alpha=0.78,
+        zorder=4.0,
+    )
+    z0.set_sketch_params(0.0, 0.0, 0.0)
+    max_e = max(float(np.max(np.abs(err))), 1e-3)
+    ax_ins.set_xlim(-1.18 * max_e, 1.18 * max_e)
+    ax_ins.set_yticks([])
+    t_edge = 0.80 * max_e
+    ax_ins.set_xticks([-t_edge, 0.0, t_edge])
+    ax_ins.set_xticklabels(
+        [f"{-t_edge:.2g}", "0", f"{t_edge:.2g}"],
+        fontsize=7.0,
+        color=preset_obj.ink_color,
+    )
+    ax_ins.tick_params(
+        axis="x", colors=preset_obj.ink_color, labelsize=7.0, pad=1.5
+    )
+    ax_ins.set_title(
+        "Residuals", fontsize=7.6, color=preset_obj.ink_color, pad=2.0
+    )
+    ax_ins.spines["top"].set_visible(False)
+    ax_ins.spines["right"].set_visible(False)
+    for sp_side in ("left", "bottom"):
+        ax_ins.spines[sp_side].set_edgecolor(preset_obj.ink_color)
+        ax_ins.spines[sp_side].set_linewidth(guide_lw)
+    return ax_ins
+
+
+def _draw_parity_scatter_and_cbar(
+    ax: maxes.Axes,
+    yt: np.ndarray,
+    yp: np.ndarray,
+    dens_mode: str,
+    style_cfg: tuple[str, theme.ThemePreset, str, bool],
+) -> None:
+    """Renders uniform, KDE-colored, or hexbin parity markers and colorbar."""
+    pt_col, preset_obj, cmap, colorbar = style_cfg
+    mappable: Any = None
+    if dens_mode == "kde" and yt.size > 0:
+        dens = _evaluate_parity_kde(yt, yp)
+        d_ord = np.argsort(dens)
+        mappable = ax.scatter(
+            yt[d_ord],
+            yp[d_ord],
+            c=dens[d_ord],
+            cmap=cmap,
+            s=26.0 if yt.size > 500 else 48.0,
+            edgecolor=preset_obj.ink_color if yt.size <= 500 else "none",
+            linewidth=0.35 if yt.size > 500 else 0.90,
+            alpha=0.88,
+            zorder=4,
+        )
+    elif dens_mode == "hexbin" and yt.size > 0:
+        mappable = ax.hexbin(
+            yt,
+            yp,
+            gridsize=min(28, max(10, int(round(math.sqrt(yt.size))))),
+            cmap=cmap,
+            mincnt=1,
+            edgecolors=preset_obj.axes_facecolor,
+            linewidths=0.35,
+            zorder=3.6,
+        )
+    else:
+        ax.scatter(
+            yt,
+            yp,
+            s=52,
+            facecolor=pt_col,
+            edgecolor=preset_obj.ink_color,
+            linewidth=1.1,
+            alpha=0.82,
+            zorder=4,
+        )
+
+    if colorbar and mappable is not None:
+        fig_raw = ax.get_figure()
+        if isinstance(fig_raw, mfigure.Figure):
+            cbar = fig_raw.colorbar(mappable, ax=ax, fraction=0.046, pad=0.04)
+            cbar.set_label(
+                "Point Density", color=preset_obj.ink_color, fontsize=8.6
+            )
+            cbar.ax.yaxis.set_tick_params(
+                color=preset_obj.ink_color,
+                labelcolor=preset_obj.ink_color,
+                labelsize=7.8,
+            )
+            cbar.outline.set_edgecolor(preset_obj.ink_color)
+            cbar.outline.set_sketch_params(0.0, 0.0, 0.0)
+
+
+def _draw_parity_metrics_badge(
+    ax: maxes.Axes,
+    yt: np.ndarray,
+    yp: np.ndarray,
+    unit: str,
+    preset_obj: theme.ThemePreset,
+    guide_col: str,
+) -> None:
+    """Places an ink-first un-sketched MAE, RMSE, and R^2 summary box."""
+    err = yp - yt
+    mae = float(np.mean(np.abs(err)))
+    rmse = float(np.sqrt(np.mean(err * err)))
+    ss_tot = float(np.sum((yt - np.mean(yt)) ** 2))
+    r2_str = (
+        "N/A"
+        if ss_tot <= 1e-12
+        else f"{1.0 - float(np.sum(err * err)) / ss_tot:.3f}"
+    )
+    metrics_txt = (
+        f"MAE = {mae:.3f} {unit}\n"
+        f"RMSE = {rmse:.3f} {unit}\n"
+        f"R^2 = {r2_str}"
+    )
+    m_txt = ax.text(
+        0.05,
+        0.95,
+        metrics_txt,
+        transform=ax.transAxes,
+        va="top",
+        ha="left",
+        fontsize=9.5,
+        color=preset_obj.ink_color,
+        bbox={
+            "boxstyle": "round,pad=0.3",
+            "facecolor": preset_obj.axes_facecolor,
+            "edgecolor": guide_col,
+            "linewidth": 1.05,
+        },
+    )
+    patch = m_txt.get_bbox_patch()
+    if patch is not None:
+        patch.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def plot_parity(
@@ -37,24 +319,86 @@ def plot_parity(
     unit: str = "eV",
     show_metrics: bool = True,
     color: str = "#0072B2",
-    preset: str | theme.ThemePreset = "classic",
+    preset: str | theme.ThemePreset | None = "classic",
     title: str | None = None,
+    *,
+    density: bool | str = False,
+    y_std: Sequence[float] | np.ndarray | None = None,
+    residual_inset: bool = False,
+    colorbar: bool = False,
+    cmap: str = "viridis",
 ) -> maxes.Axes:
-    """Plots predicted vs reference parity scatter with MAE, RMSE, and R^2."""
+    """Plots predicted vs reference parity with KDE, uncertainty, and metrics.
+
+    Displays predicted values ``y_pred`` against ground-truth references
+    ``y_true`` around a straight ``y = x`` parity guide with ``MAE``, ``RMSE``,
+    and ``R^2`` diagnostics. Supports Gaussian kernel density coloring
+    (``scipy.stats.gaussian_kde``) or hexbinning for dense ``N > 500`` MLIP /
+    screening benchmarks, epistemic ``+/-1 sigma`` / ``+/-2 sigma`` uncertainty
+    fan bands and bars rendered behind data markers, and an embedded residual
+    histogram inset.
+
+    Args:
+      y_true: Reference ground-truth values.
+      y_pred: Model-predicted values matching ``y_true`` shape.
+      ax: Optional target Matplotlib ``Axes``.
+      unit: Physical unit string displayed on axes and error metrics.
+      show_metrics: Render ``MAE``, ``RMSE``, and ``R^2`` summary badge.
+      color: Marker/uncertainty hex color when ``density`` is inactive.
+      preset: Visual theme preset name or ``ThemePreset`` (``None`` uses
+        ``"classic"``).
+      title: Optional plot heading.
+      density: Point-density mode: ``False`` (uniform scatter), ``True`` or
+        ``"kde"`` (2D Gaussian KDE coloring), ``"auto"`` (activates ``"kde"``
+        automatically when ``N > 500``), or ``"hexbin"``.
+      y_std: Optional 1D non-negative predictive standard deviations ``sigma``
+        for epistemic ``+/-1 sigma / 2 sigma`` uncertainty bands and bars.
+      residual_inset: Embed a compact ``y_pred - y_true`` residual histogram
+        inset in the lower-right quadrant.
+      colorbar: Attach a styled point-density colorbar when ``density`` is
+        active.
+      cmap: Matplotlib colormap name for ``"kde"`` / ``"hexbin"`` density.
+
+    Returns:
+      Styled Matplotlib ``Axes`` containing the parity plot.
+
+    Raises:
+      StructureError: If ``y_true``, ``y_pred``, or ``y_std`` shapes mismatch,
+        ``y_std`` contains negative/non-finite entries, or ``density`` is
+        unknown.
+    """
     yt = np.asarray(y_true, dtype=np.float64)
     yp = np.asarray(y_pred, dtype=np.float64)
     if yt.shape != yp.shape:
         raise exceptions.StructureError(
             "y_true and y_pred must have identical shapes."
         )
+    std_arr: np.ndarray | None = None
+    if y_std is not None:
+        std_arr = np.asarray(y_std, dtype=np.float64)
+        if std_arr.shape != yt.shape:
+            raise exceptions.StructureError(
+                "y_std shape must match y_true and y_pred."
+            )
+        if not np.all(np.isfinite(std_arr)) or np.any(std_arr < 0.0):
+            raise exceptions.StructureError(
+                "y_std values must be finite and non-negative."
+            )
+
+    dens_mode = _resolve_parity_density_mode(density, yt.size)
     if yt.size > 0:
-        lo = min(float(np.min(yt)), float(np.min(yp)))
-        hi = max(float(np.max(yt)), float(np.max(yp)))
+        yp_lo = yp - std_arr if std_arr is not None else yp
+        yp_hi = yp + std_arr if std_arr is not None else yp
+        lo = min(float(np.min(yt)), float(np.min(yp_lo)))
+        hi = max(float(np.max(yt)), float(np.max(yp_hi)))
     else:
         lo, hi = 0.0, 1.0
     pad = 0.08 * max(hi - lo, 1.0)
-    preset_obj = theme.get_preset(preset)
-    sw = theme.stroke_weights(preset)
+    eff_preset: str | theme.ThemePreset = (
+        "classic" if preset is None else preset
+    )
+    preset_obj = theme.get_preset(eff_preset)
+    sw = theme.stroke_weights(eff_preset)
     pt_col = (
         theme.ensure_wcag_color(
             color, preset_obj.axes_facecolor, min_ratio=3.5
@@ -62,11 +406,11 @@ def plot_parity(
         if theme.is_dark_background(preset_obj.axes_facecolor)
         else color
     )
-    with theme.xkcd_style(preset=preset):
+    with theme.xkcd_style(preset=eff_preset):
         if ax is None:
             _, ax = plt.subplots(figsize=(5.0, 4.8))
         else:
-            theme.style_existing_axes(ax, preset=preset)
+            theme.style_existing_axes(ax, preset=eff_preset)
         p_line = ax.plot(
             [lo - pad, hi + pad],
             [lo - pad, hi + pad],
@@ -78,56 +422,33 @@ def plot_parity(
             zorder=2,
         )[0]
         p_line.set_sketch_params(0.0, 0.0, 0.0)
-        ax.scatter(
-            yt,
-            yp,
-            s=52,
-            facecolor=pt_col,
-            edgecolor=preset_obj.ink_color,
-            linewidth=1.1,
-            alpha=0.82,
-            zorder=4,
+
+        if std_arr is not None and yt.size > 0:
+            _draw_parity_uncertainty(ax, yt, yp, std_arr, pt_col, sw.guide)
+
+        _draw_parity_scatter_and_cbar(
+            ax, yt, yp, dens_mode, (pt_col, preset_obj, cmap, colorbar)
         )
         if show_metrics and yt.size > 0:
-            err = yp - yt
-            mae = float(np.mean(np.abs(err)))
-            rmse = float(np.sqrt(np.mean(err * err)))
-            ss_tot = float(np.sum((yt - np.mean(yt)) ** 2))
-            r2_str = (
-                "N/A"
-                if ss_tot <= 1e-12
-                else f"{1.0 - float(np.sum(err * err)) / ss_tot:.3f}"
+            _draw_parity_metrics_badge(
+                ax,
+                yt,
+                yp,
+                unit,
+                preset_obj,
+                theme.guide_color(eff_preset),
             )
-            metrics_txt = (
-                f"MAE = {mae:.3f} {unit}\n"
-                f"RMSE = {rmse:.3f} {unit}\n"
-                f"R^2 = {r2_str}"
+        if residual_inset and yt.size >= 2:
+            _draw_parity_residual_inset(
+                ax, yp - yt, pt_col, preset_obj, sw.guide
             )
-            m_txt = ax.text(
-                0.05,
-                0.95,
-                metrics_txt,
-                transform=ax.transAxes,
-                va="top",
-                ha="left",
-                fontsize=9.5,
-                color=preset_obj.ink_color,
-                bbox={
-                    "boxstyle": "round,pad=0.3",
-                    "facecolor": preset_obj.axes_facecolor,
-                    "edgecolor": theme.guide_color(preset),
-                    "linewidth": 1.05,
-                },
-            )
-            patch = m_txt.get_bbox_patch()
-            if patch is not None:
-                patch.set_sketch_params(0.0, 0.0, 0.0)
+
         ax.set_xlim(lo - pad, hi + pad)
         ax.set_ylim(lo - pad, hi + pad)
         ax.set_xlabel(f"Reference ({unit})")
         ax.set_ylabel(f"Predicted ({unit})")
         ax.set_aspect("equal")
-        theme.apply_xkcd_spines(ax, preset=preset)
+        theme.apply_xkcd_spines(ax, preset=eff_preset)
         if title:
             ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)

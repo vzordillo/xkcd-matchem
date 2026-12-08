@@ -126,6 +126,118 @@ def _frame_lossless_unwrapped(
     return None
 
 
+def _slab_ball_volume(radii: np.ndarray, thickness: float) -> np.ndarray:
+    """Evaluates exact expected pair-ball volume inside a 2D slab (H).
+
+    Integrates ``pi * (r^2 - u^2) * (2 / H) * (1 - u / H) * H`` over
+    vertical separation ``u in [0, min(r, H)]`` for uniform positions
+    across a slab of thickness ``H``. Reduces to ``(4/3) * pi * r^3`` for
+    ``H -> inf`` and ``pi * H * r^2`` for ``H -> 0``.
+    """
+    m_val = np.minimum(radii, thickness)
+    return np.asarray(
+        2.0
+        * math.pi
+        * (
+            (radii**2) * m_val
+            - 0.5 * (radii**2) * (m_val**2) / thickness
+            - (m_val**3) / 3.0
+            + 0.25 * (m_val**4) / thickness
+        ),
+        dtype=np.float64,
+    )
+
+
+def _expected_rdf_shell_1d(
+    frame: structure.AtomsData,
+    axis_idx: int,
+    edges: np.ndarray,
+    pair_count: float,
+) -> np.ndarray:
+    """Computes ideal-gas expected pair counts per bin for 1D PBC."""
+    v_axis = frame.cell[axis_idx]  # type: ignore[index]
+    len_1d = float(np.linalg.norm(v_axis))
+    if len_1d <= 1e-12:
+        raise exceptions.StructureError(
+            "1D periodic RDF requires a nonzero periodic lattice vector."
+        )
+    u_axis = v_axis / len_1d
+    t_proj = frame.positions @ u_axis
+    perp = frame.positions - t_proj[:, None] * u_axis[None, :]
+    r_perp = (
+        float(np.max(np.linalg.norm(perp - np.mean(perp, axis=0), axis=1)))
+        if len(frame) > 0
+        else 0.0
+    )
+    if r_perp < 1e-3:
+        return np.asarray(
+            (pair_count / len_1d) * 2.0 * (edges[1:] - edges[:-1]),
+            dtype=np.float64,
+        )
+    n_sites = len(frame)
+    r_eff = r_perp * float(n_sites + 1) / float(max(n_sites - 1, 1))
+    area_perp = math.pi * r_eff * r_eff
+
+    def _cyl_ball(rad: np.ndarray) -> np.ndarray:
+        return np.where(
+            rad <= r_eff,
+            (4.0 * math.pi / 3.0) * (rad**3),
+            (4.0 * math.pi / 3.0) * (r_eff**3)
+            + 2.0 * area_perp * (rad - r_eff),
+        )
+
+    shell_cyl = _cyl_ball(edges[1:]) - _cyl_ball(edges[:-1])
+    return np.asarray(
+        (pair_count / (len_1d * area_perp)) * shell_cyl, dtype=np.float64
+    )
+
+
+def _expected_rdf_shell_counts(
+    frame: structure.AtomsData,
+    edges: np.ndarray,
+    shell_vols_3d: np.ndarray,
+    pair_count: float,
+) -> np.ndarray:
+    """Computes ideal-gas expected pair counts for 1D, 2D, or 3D PBC."""
+    if frame.cell is None or not any(frame.pbc):
+        raise exceptions.StructureError(
+            "RDF requires periodic frames with at least one periodic axis."
+        )
+    active = [ax for ax, flag in enumerate(frame.pbc) if flag]
+    if len(active) == 3:
+        vol = frame.volume()
+        if vol <= 0.0:
+            raise exceptions.StructureError(
+                "RDF requires 3D periodic frames and positive volume."
+            )
+        return (pair_count / vol) * shell_vols_3d
+
+    if len(active) == 2:
+        cross_vec = np.cross(frame.cell[active[0]], frame.cell[active[1]])
+        area_2d = float(np.linalg.norm(cross_vec))
+        if area_2d <= 1e-12:
+            raise exceptions.StructureError(
+                "2D periodic RDF requires non-collinear periodic vectors."
+            )
+        z_proj = frame.positions @ (cross_vec / area_2d)
+        z_span = float(np.ptp(z_proj)) if z_proj.size > 0 else 0.0
+        if z_span < 1e-3:
+            shell_areas = math.pi * (edges[1:] ** 2 - edges[:-1] ** 2)
+            return np.asarray(
+                (pair_count / area_2d) * shell_areas, dtype=np.float64
+            )
+        n_sites = len(frame)
+        h_slab = z_span * float(n_sites + 1) / float(max(n_sites - 1, 1))
+        shell_slab = _slab_ball_volume(edges[1:], h_slab) - _slab_ball_volume(
+            edges[:-1], h_slab
+        )
+        return np.asarray(
+            (pair_count / (area_2d * h_slab)) * shell_slab, dtype=np.float64
+        )
+
+    return _expected_rdf_shell_1d(frame, active[0], edges, pair_count)
+
+
 @dataclasses.dataclass
 class Trajectory:
     """Multi-frame atomic trajectory for MD simulations or NEB reaction paths.
@@ -505,15 +617,26 @@ class Trajectory:
         *,
         same_species_correction: bool = True,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Computes the radial distribution function ``g(r)`` for a 3D cell.
+        """Computes the radial distribution function ``g(r)`` for 1D-3D cells.
 
-        Evaluates the exact finite-size shell estimator across frames::
+        For 3D periodic cells (``all(frame.pbc)``), evaluates the exact
+        finite-size spherical shell estimator::
 
             g_AB(r_k) = < V * dn_AB(r_k) / (N_pairs * dV_shell(r_k)) >
 
         with ``dV_shell(r_k) = (4*pi/3) * (r_k1^3 - r_k0^3)`` and
         ``N_pairs = N_A * (N_A - 1)`` when ``sym_a == sym_b``, ``N_A > 1``,
         and ``same_species_correction=True``, or ``N_A * N_B`` otherwise.
+        For 2D periodic slabs/monolayers (e.g., ``pbc=(True, True, False)``),
+        normalizes strictly over the periodic in-plane area ``||a_1 x a_2||``
+        using either 2D annular shells ``pi * (r_k1^2 - r_k0^2)`` when planar
+        or exact finite-slab clipped spherical shells across the occupied slab
+        thickness (eliminating artificial vacuum-box inflation). 1D periodic
+        chains normalize analogously along the active periodic axis.
+
+        Reference:
+          Allen, M. P., & Tildesley, D. J. (2017). *Computer Simulation of
+          Liquids* (2nd ed.). Oxford University Press.
 
         Args:
           pair: Tuple of element symbols ``(sym_a, sym_b)``.
@@ -522,7 +645,7 @@ class Trajectory:
           start: First frame index to include.
           stop: Exclusive last frame index to include.
           strict: If True, reject ``r_max`` exceeding the Wigner-Seitz
-            minimum-image inradius.
+            minimum-image inradius along active periodic axes.
           same_species_correction: Use exact ``N_A * (N_A - 1)`` distinct pair
             count for same-species ``g_AA(r)`` when ``N_A > 1``.
 
@@ -530,7 +653,7 @@ class Trajectory:
           Tuple ``(r_centers, g_r)`` of 1D float64 arrays.
 
         Raises:
-          StructureError: If frames lack a 3D periodic cell or violate bounds.
+          StructureError: If frames lack periodic axes or violate bounds.
         """
         if r_max <= 0.0 or n_bins < 2:
             raise exceptions.StructureError("Invalid RDF binning parameters.")
@@ -548,11 +671,11 @@ class Trajectory:
         norm_accum = 0.0
 
         for frame in selected:
-            if (
-                frame.cell is None
-                or not all(frame.pbc)
-                or frame.volume() <= 0.0
-            ):
+            if frame.cell is None or not any(frame.pbc):
+                raise exceptions.StructureError(
+                    "RDF requires periodic frames and positive measure."
+                )
+            if all(frame.pbc) and frame.volume() <= 0.0:
                 raise exceptions.StructureError(
                     "RDF requires 3D periodic frames and positive volume."
                 )
@@ -572,10 +695,12 @@ class Trajectory:
             )
             if n_a == 0 or pair_count <= 0.0:
                 continue
-            rho = pair_count / frame.volume()
+            expected_counts = _expected_rdf_shell_counts(
+                frame, edges, shell_vols, pair_count
+            )
             norm_accum += 1.0
             hist_frame, _ = np.histogram(dists, bins=edges)
-            g_sum += hist_frame / (rho * shell_vols)
+            g_sum += hist_frame / np.maximum(expected_counts, 1e-30)
 
         if norm_accum == 0.0:
             raise exceptions.StructureError(
