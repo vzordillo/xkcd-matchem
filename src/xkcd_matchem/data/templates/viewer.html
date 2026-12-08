@@ -890,6 +890,16 @@ __XM_EDITOR_CSS__
           aria-expanded="true"
           title="Toggle studio controls drawer"
         >Controls</button>
+        <button
+          class="xm-btn xm-help-toggle"
+          type="button"
+          id="xm-help-toggle"
+          aria-haspopup="dialog"
+          aria-controls="xm-help-modal"
+          aria-expanded="false"
+          aria-label="Open Studio help, scientific conventions, and keyboard shortcuts"
+          title="Studio Help &amp; Keyboard Shortcuts (?)"
+        >?</button>
       </div>
     </div>
     <div class="xm-workspace-rail" id="xm-workspace-rail" role="tablist" aria-label="Studio Workspaces">
@@ -897,6 +907,8 @@ __XM_EDITOR_CSS__
       <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-plots2d" role="tab" aria-selected="false" aria-controls="xm-ws-stage-plots2d" data-workspace="plots2d">2. 2D Plots &amp; Spectra</button>
       <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-trajectory" role="tab" aria-selected="false" aria-controls="xm-traj-dock" data-workspace="trajectory">3. Trajectories &amp; Animations</button>
       <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-project" role="tab" aria-selected="false" aria-controls="xm-ws-stage-project" data-workspace="project">4. Project (.xkcdmc.json)</button>
+      <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-character" role="tab" aria-selected="false" aria-controls="xm-ws-stage-character" data-workspace="character">5. Character &amp; Props</button>
+      <button class="xm-btn xm-ws-tab" type="button" id="xm-ws-tab-composer" role="tab" aria-selected="false" aria-controls="xm-ws-stage-composer" data-workspace="composer">6. Figure &amp; Comic Composer</button>
     </div>
     <div class="xm-editor-toolbar" id="xm-editor-toolbar" role="toolbar" aria-label="Structure Editing Mode and History">
       <div class="xm-mode-seg" role="tablist" aria-label="Studio Workspace Mode">
@@ -979,6 +991,35 @@ __XM_EDITOR_CSS__
       </div>
     </div>
     <div class="xm-ws-stage-project" id="xm-ws-stage-project" role="tabpanel" aria-labelledby="xm-ws-tab-project" style="display:none;"></div>
+    <div class="xm-ws-stage-character" id="xm-ws-stage-character" role="tabpanel" aria-labelledby="xm-ws-tab-character" style="display:none;">
+      <div class="xm-char-presets-bar" id="xm-char-presets-bar" role="toolbar" aria-label="Reusable Character Presets"></div>
+      <div class="xm-char-canvas-wrap" id="xm-char-canvas-wrap">
+        <canvas
+          id="xm-char-canvas"
+          tabindex="0"
+          role="img"
+          aria-label="Interactive stick-scientist character and scientific icon preview canvas. Drag speech callout to reposition, press F to flip facing, R to reset pose."
+        ></canvas>
+      </div>
+      <div class="xm-char-readout" id="xm-char-readout" aria-live="polite"></div>
+    </div>
+    <div class="xm-ws-stage-composer" id="xm-ws-stage-composer" role="tabpanel" aria-labelledby="xm-ws-tab-composer" style="display:none;">
+      <div class="xm-comp-mobile-bar" id="xm-comp-mobile-bar" role="tablist" aria-label="Composer View Mode">
+        <button class="xm-btn xm-comp-mode-btn active" type="button" id="xm-comp-mode-canvas" role="tab" aria-selected="true" aria-controls="xm-composer-wrap">Canvas Preview</button>
+        <button class="xm-btn xm-comp-mode-btn" type="button" id="xm-comp-mode-stack" role="tab" aria-selected="false" aria-controls="xm-comp-stack-editor">Panel &amp; Card Stack Editor</button>
+      </div>
+      <div class="xm-comp-toolbar" id="xm-comp-toolbar" role="toolbar" aria-label="Insert and Compose Tools"></div>
+      <div class="xm-composer-wrap" id="xm-composer-wrap">
+        <canvas
+          id="xm-composer-canvas"
+          tabindex="0"
+          role="application"
+          aria-label="WYSIWYG Figure and Comic Composition Canvas"
+        ></canvas>
+      </div>
+      <div class="xm-comp-stack-editor" id="xm-comp-stack-editor" role="region" aria-label="Mobile Panel and Card Stack Editor" style="display:none;"></div>
+      <div class="xm-composer-readout" id="xm-composer-readout" aria-live="polite"></div>
+    </div>
     <div class="xm-actions" id="xm-actions-bar">
       <button class="xm-btn" type="button" id="xm-copy-py">Copy Python</button>
       <button class="xm-btn" type="button" id="xm-dl-png">Download PNG</button>
@@ -994,9 +1035,18 @@ __XM_EDITOR_CSS__
       <button class="xm-btn xm-ws4-act" type="button" id="xm-proj-open-action" style="display:none;">Open Project (.xkcdmc.json)</button>
       <button class="xm-btn xm-ws4-act" type="button" id="xm-proj-copy-py-action" style="display:none;">Copy Project Python</button>
       <button class="xm-btn xm-ws4-act" type="button" id="xm-proj-dl-py-action" style="display:none;">Download Project .py</button>
+      <button class="xm-btn xm-btn-primary xm-ws5-act" type="button" id="xm-char-act-insert" style="display:none;">Insert into Composer -&gt;</button>
+      <button class="xm-btn xm-ws5-act" type="button" id="xm-char-act-copy-py" style="display:none;">Copy Character Python</button>
+      <button class="xm-btn xm-ws5-act" type="button" id="xm-char-act-dl-png" style="display:none;">Download Character PNG</button>
+      <button class="xm-btn xm-ws5-act" type="button" id="xm-char-act-dl-svg" style="display:none;">Download Character SVG</button>
+      <button class="xm-btn xm-ws6-act" type="button" id="xm-comp-act-copy-py" style="display:none;">Copy Composer Python</button>
+      <button class="xm-btn xm-ws6-act" type="button" id="xm-comp-act-dl-png" style="display:none;">Download Board PNG</button>
+      <button class="xm-btn xm-ws6-act" type="button" id="xm-comp-act-dl-svg" style="display:none;">Download Board SVG</button>
+      <button class="xm-btn xm-btn-primary xm-ws6-act" type="button" id="xm-comp-act-save-proj" style="display:none;">Save Project (.xkcdmc.json)</button>
       <input id="xm-file-input" type="file" accept=".xyz,.extxyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol,.cube,.json,.xkcdmc.json" aria-label="Open structure file" style="display:none" />
       <input id="xm-plot2d-file-input" type="file" aria-label="Open 2D scientific dataset file" style="display:none" />
       <input id="xm-proj-file-input" type="file" accept=".json,.xkcdmc.json" aria-label="Open .xkcdmc.json project file" style="display:none" />
+      <input id="xm-comp-raster-input" type="file" accept="image/png,image/svg+xml,.png,.svg" aria-label="Import external PNG or SVG raster image" style="display:none" />
       <span class="xm-status" id="xm-status" role="status" aria-live="polite"></span>
     </div>
   </div>
@@ -1205,6 +1255,8 @@ __XM_EDITOR_CSS__
     <div class="xm-ws-inspector" id="xm-ws-inspector-plots2d" style="display:none;"></div>
     <div class="xm-ws-inspector" id="xm-ws-inspector-trajectory" style="display:none;"></div>
     <div class="xm-ws-inspector" id="xm-ws-inspector-project" style="display:none;"></div>
+    <div class="xm-ws-inspector" id="xm-ws-inspector-character" style="display:none;"></div>
+    <div class="xm-ws-inspector" id="xm-ws-inspector-composer" style="display:none;"></div>
 
     <div class="xm-group" id="xm-py-preview-group">
       <label class="xm-group-title" for="xm-py-preview">Reproducible Python Snippet</label>
@@ -1212,6 +1264,7 @@ __XM_EDITOR_CSS__
     </div>
   </div>
   <div class="xm-ptable-modal" id="xm-ptable-modal" role="dialog" aria-modal="true" aria-labelledby="xm-ptable-title" aria-hidden="true" style="display:none;"></div>
+  <div class="xm-help-modal" id="xm-help-modal" role="dialog" aria-modal="true" aria-labelledby="xm-help-title" aria-hidden="true" style="display:none;"></div>
 </div>
 
 <script>
@@ -1395,7 +1448,8 @@ __XM_EDITOR_CSS__
   const backdropEl = document.getElementById("xm-drawer-backdrop");
   const canvasWrap = document.getElementById("xm-canvas-wrap");
   const canvas = document.getElementById("xm-canvas");
-  const ctx = canvas.getContext("2d");
+  let ctx = canvas.getContext("2d");
+  let subRenderSeq = 0;
 
   let sidebarOpen = window.innerWidth > NARROW_BREAKPOINT;
   let sheetSnap = sidebarOpen ? "half" : "collapsed";
@@ -2999,7 +3053,8 @@ __XM_EDITOR_CSS__
     });
   }
 
-  function renderScenePane(scene, vpX, vpY, vpW, vpH, recordMainProj, paneRole, dark, ink) {
+  function renderScenePane(scene, vpX, vpY, vpW, vpH, recordMainProj, paneRole, dark, ink, paneOpts) {
+    const pOpts = paneOpts || {};
     const width = vpW;
     const height = vpH;
     const {
@@ -3099,11 +3154,14 @@ __XM_EDITOR_CSS__
     }
 
     const legendPad = state.showLegend ? 38 : 14;
-    const availW = Math.max(width - 44, 120);
-    const availH = Math.max(height - 36 - legendPad, 120);
+    const availW = pOpts.subPanel ? Math.max(width - 20, 24) : Math.max(width - 44, 120);
+    const availH = pOpts.subPanel ? Math.max(height - 16 - legendPad, 24) : Math.max(height - 36 - legendPad, 120);
     const spanX = Math.max(maxX - minX, 2.0);
     const spanY = Math.max(maxY - minY, 2.0);
-    const pxPerA = Math.min(availW / spanX, availH / spanY);
+    const autoPxPerA = Math.min(availW / spanX, availH / spanY);
+    const pxPerA = (Number.isFinite(pOpts.pxPerAngstrom) && pOpts.pxPerAngstrom > 0)
+      ? Number(pOpts.pxPerAngstrom)
+      : autoPxPerA;
     const midX = 0.5 * (minX + maxX);
     const midY = 0.5 * (minY + maxY);
     const cx = width * 0.5;
@@ -3500,40 +3558,42 @@ __XM_EDITOR_CSS__
       };
     }
 
-    for (let hIdx = 0; hIdx < afterPaneRenderHooks.length; hIdx++) {
-      afterPaneRenderHooks[hIdx]({
-        ctx,
-        scene,
-        paneRole,
-        nAtoms,
-        vpX,
-        vpY,
-        vpW,
-        vpH,
-        pxPerA,
-        midX,
-        midY,
-        cx,
-        cy,
-        pivot,
-        basis,
-        sceneSpan,
-        screenX,
-        screenY,
-        projX,
-        projY,
-        projZ,
-        atomRadBuf,
-        siteMeta: scene.siteMeta,
-        toScreen,
-        projectPoint3,
-        dark,
-        ink,
-        lodActive,
-      });
+    if (!pOpts.skipHooks) {
+      for (let hIdx = 0; hIdx < afterPaneRenderHooks.length; hIdx++) {
+        afterPaneRenderHooks[hIdx]({
+          ctx,
+          scene,
+          paneRole,
+          nAtoms,
+          vpX,
+          vpY,
+          vpW,
+          vpH,
+          pxPerA,
+          midX,
+          midY,
+          cx,
+          cy,
+          pivot,
+          basis,
+          sceneSpan,
+          screenX,
+          screenY,
+          projX,
+          projY,
+          projZ,
+          atomRadBuf,
+          siteMeta: scene.siteMeta,
+          toScreen,
+          projectPoint3,
+          dark,
+          ink,
+          lodActive,
+        });
+      }
     }
     ctx.restore();
-    return { isLargeSystem, lodActive, nBonds, formula };
+    return { isLargeSystem, lodActive, nBonds, formula, pxPerA, autoPxPerA, spanX, spanY };
   }
 
   function renderFrame() {
@@ -4297,40 +4357,52 @@ __XM_EDITOR_CSS__
     renderFrame();
   }
 
-  function exportSVGString() {
+  function exportSVGString(svgOpts) {
+    const sOpts = svgOpts || {};
+    const isFrag = Boolean(sOpts.fragmentOnly);
     const rect = canvasWrap.getBoundingClientRect();
-    const w = Math.max(Math.round(rect.width), 640);
-    const h = Math.max(Math.round(rect.height), 480);
-    const mainScene = buildActiveSceneData();
+    const vpX0 = isFrag ? Number(sOpts.x || 0) : 0;
+    const vpY0 = isFrag ? Number(sOpts.y || 0) : 0;
+    const w = isFrag ? Math.max(Math.round(Number(sOpts.width || 240)), 24) : Math.max(Math.round(rect.width), 640);
+    const h = isFrag ? Math.max(Math.round(Number(sOpts.height || 180)), 24) : Math.max(Math.round(rect.height), 480);
+    const mainScene = sOpts.scene || buildActiveSceneData();
     const dark = isDarkBg(state.background);
     const ink = dark ? "#F5F5F0" : "#111111";
+    const idPfx = isFrag ? String(sOpts.idPrefix || `xm-sub-${++subRenderSeq}`) : "xm";
     const escXml = (v) => String(v)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
-    const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`];
-    const fontCssBlocks = [];
-    if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
-      const styleEls = Array.from(document.querySelectorAll("style"));
-      for (const stEl of styleEls) {
-        const matches = String(stEl.textContent || "").match(/@font-face\s*\{[^}]*\}/g);
-        if (matches) fontCssBlocks.push(...matches);
+    const parts = isFrag
+      ? []
+      : [`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`];
+    if (!isFrag) {
+      const fontCssBlocks = [];
+      if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+        const styleEls = Array.from(document.querySelectorAll("style"));
+        for (const stEl of styleEls) {
+          const matches = String(stEl.textContent || "").match(/@font-face\s*\{[^}]*\}/g);
+          if (matches) fontCssBlocks.push(...matches);
+        }
       }
+      if (fontCssBlocks.length) {
+        parts.push(`<defs><style type="text/css"><![CDATA[\n${fontCssBlocks.join("\n")}\n]]></style></defs>`);
+      }
+      parts.push(`<rect width="${w}" height="${h}" fill="${escXml(state.background)}"/>`);
+    } else if (sOpts.fillBackground) {
+      parts.push(`<rect x="${vpX0.toFixed(1)}" y="${vpY0.toFixed(1)}" width="${w}" height="${h}" fill="${escXml(state.background)}"/>`);
     }
-    if (fontCssBlocks.length) {
-      parts.push(`<defs><style type="text/css"><![CDATA[\n${fontCssBlocks.join("\n")}\n]]></style></defs>`);
-    }
-    parts.push(`<rect width="${w}" height="${h}" fill="${escXml(state.background)}"/>`);
 
     let isoClipCounter = 0;
     let paneClipCounter = 0;
+    let lastSvgPxPerA = 1.0;
     const gradMap = new Map();
 
     const ensureSphereGrad = (hexCol) => {
       if (gradMap.has(hexCol)) return gradMap.get(hexCol);
-      const gid = `xm-sph-grad-${gradMap.size + 1}`;
+      const gid = `${idPfx}-sph-grad-${gradMap.size + 1}`;
       gradMap.set(hexCol, gid);
       const cHi = shadeHexRgba(hexCol, 1.0, 1.16);
       const cLo = shadeHexRgba(hexCol, 1.0, 0.80);
@@ -4347,7 +4419,7 @@ __XM_EDITOR_CSS__
     const renderScenePaneSVG = (scene, vpX, vpY, vpW, vpH, paneRole) => {
       const { symbols, uniqueSyms, positions, posFlat, cell, bonds, hbonds, polyhedra, vectors, isosurfaces } = scene;
       const nAtoms = symbols.length;
-      const paneClipId = `xm-pane-clip-${++paneClipCounter}`;
+      const paneClipId = `${idPfx}-pane-clip-${++paneClipCounter}`;
       parts.push(
         `<defs><clipPath id="${paneClipId}"><rect x="${vpX}" y="${vpY}" width="${vpW}" height="${vpH}"/></clipPath></defs>`
       );
@@ -4393,7 +4465,16 @@ __XM_EDITOR_CSS__
         }
       }
       const legendPad = state.showLegend ? 38 : 14;
-      const pxPerA = Math.min((vpW - 48) / Math.max(maxX - minX, 2), (vpH - 40 - legendPad) / Math.max(maxY - minY, 2));
+      const padW = isFrag ? 20 : 48;
+      const padH = isFrag ? 16 : 40;
+      const autoPxPerA = Math.min(
+        Math.max(vpW - padW, 24) / Math.max(maxX - minX, 2),
+        Math.max(vpH - padH - legendPad, 24) / Math.max(maxY - minY, 2)
+      );
+      const pxPerA = (Number.isFinite(sOpts.pxPerAngstrom) && sOpts.pxPerAngstrom > 0)
+        ? Number(sOpts.pxPerAngstrom)
+        : autoPxPerA;
+      lastSvgPxPerA = pxPerA;
       const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
       const sc = (xy) => [
         vpX + vpW * 0.5 + (xy[0] - midX) * pxPerA,
@@ -4521,7 +4602,7 @@ __XM_EDITOR_CSS__
       for (const it of q) {
         if (it.t === "iso_art") {
           const art = it.item;
-          const cid = `xm-iso-clip-${++isoClipCounter}`;
+          const cid = `${idPfx}-iso-clip-${++isoClipCounter}`;
           if (art.frontPolys.length) {
             const dPath = art.frontPolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
             const fOp = ((state.isoShade === "outline" ? 0.04 : 0.14) * alphaScale).toFixed(2);
@@ -4572,7 +4653,7 @@ __XM_EDITOR_CSS__
             }
             parts.push("</g>");
             if (state.isoShade === "crosshatch" && art.corePolys.length) {
-              const cidCore = `xm-iso-core-${++isoClipCounter}`;
+              const cidCore = `${idPfx}-iso-core-${++isoClipCounter}`;
               const cPath = art.corePolys.map((p) => `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}L${p[1][0].toFixed(1)},${p[1][1].toFixed(1)}L${p[2][0].toFixed(1)},${p[2][1].toFixed(1)}Z`).join("");
               parts.push(`<defs><clipPath id="${cidCore}"><path d="${cPath}"/></clipPath></defs>`);
               parts.push(`<g clip-path="url(#${cidCore})" fill="none" stroke="${escXml(art.col)}" stroke-opacity="0.42" stroke-width="0.70" stroke-linecap="round">`);
@@ -4709,33 +4790,35 @@ __XM_EDITOR_CSS__
           parts.push(`<text x="${(lx + 2).toFixed(1)}" y="${(ly + 1).toFixed(1)}" fill="${ink}" font-family="__XM_FONT_FAMILY__, sans-serif" font-size="15" dominant-baseline="central">${escXml(sym)}</text>`);
         });
       }
-      for (let hIdx = 0; hIdx < svgOverlayHooks.length; hIdx++) {
-        const extraSvg = svgOverlayHooks[hIdx]({
-          scene,
-          paneRole,
-          proj,
-          sc,
-          pxPerA,
-          vpX,
-          vpY,
-          vpW,
-          vpH,
-          w,
-          h,
-          dark,
-          ink,
-          escXml,
-          splitDiffState,
-          buildSceneForStruct,
-          visualRadius,
-          elementColor,
-        });
-        if (extraSvg) parts.push(extraSvg);
+      if (!sOpts.skipHooks) {
+        for (let hIdx = 0; hIdx < svgOverlayHooks.length; hIdx++) {
+          const extraSvg = svgOverlayHooks[hIdx]({
+            scene,
+            paneRole,
+            proj,
+            sc,
+            pxPerA,
+            vpX,
+            vpY,
+            vpW,
+            vpH,
+            w,
+            h,
+            dark,
+            ink,
+            escXml,
+            splitDiffState,
+            buildSceneForStruct,
+            visualRadius,
+            elementColor,
+          });
+          if (extraSvg) parts.push(extraSvg);
+        }
       }
       parts.push("</g>");
     };
 
-    if (splitDiffState.enabled && splitDiffState.pristineStruct) {
+    if (!isFrag && splitDiffState.enabled && splitDiffState.pristineStruct) {
       const pristineScene = buildSceneForStruct(splitDiffState.pristineStruct);
       const sideBySide = (typeof window === "undefined" || window.innerWidth >= 768) && w >= 480;
       const divCol = dark ? "rgba(148,163,184,0.65)" : "rgba(71,85,105,0.55)";
@@ -4751,11 +4834,181 @@ __XM_EDITOR_CSS__
         parts.push(`<line x1="0" y1="${halfH}" x2="${w}" y2="${halfH}" stroke="${divCol}" stroke-width="1.6" stroke-dasharray="6,4"/>`);
       }
     } else {
-      renderScenePaneSVG(mainScene, 0, 0, w, h, "single");
+      renderScenePaneSVG(mainScene, vpX0, vpY0, w, h, isFrag ? "composer_sub" : "single");
     }
 
+    if (isFrag) {
+      return `<g class="xm-sub-structure-3d" data-px-per-angstrom="${lastSvgPxPerA.toFixed(4)}">\n${parts.join("\n")}\n</g>`;
+    }
     parts.push("</svg>");
     return parts.join("\n");
+  }
+
+  function _normalizeSubRectAndOpts(rectOrOpts, maybeOpts) {
+    const r = rectOrOpts || {};
+    const o = Object.assign({}, (maybeOpts && typeof maybeOpts === "object") ? maybeOpts : r);
+    const x = Number(r.x ?? o.x ?? 0);
+    const y = Number(r.y ?? o.y ?? 0);
+    const width = Math.max(24, Number(r.width ?? r.w ?? o.width ?? o.w ?? 220));
+    const height = Math.max(24, Number(r.height ?? r.h ?? o.height ?? o.h ?? 160));
+    return { x, y, width, height, opts: o };
+  }
+
+  function _withSubStructureScene(opts, runFn) {
+    const prevState = Object.assign({}, state, {
+      supercell: state.supercell.slice(),
+      customColors: Object.assign({}, state.customColors),
+    });
+    const prevCtx = ctx;
+    const prevCached = cachedScene;
+    const prevDirty = sceneDirty;
+    const prevDrag = isDragging;
+    const prevWheel = isWheelInteracting;
+    try {
+      isDragging = false;
+      isWheelInteracting = false;
+      const cam = opts.camera;
+      if (cam && typeof cam === "object") {
+        if (Number.isFinite(cam.azimuth)) state.azimuth = Number(cam.azimuth);
+        if (Number.isFinite(cam.elevation)) state.elevation = Number(cam.elevation);
+        if (Number.isFinite(cam.roll)) state.roll = Number(cam.roll);
+        if (Number.isFinite(cam.perspective)) state.perspective = Number(cam.perspective);
+        if (Number.isFinite(cam.zoom)) state.zoom = Number(cam.zoom);
+      }
+      if (opts.style) state.style = String(opts.style);
+      if (opts.background) state.background = String(opts.background).toUpperCase();
+      if (opts.showLegend !== undefined || opts.show_legend !== undefined) {
+        state.showLegend = Boolean(opts.showLegend ?? opts.show_legend);
+      } else {
+        state.showLegend = false;
+      }
+      if (opts.showCell !== undefined || opts.show_cell !== undefined) {
+        const scVal = opts.showCell ?? opts.show_cell;
+        state.cellMode = resolveInitialCellMode(scVal);
+      }
+      if (opts.axesMode !== undefined || opts.crystal_axes !== undefined) {
+        state.axesMode = String(opts.axesMode ?? opts.crystal_axes);
+      }
+      if (opts.precise !== undefined) {
+        state.precise = Boolean(opts.precise);
+        if (state.precise) state.wiggle = 0;
+      } else if (Number.isFinite(opts.wiggle)) {
+        state.wiggle = Number(opts.wiggle);
+      }
+      const customStruct = opts.struct || opts.structure || null;
+      let subScene;
+      if (customStruct && Array.isArray(customStruct.symbols)) {
+        if (!customStruct.cell && state.style === "polyhedra") state.style = "ball_and_stick";
+        subScene = buildSceneForStruct(customStruct);
+      } else {
+        sceneDirty = true;
+        subScene = buildActiveSceneData();
+      }
+      const subDark = isDarkBg(state.background);
+      const subInk = opts.ink || (subDark ? "#F5F5F0" : "#111111");
+      return runFn(subScene, subDark, subInk);
+    } finally {
+      Object.assign(state, prevState);
+      ctx = prevCtx;
+      cachedScene = prevCached;
+      sceneDirty = prevDirty;
+      isDragging = prevDrag;
+      isWheelInteracting = prevWheel;
+    }
+  }
+
+  function computeStructureSubScale(rectOrOpts, maybeOpts) {
+    const { width, height, opts } = _normalizeSubRectAndOpts(rectOrOpts, maybeOpts);
+    return _withSubStructureScene(opts, (subScene) => {
+      const { symbols, positions, posFlat, cell, isosurfaces, formula } = subScene;
+      const nAtoms = symbols.length;
+      if (!nAtoms) return { autoPxPerA: 1.0, spanX: 2.0, spanY: 2.0, formula: "" };
+      const pivot = [0, 0, 0];
+      if (cell && state.cellMode !== "off") {
+        for (let d = 0; d < 3; d++) pivot[d] = 0.5 * (cell[0][d] + cell[1][d] + cell[2][d]);
+      } else {
+        for (let i = 0; i < nAtoms; i++) {
+          pivot[0] += posFlat[3 * i]; pivot[1] += posFlat[3 * i + 1]; pivot[2] += posFlat[3 * i + 2];
+        }
+        pivot[0] /= nAtoms; pivot[1] /= nAtoms; pivot[2] /= nAtoms;
+      }
+      const basis = rotationBasis();
+      const sceneSpan = computeSceneSpan(positions, cell, pivot, basis);
+      projectFlatIntoBuffers(posFlat, nAtoms, pivot, basis, sceneSpan);
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < nAtoms; i++) {
+        const r = visualRadius(symbols[i]) * 1.4;
+        minX = Math.min(minX, projX[i] - r); maxX = Math.max(maxX, projX[i] + r);
+        minY = Math.min(minY, projY[i] - r); maxY = Math.max(maxY, projY[i] + r);
+      }
+      if (cell && state.cellMode !== "off") {
+        const rawC = [];
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+          rawC.push([
+            i * cell[0][0] + j * cell[1][0] + k * cell[2][0],
+            i * cell[0][1] + j * cell[1][1] + k * cell[2][1],
+            i * cell[0][2] + j * cell[1][2] + k * cell[2][2],
+          ]);
+        }
+        for (const c of projectList(rawC, pivot, basis, sceneSpan)) {
+          minX = Math.min(minX, c[0] - 0.6); maxX = Math.max(maxX, c[0] + 0.6);
+          minY = Math.min(minY, c[1] - 0.6); maxY = Math.max(maxY, c[1] + 0.6);
+        }
+      }
+      if (state.showIso && isosurfaces && isosurfaces.length) {
+        for (const iso of isosurfaces) {
+          const step = Math.max(1, Math.floor(iso.vertices.length / 64));
+          for (let vi = 0; vi < iso.vertices.length; vi += step) {
+            const vp = projectPoint3(iso.vertices[vi], pivot, basis, sceneSpan);
+            minX = Math.min(minX, vp[0] - 0.5); maxX = Math.max(maxX, vp[0] + 0.5);
+            minY = Math.min(minY, vp[1] - 0.5); maxY = Math.max(maxY, vp[1] + 0.5);
+          }
+        }
+      }
+      const legendPad = state.showLegend ? 38 : 14;
+      const spanX = Math.max(maxX - minX, 2.0);
+      const spanY = Math.max(maxY - minY, 2.0);
+      const autoPxPerA = Math.min(
+        Math.max(width - 20, 24) / spanX,
+        Math.max(height - 16 - legendPad, 24) / spanY
+      );
+      return { autoPxPerA, spanX, spanY, formula };
+    });
+  }
+
+  function renderStructureToSubCanvas(targetCtx, rectOrOpts, maybeOpts) {
+    if (!targetCtx) throw new Error("renderStructureToSubCanvas requires a 2D CanvasRenderingContext2D.");
+    const { x, y, width, height, opts } = _normalizeSubRectAndOpts(rectOrOpts, maybeOpts);
+    return _withSubStructureScene(opts, (subScene, subDark, subInk) => {
+      ctx = targetCtx;
+      if (opts.fillBackground) {
+        ctx.save();
+        ctx.fillStyle = state.background;
+        ctx.fillRect(x, y, width, height);
+        ctx.restore();
+      }
+      return renderScenePane(subScene, x, y, width, height, false, "composer_sub", subDark, subInk, {
+        subPanel: true,
+        skipHooks: true,
+        pxPerAngstrom: opts.pxPerAngstrom,
+      });
+    });
+  }
+
+  function renderStructureToSubSVG(rectOrOpts, maybeOpts) {
+    const { x, y, width, height, opts } = _normalizeSubRectAndOpts(rectOrOpts, maybeOpts);
+    return _withSubStructureScene(opts, (subScene) => exportSVGString({
+      fragmentOnly: true,
+      scene: subScene,
+      x,
+      y,
+      width,
+      height,
+      skipHooks: true,
+      fillBackground: Boolean(opts.fillBackground),
+      pxPerAngstrom: opts.pxPerAngstrom,
+      idPrefix: opts.idPrefix || `xm-sub-${++subRenderSeq}`,
+    }));
   }
 
   function parseCifUncertainty(val) {
@@ -6354,6 +6607,9 @@ __XM_EDITOR_CSS__
     buildPythonSnippet,
     buildDefaultPythonSnippet,
     exportSVGString,
+    computeStructureSubScale,
+    renderStructureToSubCanvas,
+    renderStructureToSubSVG,
   };
   if (typeof window !== "undefined") window.XMStudioBridge = studioBridge;
   if (typeof globalThis !== "undefined") globalThis.XMStudioBridge = studioBridge;

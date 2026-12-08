@@ -65,6 +65,8 @@ _EDITOR_JS_ASSETS: tuple[str, ...] = (
     "templates/studio_editor_ui.js",
     "templates/studio_plots_2d.js",
     "templates/studio_workspaces_ui.js",
+    "templates/studio_composer_engine.js",
+    "templates/studio_composer_ui.js",
 )
 
 
@@ -1315,6 +1317,39 @@ def _build_viewer_tables() -> (
     return elem_table, pal_tables, presets_table
 
 
+_WAVE1_FALLBACK_RE = re.compile(
+    r"/\*\s*@xm-wave1-fallback-start\s*\*/"
+    r".*?"
+    r"/\*\s*@xm-wave1-fallback-end\s*\*/",
+    re.DOTALL,
+)
+_WAVE1_FALLBACK_STUB = (
+    "const FallbackComposerSession = null;"
+    "const renderFallbackBoardCanvas = () => {};"
+    "const exportFallbackBoardSVG = () => '';"
+    "const buildFallbackComposerPython = () => '';"
+    "const serializeFallbackComposition = () => ({});"
+    "const restoreFallbackComposition = () => {};"
+)
+
+
+def _assemble_editor_js_bundle() -> str:
+    """Concatenates optional Studio JS assets, deduplicating M6 fallback."""
+    loaded = {rel: _read_optional_template(rel) for rel in _EDITOR_JS_ASSETS}
+    eng_js = loaded.get("templates/studio_composer_engine.js", "")
+    has_full_engine = (
+        "ComposerSessionJS" in eng_js
+        and "renderCompositionCanvasJS" in eng_js
+        and "exportCompositionSVGJS" in eng_js
+    )
+    if has_full_engine and loaded.get("templates/studio_composer_ui.js"):
+        loaded["templates/studio_composer_ui.js"] = _WAVE1_FALLBACK_RE.sub(
+            _WAVE1_FALLBACK_STUB,
+            loaded["templates/studio_composer_ui.js"],
+        )
+    return "\n;\n".join(
+        loaded[rel] for rel in _EDITOR_JS_ASSETS if loaded.get(rel)
+    )
 _EDITOR_FIELD_KEYS: tuple[str, ...] = (
     "site_ids", "occupancies", "site_species", "selective_dynamics",
     "atom_labels", "charges", "magnetic_moments", "velocities", "forces",
@@ -1435,6 +1470,7 @@ def _render_viewer_html_document(
         for part in (
             _read_optional_template("templates/studio_editor_ui.css"),
             _read_optional_template("templates/studio_workspaces_ui.css"),
+            _read_optional_template("templates/studio_composer_ui.css"),
         )
         if part
     )
@@ -1444,9 +1480,7 @@ def _render_viewer_html_document(
         and hasattr(_PAYLOAD_EXT, "compact_bundled_css")
         else raw_css
     )
-    raw_js = "\n;\n".join(
-        p for p in (_read_optional_template(r) for r in _EDITOR_JS_ASSETS) if p
-    )
+    raw_js = _assemble_editor_js_bundle()
     if (
         raw_js
         and _PAYLOAD_EXT is not None
@@ -1679,26 +1713,28 @@ def build_playground_scenes(
     return scenes
 
 
-def _resolve_export_targets(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
-    output_path: str | pathlib.Path | None,
-    include_bundled_samples: bool,
-    iso_shade: str,
-) -> tuple[
+_AtomInput = (
     structure.AtomsData
     | trajectory.Trajectory
     | electronic.VolumetricGrid
     | str
-    | pathlib.Path,
-    pathlib.Path,
-    str,
-]:
+    | pathlib.Path
+)
+_IsoInput = (
+    electronic.VolumetricGrid
+    | isosurf_mod.IsosurfaceMesh
+    | str
+    | pathlib.Path
+    | None
+)
+
+
+def _resolve_export_targets(
+    atoms: _AtomInput,
+    output_path: str | pathlib.Path | None,
+    include_bundled_samples: bool,
+    iso_shade: str,
+) -> tuple[_AtomInput, pathlib.Path, str]:
     """Resolves 1-arg or 2-arg ``export_interactive_html`` call targets."""
     if output_path is not None:
         return atoms, pathlib.Path(output_path), iso_shade
@@ -1712,13 +1748,7 @@ def _resolve_export_targets(
 
 
 def export_interactive_html(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    atoms: _AtomInput,
     output_path: str | pathlib.Path | None = None,
     *,
     include_bundled_samples: bool = False,
@@ -1734,13 +1764,7 @@ def export_interactive_html(
     name: str | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -1756,32 +1780,29 @@ def export_interactive_html(
     lead_name = (
         name if name is not None else (curated.title if curated else None)
     )
-    lead_cat = curated.category if curated else None
-    lead_desc = curated.description if curated else None
-
+    common_kw: dict[str, Any] = {
+        "style": style,
+        "palette": palette,
+        "camera": camera,
+        "show_cell": show_cell,
+        "background": background,
+        "scale": scale,
+        "polyhedra": polyhedra,
+        "name": lead_name,
+        "vectors": vectors,
+        "vector_scale": vector_scale,
+        "isosurface": isosurface,
+        "isolevel": isolevel,
+        "symmetric_iso": symmetric_iso,
+        "iso_shade": iso_shade,
+        "category": curated.category if curated else None,
+        "description": curated.description if curated else None,
+        "preset": preset,
+        "bond_scale": bond_scale,
+    }
     extra_samples: list[dict[str, Any]] | None = None
     if include_bundled_samples:
-        first = serialize_structure(
-            atoms,
-            style=style,
-            palette=palette,
-            camera=camera,
-            show_cell=show_cell,
-            background=background,
-            scale=scale,
-            polyhedra=polyhedra,
-            name=lead_name,
-            vectors=vectors,
-            vector_scale=vector_scale,
-            isosurface=isosurface,
-            isolevel=isolevel,
-            symmetric_iso=symmetric_iso,
-            iso_shade=iso_shade,
-            category=lead_cat,
-            description=lead_desc,
-            preset=preset,
-            bond_scale=bond_scale,
-        )
+        first = serialize_structure(atoms, **common_kw)
         if active_fname and first.get("source_sample") is None:
             first["source_sample"] = active_fname
         extra_samples = [
@@ -1789,26 +1810,7 @@ def export_interactive_html(
             *build_playground_scenes(exclude_filenames=(active_fname,)),
         ]
     html_text = build_interactive_html(
-        atoms,
-        samples=extra_samples,
-        style=style,
-        palette=palette,
-        camera=camera,
-        show_cell=show_cell,
-        background=background,
-        scale=scale,
-        polyhedra=polyhedra,
-        name=lead_name,
-        vectors=vectors,
-        vector_scale=vector_scale,
-        isosurface=isosurface,
-        isolevel=isolevel,
-        symmetric_iso=symmetric_iso,
-        iso_shade=iso_shade,
-        category=lead_cat,
-        description=lead_desc,
-        preset=preset,
-        bond_scale=bond_scale,
+        atoms, samples=extra_samples, **common_kw
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html_text, encoding="utf-8")
@@ -1816,13 +1818,7 @@ def export_interactive_html(
 
 
 def view_structure(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    atoms: _AtomInput,
     *,
     backend: str = "auto",
     output: str | pathlib.Path | None = None,
@@ -1837,13 +1833,7 @@ def view_structure(
     polyhedra: tuple[str, str | None] | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
