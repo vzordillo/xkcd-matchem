@@ -821,7 +821,11 @@ def _camera_arg_expr(cam_raw: Any) -> Any:
         for key in ("azimuth", "elevation", "roll", "perspective", "zoom"):
             if key in cam_raw and cam_raw[key] is not None:
                 kws.append(f"{key}={float(cam_raw[key])!r}")
-        return _RawExpr(f"xm.Camera({', '.join(kws)})")
+        one_line = f"xm.Camera({', '.join(kws)})"
+        if len(one_line) <= 50:
+            return _RawExpr(one_line)
+        body = "\n".join(f"    {kw}," for kw in kws)
+        return _RawExpr(f"xm.Camera(\n{body}\n)")
     return None
 
 

@@ -1146,3 +1146,127 @@ process.stdout.write(JSON.stringify({
 
     assert out["delegatedXrdCalls"] == 1
     assert out["delegatedPeak"] == "(111)"
+
+
+def test_browser_xkcdmc_json_to_python_load_project_all_17_variants(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verifies Browser .xkcdmc.json -> xm.load_project -> project_to_python."""
+    matplotlib.use("Agg")
+    for sym in (
+        "GuiOnlyTransform",
+        "ProjectMetadata",
+        "ProjectReproducibilityWarning",
+        "ProjectScene",
+        "ProjectTheme",
+        "RasterImportAsset",
+        "StudioProject",
+        "load_project",
+        "project_to_python",
+        "save_project",
+    ):
+        assert hasattr(xm, sym), f"Missing xm.{sym}"
+        assert hasattr(xm.io, sym), f"Missing xm.io.{sym}"
+
+    node_bin = _find_node_binary()
+    if node_bin is None:
+        pytest.skip("Node.js runtime not available")
+
+    studio_html = tmp_path / "m5_e2e.html"
+    interactive.export_interactive_html(
+        studio_html, include_bundled_samples=True
+    )
+    script = _extract_script(studio_html.read_text(encoding="utf-8"))
+    driver_js = (
+        _build_m5_node_dom_harness()
+        + "\n"
+        + script
+        + r"""
+const B = global.window.XMStudioBridge;
+const ED = global.window.XMStudioEditorUI;
+const WS = global.window.XMStudioWorkspacesUI;
+
+const siIdx = B.getSamples().findIndex(
+  (s) => s.source_sample === "si_diamond.cif"
+);
+B.selectSampleByIndex(siIdx);
+ED.runSessionOp("substitute_sites", { targets: [0], new_symbol: "Ge" });
+ED.runSessionOp("create_vacancy", { site_id: 1 });
+const editedPos = B.getBaseData().positions.map((r) => r.slice());
+
+WS.setActiveWorkspace("plots2d");
+const variants = [
+  ["xrd", null, null],
+  ["spectrum", null, null],
+  ["nmr", null, null],
+  ["xps", null, null],
+  ["bands_dos", null, null],
+  ["cohp_phonons", "xm-plot2d-cohp-mode", "cohp"],
+  ["cohp_phonons", "xm-plot2d-cohp-mode", "phonons"],
+  ["electrochem", "xm-plot2d-echem-mode", "cv"],
+  ["electrochem", "xm-plot2d-echem-mode", "tafel"],
+  ["electrochem", "xm-plot2d-echem-mode", "battery"],
+  ["electrochem", "xm-plot2d-echem-mode", "dqdv"],
+  ["thermo", "xm-plot2d-thermo-mode", "eos"],
+  ["thermo", "xm-plot2d-thermo-mode", "hull_2d"],
+  ["thermo", "xm-plot2d-thermo-mode", "volcano"],
+  ["thermo", "xm-plot2d-thermo-mode", "defect_formation"],
+  ["reaction", null, null],
+  ["parity", null, null],
+];
+for (const [famId, subSelId, subVal] of variants) {
+  const famSel = document.getElementById("xm-plot2d-family");
+  famSel.value = famId;
+  famSel.dispatchEvent({ type: "change", target: famSel });
+  if (subSelId && subVal) {
+    const sEl = document.getElementById(subSelId);
+    sEl.value = subVal;
+    sEl.dispatchEvent({ type: "change", target: sEl });
+  }
+  document.getElementById("xm-plot2d-add-project").click();
+}
+const proj = WS.buildProjectObject();
+proj.gui_only_transforms.push({
+  target_id: "plot_xrd_1",
+  operation: "manual_canvas_pan",
+  reason: "GUI pan offset has no Matplotlib parameter",
+  params: { dx_px: 12 },
+});
+process.stdout.write(JSON.stringify({ proj, editedPos }));
+"""
+    )
+    drv_path = tmp_path / "run_e2e.js"
+    drv_path.write_text(driver_js, encoding="utf-8")
+    proc = subprocess.run(  # noqa: S603
+        [node_bin, str(drv_path), str(studio_html)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+    proj_file = tmp_path / "browser_all17.xkcdmc.json"
+    proj_file.write_text(
+        json.dumps(out["proj"], indent=2), encoding="utf-8"
+    )
+
+    loaded = xm.load_project(proj_file)
+    assert isinstance(loaded, xm.StudioProject)
+    with pytest.warns(xm.ProjectReproducibilityWarning):
+        py_code = xm.project_to_python(loaded)
+    assert "# NOTE [GUI-ONLY OPERATION]:" in py_code
+    _assert_valid_xm_snippet(py_code)
+
+    ns: dict[str, Any] = {}
+    exec(compile(py_code, "<browser_all17_py>", "exec"), ns)  # noqa: S102
+    assert len(ns["scenes"]) == 18
+    st_atoms = next(iter(ns["structures"].values()))
+    pos_err = float(
+        np.max(
+            np.abs(
+                st_atoms.positions
+                - np.asarray(out["editedPos"], dtype=np.float64)
+            )
+        )
+    )
+    assert pos_err < 1e-12
+    plt.close("all")

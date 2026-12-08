@@ -213,6 +213,11 @@ canvas#xm-traj-sparkline:focus-visible {
   min-width: 0;
 }
 
+.xm-traj-dock input[type="range"] {
+  min-height: 28px;
+  cursor: pointer;
+}
+
 .xm-traj-spark-wrap {
   position: relative;
   width: 100%;
@@ -338,6 +343,20 @@ canvas#xm-traj-sparkline {
     min-width: 44px;
     padding: 6px 10px;
     font-size: 0.84rem;
+  }
+
+  .xm-ws-stage-plots2d .xm-plot2d-readout {
+    position: static;
+    order: 2;
+    max-width: 100%;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-top: 1px solid var(--ui-border-subtle);
+    padding: 3px 8px;
+    font-size: 0.74rem;
+    flex-shrink: 0;
   }
 
   .xm-scene-bar {

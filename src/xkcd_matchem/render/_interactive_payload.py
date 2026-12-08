@@ -498,11 +498,19 @@ def compact_viewer_template(template_html: str) -> str:
         return template_html
     s_start = template_html.index(marker_open) + len(marker_open)
     s_end = template_html.index(marker_close, s_start)
+    raw_head = re.sub(
+        r"(<style>)(.*?)(</style>)",
+        lambda m: (
+            f"{m.group(1)}\n{compact_bundled_css(m.group(2))}\n{m.group(3)}"
+        ),
+        template_html[:s_start],
+        flags=re.DOTALL,
+    )
     head_html = "\n".join(
         ln
         if ln.startswith(("<!--", "Copyright"))
         else ln.strip()
-        for ln in template_html[:s_start].splitlines()
+        for ln in raw_head.splitlines()
         if ln.strip()
     )
     script_body = template_html[s_start:s_end]

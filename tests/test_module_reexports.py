@@ -494,3 +494,26 @@ def test_dark_theme_rendering_all_four_modules(preset_name: str) -> None:
     )
     _assert_axes_dark_contrast(ax_cohp, bg_hex)
     plt.close(ax_cohp.figure)
+
+
+def test_m5_project_io_and_root_reexports() -> None:
+    """Milestone 5 .xkcdmc.json project symbols resolve on xm and xm.io."""
+    import xkcd_matchem as xm  # noqa: PLC0415
+    from xkcd_matchem import io as xm_io  # noqa: PLC0415
+
+    expected = (
+        "GuiOnlyTransform",
+        "ProjectMetadata",
+        "ProjectReproducibilityWarning",
+        "ProjectScene",
+        "ProjectTheme",
+        "RasterImportAsset",
+        "StudioProject",
+        "load_project",
+        "project_to_python",
+        "save_project",
+    )
+    for name in expected:
+        assert name in xm.__all__
+        assert name in xm_io.__all__
+        assert getattr(xm, name) is getattr(xm_io, name)

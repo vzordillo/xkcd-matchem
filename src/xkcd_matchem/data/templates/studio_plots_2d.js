@@ -3319,6 +3319,16 @@
         curFreqs = [];
         continue;
       }
+      if (stripped.startsWith("- distance:")) {
+        if (curFreqs !== null) branches.push(curFreqs);
+        curFreqs = [];
+        const val = Number(stripped.replace(/^-\s*distance:/, "").trim());
+        if (!Number.isFinite(val)) {
+          throw new Error(`Malformed Phonopy distance in "${filename}".`);
+        }
+        qDists.push(val);
+        continue;
+      }
       if (curFreqs === null) continue;
       if (stripped.startsWith("distance:")) {
         const val = Number(stripped.split(":", 2)[1].trim());
@@ -3631,11 +3641,26 @@
   }
 
   function parse2DFileJS(content, filenameInput, optsInput) {
+    let rawContent = content;
+    let rawFilename = filenameInput;
+    if (
+      typeof rawContent === "string" &&
+      typeof rawFilename === "string" &&
+      !rawContent.includes("\n") &&
+      rawContent.length < 160 &&
+      /^[a-z0-9_.\-/\\]+$/i.test(rawContent.trim()) &&
+      (rawFilename.includes("\n") ||
+        rawFilename.trim().startsWith("{") ||
+        rawFilename.trim().startsWith("["))
+    ) {
+      rawContent = filenameInput;
+      rawFilename = content;
+    }
     const opts = Object.assign({ maxBytes: 32 * 1024 * 1024 }, optsInput || {});
-    const filename = String(filenameInput || "dataset.dat").trim();
+    const filename = String(rawFilename || "dataset.dat").trim();
     const baseName = filename.split(/[\\/]/).pop() || filename;
     const lowName = baseName.toLowerCase();
-    const text = String(content == null ? "" : content);
+    const text = String(rawContent == null ? "" : rawContent);
     if (text.length > Number(opts.maxBytes)) {
       throw new Error(
         `2D file "${baseName}" exceeds client size limit (${opts.maxBytes} bytes).`
@@ -4799,7 +4824,13 @@
                 const dirX = cx < prev.cx ? -1.0 : cx > prev.cx ? 1.0 : pass % 2 === 0 ? -1.0 : 1.0;
                 cx += dirX * (overlapX + 2.0);
               } else {
-                const dirY = cy <= prev.cy ? -1.0 : 1.0;
+                const canGoUp = cy - (overlapY + 2.0) >= minCy;
+                const dirY =
+                  ann.preferUpward && canGoUp
+                    ? -1.0
+                    : cy <= prev.cy
+                    ? -1.0
+                    : 1.0;
                 cy += dirY * (overlapY + 2.0);
               }
               if (minCx <= maxCx) cx = clamp(cx, minCx, maxCx);
@@ -4884,6 +4915,21 @@
 
   function normalizeSceneInputJS(datasetOrScene, opts) {
     const raw = datasetOrScene || getCurated2DDatasetJS("xrd_live", opts);
+    if (
+      raw &&
+      raw.rawDataset &&
+      raw.rawDataset.kind &&
+      raw.rawDataset.data &&
+      typeof raw.rawDataset.data === "object"
+    ) {
+      return normalizeSceneInputJS(
+        Object.assign({}, raw.rawDataset, {
+          title: raw.title || raw.rawDataset.title || raw.rawDataset.name,
+          params: Object.assign({}, raw.rawDataset.params || {}, raw.params || {}),
+        }),
+        opts
+      );
+    }
     if (raw.kind && raw.data && typeof raw.data === "object") {
       return {
         kind: String(raw.kind).toLowerCase(),
@@ -5176,15 +5222,25 @@
           : kind === "nmr" || kind === "xps" || (kind === "spectrum" && d.modality === "ir");
 
       if (kind === "xrd" || kind === "spectrum" || kind === "rdf") {
-        const xs = (d.x || d.r || [0, 1]).map(Number);
-        const ys = (d.y || d.g_r || [0, 1]).map(Number);
+        let rawX = d.x || d.two_theta || d.r;
+        let rawY = d.y || d.intensity || d.g_r;
+        if ((!Array.isArray(rawX) || !Array.isArray(rawY)) && Array.isArray(d.peaks) && d.peaks.length) {
+          const bRes = broadenSpectrumJS(d.peaks, {
+            fwhm: Number(d.fwhm || params.fwhm || 18.0),
+            profile: String(d.profile || params.profile || "lorentzian"),
+          });
+          rawX = bRes.x;
+          rawY = bRes.y;
+        }
+        const xs = (rawX || [0, 1]).map(Number);
+        const ys = (rawY || [0, 1]).map(Number);
         const [xMin, xMax] =
           kind === "xrd" && Array.isArray(d.two_theta_range)
             ? d.two_theta_range
             : arrayMinMax(xs, 0.0, 100.0);
         const [yLoRaw, yHiRaw] = arrayMinMax(ys, 0.0, 100.0);
         const yMin = Math.min(0.0, yLoRaw);
-        const yMax = kind === "xrd" ? Math.max(118.0, yHiRaw * 1.18) : Math.max(yHiRaw * 1.22, yMin + 1.0);
+        const yMax = kind === "xrd" ? Math.max(118.0, yHiRaw * 1.18) : Math.max(yHiRaw * 1.28, yMin + 1.0);
         const panel = createEmptyPanelSpec("main", box, [xMin, xMax], [yMin, yMax], forceInvertX, false);
         panel.xLabel = String(
           opts.xLabel || d.x_label || (kind === "xrd" ? "2\u03b8 (deg)" : kind === "rdf" ? "r (\u00c5)" : "x")
@@ -5275,9 +5331,10 @@
             panel.rawAnnotations.push({
               anchorPx: anchor,
               dxPx: 0,
-              dyPx: -15,
+              dyPx: -22,
               text: tag,
               drawLeader: true,
+              preferUpward: true,
             });
           }
           const strongest = sortedPks[0];
@@ -5287,10 +5344,25 @@
         }
         panels.push(panel);
       } else if (kind === "nmr") {
+        const synthRes =
+          !Array.isArray(d.resonances) &&
+          !Array.isArray(d.multiplets) &&
+          Array.isArray(d.shifts_ppm || d.shifts)
+            ? (d.shifts_ppm || d.shifts).map((sh, idx) => ({
+                shift: Number(sh),
+                j_hz: Array.isArray(d.couplings_hz) ? d.couplings_hz[idx] : 0.0,
+                multiplicity: Array.isArray(d.multiplicities) ? d.multiplicities[idx] : "s",
+                integral: Array.isArray(d.integrals) ? Number(d.integrals[idx]) : 1.0,
+                label: Array.isArray(d.labels) ? d.labels[idx] : "",
+              }))
+            : null;
         const nmrData =
           Array.isArray(d.x) && Array.isArray(d.y)
             ? d
-            : expandNMRMultipletJS(d.resonances || d.multiplets || [], params);
+            : expandNMRMultipletJS(
+                d.resonances || d.multiplets || synthRes || [],
+                Object.assign({ freqMHz: d.spectrometer_mhz || 400.0 }, params)
+              );
         const xs = nmrData.x.map(Number);
         const ys = nmrData.y.map(Number);
         const [loP, hiP] = Array.isArray(nmrData.ppm_range)
@@ -5341,7 +5413,11 @@
         }
 
         // Normalized integral step trace
-        if (Array.isArray(nmrData.integral) && nmrData.integral.length === xs.length) {
+        const showIntegral =
+          params.show_integrals != null
+            ? Boolean(params.show_integrals)
+            : d.show_integrals !== false;
+        if (showIntegral && Array.isArray(nmrData.integral) && nmrData.integral.length === xs.length) {
           const totH = Math.max(Number(nmrData.total_protons || 1.0), 1.0);
           const intPts = xs.map((xv, i) =>
             panel.mapper.toPx(xv, (0.14 + 0.72 * (Number(nmrData.integral[i]) / totH)) * yMax)
@@ -5410,12 +5486,23 @@
         panels.push(panel);
       } else if (kind === "xps") {
         const beRaw = d.binding_energy || d.bindingEnergy || d.x || [282, 292];
-        const cntRaw = d.counts || d.y || [1000, 1000];
+        const cntRaw = d.counts || d.intensity || d.y || [1000, 1000];
+        const showShirley =
+          params.show_shirley != null
+            ? Boolean(params.show_shirley)
+            : d.show_shirley !== false;
+        const showComponents =
+          params.show_components != null
+            ? Boolean(params.show_components)
+            : d.show_components !== false;
+        const compInput = showComponents
+          ? d.component_specs || params.components
+          : undefined;
         const sh =
           Array.isArray(d.background) && d.background.length === beRaw.length
             ? d
             : computeShirleyBackgroundJS(beRaw, cntRaw, {
-                components: d.component_specs || params.components,
+                components: compInput,
                 fwhm: params.fwhm || 1.2,
               });
         const order = Array.from({ length: beRaw.length }, (_, i) => i).sort(
@@ -5427,12 +5514,16 @@
         const envAsc = Array.isArray(sh.envelope)
           ? order.map((i) => Number(sh.envelope[i]))
           : yAsc;
-        const comps = Array.isArray(sh.components) ? sh.components : [];
+        const comps = showComponents && Array.isArray(sh.components) ? sh.components : [];
 
         const [yLo, yHi] = arrayMinMax([...yAsc, ...envAsc, ...bgAsc], 0.0, 1000.0);
         const ySpan = Math.max(yHi - yLo, 1.0);
-        const showRes = params.show_residuals !== false && comps.length > 0;
-        const yTopLim = showRes ? yHi + 0.34 * ySpan : yHi + 0.18 * ySpan;
+        const wantRes =
+          params.show_residuals != null
+            ? Boolean(params.show_residuals)
+            : d.show_residuals !== false;
+        const showRes = wantRes && comps.length > 0;
+        const yTopLim = showRes ? yHi + 0.34 * ySpan : yHi + 0.22 * ySpan;
         const panel = createEmptyPanelSpec(
           "xps",
           box,
@@ -5445,13 +5536,15 @@
         panel.yLabel = String(d.y_label || "Intensity (counts)");
 
         // Shirley background dashed guide
-        const bgPts = beAsc.map((e, i) => panel.mapper.toPx(e, bgAsc[i]));
-        panel.overlays.push({
-          points: bgPts,
-          color: themeCtx.guide,
-          dash: [5, 4],
-        });
-        panel.legendItems.push({ label: "Shirley BG", color: themeCtx.guide, dash: [5, 4] });
+        if (showShirley) {
+          const bgPts = beAsc.map((e, i) => panel.mapper.toPx(e, bgAsc[i]));
+          panel.overlays.push({
+            points: bgPts,
+            color: themeCtx.guide,
+            dash: [5, 4],
+          });
+          panel.legendItems.push({ label: "Shirley BG", color: themeCtx.guide, dash: [5, 4] });
+        }
 
         // Component Voigt fills & overlay curves
         comps.forEach((comp, idx) => {
@@ -6217,17 +6310,16 @@
               shape: "circle",
             });
             if (labels[i]) {
-              const isLeft = xs[i] < xApex - 0.02 * xSpan;
-              const isRight = xs[i] > xApex + 0.02 * xSpan;
-              const altBelow = isLeft && i % 2 === 1 && Math.abs(xs[i] - xApex) < 0.14 * xSpan;
-              const dxOut = altBelow ? 14 : isLeft ? -14 : isRight ? 14 : 0;
-              const dyOut = altBelow ? 15 : -14;
+              const isLeft = xs[i] < xApex - 0.01 * xSpan;
+              const isRight = xs[i] > xApex + 0.01 * xSpan;
+              const dxOut = isLeft ? -16 : isRight ? 16 : 0;
+              const dyOut = -16;
               panel.rawAnnotations.push({
                 anchorPx: pt,
                 dxPx: dxOut,
                 dyPx: dyOut,
                 text: String(labels[i]),
-                drawLeader: altBelow,
+                preferUpward: true,
               });
             }
           }
@@ -6503,6 +6595,12 @@
         summaryMetricText = `MAE = ${mae.toFixed(3)} ${unit}, RMSE = ${rmse.toFixed(3)} ${unit}, R^2 = ${r2.toFixed(3)}`;
         panels.push(panel);
       }
+    }
+
+    // Apply custom axis-label overrides when explicitly provided in opts
+    if (panels.length > 0) {
+      if (opts.xLabel) panels[0].xLabel = String(opts.xLabel);
+      if (opts.yLabel) panels[0].yLabel = String(opts.yLabel);
     }
 
     // Finalize ticks, optional straight gridlines, and anti-collided ink annotations
@@ -6879,18 +6977,18 @@
           ctx.stroke();
           ctx.restore();
         }
-        ctx.save();
-        ctx.globalAlpha = 0.90;
-        ctx.fillStyle = tc.bg;
-        drawRoundedRectCanvas(ctx, ann.x, ann.y, ann.w, ann.h, 5);
-        ctx.fill();
         if (ann.boxed) {
+          ctx.save();
+          ctx.globalAlpha = 0.90;
+          ctx.fillStyle = tc.bg;
+          drawRoundedRectCanvas(ctx, ann.x, ann.y, ann.w, ann.h, 5);
+          ctx.fill();
           ctx.globalAlpha = 0.85;
           ctx.strokeStyle = tc.guide;
           ctx.lineWidth = 1.05;
           ctx.stroke();
+          ctx.restore();
         }
-        ctx.restore();
 
         ctx.save();
         ctx.fillStyle = tc.ink;
@@ -6899,7 +6997,17 @@
         ctx.textBaseline = "middle";
         const startY = ann.cy - 0.5 * (ann.lines.length - 1) * ann.lineHeight;
         for (let l = 0; l < ann.lines.length; l += 1) {
-          ctx.fillText(ann.lines[l], ann.cx, startY + l * ann.lineHeight);
+          const ty = startY + l * ann.lineHeight;
+          if (!ann.boxed && typeof ctx.strokeText === "function") {
+            ctx.save();
+            ctx.lineJoin = "round";
+            ctx.lineWidth = 3.6;
+            ctx.strokeStyle = tc.bg;
+            ctx.globalAlpha = 0.88;
+            ctx.strokeText(ann.lines[l], ann.cx, ty);
+            ctx.restore();
+          }
+          ctx.fillText(ann.lines[l], ann.cx, ty);
         }
         ctx.restore();
       }
@@ -7303,28 +7411,36 @@
             )}" stroke-width="${fmtSvg(sw.leader)}" stroke-linecap="round"/>`
           );
         }
-        const boxStroke = ann.boxed
-          ? `stroke="${escapeXml(tc.guide)}" stroke-width="1.05"`
-          : `stroke="none"`;
-        els.push(
-          `    <rect class="xm-halo" x="${fmtSvg(ann.x)}" y="${fmtSvg(
-            ann.y
-          )}" width="${fmtSvg(ann.w)}" height="${fmtSvg(
-            ann.h
-          )}" rx="5" ry="5" fill="${escapeXml(
-            tc.bg
-          )}" fill-opacity="0.90" ${boxStroke}/>`
-        );
+        if (ann.boxed) {
+          els.push(
+            `    <rect class="xm-halo" x="${fmtSvg(ann.x)}" y="${fmtSvg(
+              ann.y
+            )}" width="${fmtSvg(ann.w)}" height="${fmtSvg(
+              ann.h
+            )}" rx="5" ry="5" fill="${escapeXml(
+              tc.bg
+            )}" fill-opacity="0.90" stroke="${escapeXml(
+              tc.guide
+            )}" stroke-width="1.05"/>`
+          );
+        }
+        const haloStrokeAttr = ann.boxed
+          ? ""
+          : ` stroke="${escapeXml(
+              tc.bg
+            )}" stroke-width="3.6" stroke-linejoin="round" stroke-opacity="0.88" paint-order="stroke"`;
         const startY = ann.cy - 0.5 * (ann.lines.length - 1) * ann.lineHeight;
         for (let l = 0; l < ann.lines.length; l += 1) {
           els.push(
-            `    <text class="xm-annotation-text" x="${fmtSvg(
-              ann.cx
-            )}" y="${fmtSvg(startY + l * ann.lineHeight)}" fill="${escapeXml(
+            `    <text class="xm-annotation-text${
+              ann.boxed ? "" : " xm-halo"
+            }" x="${fmtSvg(ann.cx)}" y="${fmtSvg(
+              startY + l * ann.lineHeight
+            )}" fill="${escapeXml(
               tc.ink
             )}" font-family="${fontAttr}" font-size="${fmtSvg(
               ann.fontSize
-            )}" text-anchor="middle" dominant-baseline="central">${escapeXml(
+            )}" text-anchor="middle" dominant-baseline="central"${haloStrokeAttr}>${escapeXml(
               ann.lines[l]
             )}</text>`
           );
@@ -7863,7 +7979,17 @@
     };
 
     if (kind === "xrd" || kind === "spectrum") {
-      const [xs, ys] = subsamplePairForSnippet(d.x || [0, 1], d.y || [0, 1], 240);
+      let rawX = d.x || d.two_theta;
+      let rawY = d.y || d.intensity;
+      if ((!Array.isArray(rawX) || !Array.isArray(rawY)) && Array.isArray(d.peaks) && d.peaks.length) {
+        const bRes = broadenSpectrumJS(d.peaks, {
+          fwhm: Number(d.fwhm || params.fwhm || 18.0),
+          profile: String(d.profile || params.profile || "lorentzian"),
+        });
+        rawX = bRes.x;
+        rawY = bRes.y;
+      }
+      const [xs, ys] = subsamplePairForSnippet(rawX || [0, 1], rawY || [0, 1], 240);
       lines.push(...formatPyNumberListAssign(indent, `x${sfx}`, xs, 4));
       lines.push(...formatPyNumberListAssign(indent, `y${sfx}`, ys, 4));
       const pks = Array.isArray(d.peaks) ? d.peaks : [];
@@ -7936,6 +8062,14 @@
         ? d.resonances
         : Array.isArray(d.multiplets)
         ? d.multiplets
+        : Array.isArray(d.shifts_ppm || d.shifts)
+        ? (d.shifts_ppm || d.shifts).map((sh, idx) => ({
+            shift: Number(sh),
+            integral: Array.isArray(d.integrals) ? Number(d.integrals[idx]) : 1.0,
+            multiplicity: Array.isArray(d.multiplicities) ? d.multiplicities[idx] : "s",
+            j_hz: Array.isArray(d.couplings_hz) ? d.couplings_hz[idx] : 0.0,
+            label: Array.isArray(d.labels) ? d.labels[idx] : "",
+          }))
         : null;
       if (resList && resList.length > 0) {
         lines.push(`${indent}res${sfx} = [`);
@@ -7985,7 +8119,7 @@
       }
     } else if (kind === "xps") {
       const beRaw = d.binding_energy || d.bindingEnergy || d.x || [282.0, 292.0];
-      const cntRaw = d.counts || d.y || [1000.0, 1000.0];
+      const cntRaw = d.counts || d.intensity || d.y || [1000.0, 1000.0];
       const [beS, cntS] = subsamplePairForSnippet(beRaw, cntRaw, 225);
       lines.push(...formatPyNumberListAssign(indent, `be${sfx}`, beS, 3));
       lines.push(...formatPyNumberListAssign(indent, `cnt${sfx}`, cntS, 2));
@@ -8384,7 +8518,7 @@
     }
 
     out.push(...emitPlot2DBodyLinesJS(scene, indent, "", presetStr));
-    return out.join("\n");
+    return out.join("\n").trimEnd() + "\n";
   }
 
   function projectToPythonJS(projectInput, optsInput) {
@@ -8545,7 +8679,7 @@
     if (!emittedBody) {
       lines.push("    pass");
     }
-    return lines.join("\n");
+    return lines.join("\n").trimEnd() + "\n";
   }
 
   // ---------------------------------------------------------------------------

@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     ExportFidelityReport = io.ExportFidelityReport
     ExportWarning = io.ExportWarning
     GraphicalAbstractLayout = layout.GraphicalAbstractLayout
+    GuiOnlyTransform = io.GuiOnlyTransform
     HydrogenBond = core.HydrogenBond
     INTERNAL_UNITS = core.INTERNAL_UNITS
     InteractiveView = render.InteractiveView
@@ -81,6 +82,11 @@ if TYPE_CHECKING:
     ParseError = core.ParseError
     Peak = core.Peak
     PhononBandStructure = core.PhononBandStructure
+    ProjectMetadata = io.ProjectMetadata
+    ProjectReproducibilityWarning = io.ProjectReproducibilityWarning
+    ProjectScene = io.ProjectScene
+    ProjectTheme = io.ProjectTheme
+    RasterImportAsset = io.RasterImportAsset
     RelaxationReport = core.RelaxationReport
     RenderedCharacterMPL = render.RenderedCharacterMPL
     RoutedSpeechCalloutMPL = render.RoutedSpeechCalloutMPL
@@ -97,6 +103,7 @@ if TYPE_CHECKING:
     StructureError = core.StructureError
     StructureSession = core.StructureSession
     StructureValidationReport = core.StructureValidationReport
+    StudioProject = io.StudioProject
     StyleError = core.StyleError
     SymmetryDataset = core.SymmetryDataset
     TalkSlideLayout = layout.TalkSlideLayout
@@ -201,6 +208,7 @@ if TYPE_CHECKING:
     list_samples = data.list_samples
     list_shade_styles = style.list_shade_styles
     load = io.load
+    load_project = io.load_project
     load_sample = io.load_sample
     load_storytelling_catalog = render.load_storytelling_catalog
     load_trajectory = io.load_trajectory
@@ -254,6 +262,7 @@ if TYPE_CHECKING:
     plot_wulff_shape = plots.plot_wulff_shape
     plot_xps = plots.plot_xps
     plot_xrd = plots.plot_xrd
+    project_to_python = io.project_to_python
     read_cif_all = cif.read_cif_all
     read_cohpcar = lobster.read_cohpcar
     read_phonopy_bands = phonopy.read_phonopy_bands
@@ -274,6 +283,7 @@ if TYPE_CHECKING:
     route_character_speech_mpl = render.route_character_speech_mpl
     save = io.save
     save_figure = layout.save_figure
+    save_project = io.save_project
     save_structure = io.save_structure
     set_cell = core.set_cell
     set_default_font = style.set_default_font
@@ -332,6 +342,7 @@ __all__ = [
     "ExportFidelityReport",
     "ExportWarning",
     "GraphicalAbstractLayout",
+    "GuiOnlyTransform",
     "HydrogenBond",
     "INTERNAL_UNITS",
     "InteractiveView",
@@ -349,6 +360,11 @@ __all__ = [
     "ParseError",
     "Peak",
     "PhononBandStructure",
+    "ProjectMetadata",
+    "ProjectReproducibilityWarning",
+    "ProjectScene",
+    "ProjectTheme",
+    "RasterImportAsset",
     "RelaxationReport",
     "RenderedCharacterMPL",
     "RoutedSpeechCalloutMPL",
@@ -365,6 +381,7 @@ __all__ = [
     "StructureError",
     "StructureSession",
     "StructureValidationReport",
+    "StudioProject",
     "StyleError",
     "SymmetryDataset",
     "TalkSlideLayout",
@@ -474,6 +491,7 @@ __all__ = [
     "list_samples",
     "list_shade_styles",
     "load",
+    "load_project",
     "load_sample",
     "load_storytelling_catalog",
     "load_trajectory",
@@ -528,6 +546,7 @@ __all__ = [
     "plot_xps",
     "plot_xrd",
     "plots",
+    "project_to_python",
     "read_cif_all",
     "read_cohpcar",
     "read_phonopy_bands",
@@ -549,6 +568,7 @@ __all__ = [
     "route_character_speech_mpl",
     "save",
     "save_figure",
+    "save_project",
     "save_structure",
     "set_cell",
     "set_default_font",
@@ -623,6 +643,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "ExportFidelityReport": (_IO, "ExportFidelityReport"),
     "ExportWarning": (_IO, "ExportWarning"),
     "GraphicalAbstractLayout": (_LAYOUT, "GraphicalAbstractLayout"),
+    "GuiOnlyTransform": (_IO, "GuiOnlyTransform"),
     "HydrogenBond": (_CORE, "HydrogenBond"),
     "INTERNAL_UNITS": (_CORE, "INTERNAL_UNITS"),
     "InteractiveView": (_RENDER, "InteractiveView"),
@@ -640,6 +661,11 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "ParseError": (_CORE, "ParseError"),
     "Peak": (_CORE, "Peak"),
     "PhononBandStructure": (_CORE, "PhononBandStructure"),
+    "ProjectMetadata": (_IO, "ProjectMetadata"),
+    "ProjectReproducibilityWarning": (_IO, "ProjectReproducibilityWarning"),
+    "ProjectScene": (_IO, "ProjectScene"),
+    "ProjectTheme": (_IO, "ProjectTheme"),
+    "RasterImportAsset": (_IO, "RasterImportAsset"),
     "RelaxationReport": (_CORE, "RelaxationReport"),
     "RenderedCharacterMPL": (_RENDER, "RenderedCharacterMPL"),
     "RoutedSpeechCalloutMPL": (_RENDER, "RoutedSpeechCalloutMPL"),
@@ -656,6 +682,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "StructureError": (_CORE, "StructureError"),
     "StructureSession": (_CORE, "StructureSession"),
     "StructureValidationReport": (_CORE, "StructureValidationReport"),
+    "StudioProject": (_IO, "StudioProject"),
     "StyleError": (_CORE, "StyleError"),
     "SymmetryDataset": (_CORE, "SymmetryDataset"),
     "TalkSlideLayout": (_LAYOUT, "TalkSlideLayout"),
@@ -763,6 +790,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "list_samples": (_DATA, "list_samples"),
     "list_shade_styles": (_STYLE, "list_shade_styles"),
     "load": (_IO, "load"),
+    "load_project": (_IO, "load_project"),
     "load_sample": (_IO, "load_sample"),
     "load_storytelling_catalog": (_RENDER, "load_storytelling_catalog"),
     "load_trajectory": (_IO, "load_trajectory"),
@@ -816,6 +844,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "plot_wulff_shape": (_PLOTS, "plot_wulff_shape"),
     "plot_xps": (_PLOTS, "plot_xps"),
     "plot_xrd": (_PLOTS, "plot_xrd"),
+    "project_to_python": (_IO, "project_to_python"),
     "read_cif_all": (_NATIVE_CIF, "read_cif_all"),
     "read_cohpcar": (_NATIVE_LOBSTER, "read_cohpcar"),
     "read_phonopy_bands": (_NATIVE_PHONOPY, "read_phonopy_bands"),
@@ -836,6 +865,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "route_character_speech_mpl": (_RENDER, "route_character_speech_mpl"),
     "save": (_IO, "save"),
     "save_figure": (_LAYOUT, "save_figure"),
+    "save_project": (_IO, "save_project"),
     "save_structure": (_IO, "save_structure"),
     "set_cell": (_CORE, "set_cell"),
     "set_default_font": (_STYLE, "set_default_font"),

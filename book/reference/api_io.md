@@ -24,6 +24,19 @@ Zero-dependency loader, trajectory reader, writer, format registry, and optional
    :members:
 ```
 
+## Studio Project Schema & Reproducible Python Codegen (`io.project`)
+
+Versioned `.xkcdmc.json` (`schema_version = "1.0"`) multi-workspace Studio project loader, saver, and `<= 80`-column PEP-8 Python script generator (`xm.load_project`, `xm.save_project`, `xm.project_to_python`).
+
+:::{important}
+Edited atomistic `StructureSession` entries inside `project.structures` preserve full IEEE-754 `float64` precision (`< 1e-12 Å` round-trip parity) and ordered undo/redo operations. Any visual-only browser override (`gui_only_transforms`) or flattened external bitmap (`raster_imports`, always `locked_aspect=True`) emits an explicit `ProjectReproducibilityWarning` and `# NOTE [GUI-ONLY OPERATION]:` provenance comment during Python code generation.
+:::
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.io.project
+   :members:
+```
+
 ## Optional ASE & Pymatgen Ecosystem Bridges (`io.adapters`)
 
 ```{eval-rst}

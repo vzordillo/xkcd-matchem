@@ -192,16 +192,22 @@
     const pTable = (typeof bridge.getPresetsTable === "function" && bridge.getPresetsTable()) || {};
     const pName = (st && st.preset) || "classic";
     const cfg = pTable[pName] || { bg: "#FFFFFF", wiggle: 1.0, ink: "#222222" };
-    const bg = String((st && st.background) || cfg.bg || "#FFFFFF").toUpperCase();
+    const mod = getPlots2D();
+    const plotPreset = mod && typeof mod.getThemePresetJS === "function" ? mod.getThemePresetJS(pName) : null;
+    const rawBg = String((st && st.background) || cfg.bg || "#FFFFFF").toUpperCase();
+    const isDefaultPresetBg = rawBg === String(cfg.bg || "#FFFFFF").toUpperCase();
+    const bg = (isDefaultPresetBg && plotPreset ? String(plotPreset.axes_facecolor) : rawBg).toUpperCase();
+    const customBg = isDefaultPresetBg ? null : bg;
     const dark = bridge.isDarkBg(bg);
-    const ink = cfg.ink || (dark ? "#F3F4F6" : "#222222");
+    const ink = (plotPreset && plotPreset.ink_color) || cfg.ink || (dark ? "#F3F4F6" : "#222222");
     const baseLw = pName === "poster" || pName === "talk_16x9" || pName === "talk_dark" ? 2.4 : 2.0;
     return {
       preset: pName,
       bg,
+      customBg,
       dark,
       ink,
-      paperHalo: dark ? bg : "#FFFFFF",
+      paperHalo: bg,
       guideColor: dark ? "rgba(226, 232, 240, 0.42)" : "rgba(71, 85, 105, 0.45)",
       precise: Boolean(st && st.precise),
       wiggle: st && st.precise ? 0 : Number(st ? st.wiggle : cfg.wiggle || 1.0),
@@ -224,13 +230,50 @@
       .replace(/"/g, "&quot;");
   }
 
+  function formatSymbolsFormula(symbols, fallback = "Crystal") {
+    if (!Array.isArray(symbols) || symbols.length === 0) return fallback;
+    const edMod = getEditorSessionMod();
+    if (edMod && typeof edMod.formatHillFormulaJS === "function") {
+      const hill = edMod.formatHillFormulaJS(symbols);
+      if (hill) return hill;
+    }
+    const counts = {};
+    for (const rawSym of symbols) {
+      const s = String(rawSym || "").trim();
+      if (s) counts[s] = (counts[s] || 0) + 1;
+    }
+    if (typeof bridge.formatFormulaJS === "function") {
+      const f = bridge.formatFormulaJS(counts);
+      if (f) return f;
+    }
+    const keys = Object.keys(counts);
+    const order = counts.C
+      ? ["C", ...(counts.H ? ["H"] : []), ...keys.filter((k) => k !== "C" && k !== "H").sort()]
+      : keys.sort();
+    return order.map((k) => (counts[k] > 1 ? `${k}${counts[k]}` : k)).join("") || fallback;
+  }
+
+  function wrapPyLongKwArg(arg, inner) {
+    const line = `${inner}${arg},`;
+    if (line.length <= 78 || !/^[a-z_]+=".*"$/.test(arg)) return line;
+    const eq = arg.indexOf("=");
+    const key = arg.slice(0, eq + 1);
+    const val = JSON.parse(arg.slice(eq + 1));
+    const chunkLen = Math.max(18, 72 - inner.length - 6);
+    const chunks = [];
+    for (let i = 0; i < val.length; i += chunkLen) {
+      chunks.push(`${inner}    ${JSON.stringify(val.slice(i, i + chunkLen))}`);
+    }
+    return `${inner}${key}(\n${chunks.join("\n")}\n${inner}),`;
+  }
+
   function wrapPyCall(prefix, callee, args, indent = "") {
     const single = `${indent}${prefix}${callee}(${args.join(", ")})`;
     if (single.length <= 78 && args.every((a) => !a.includes("\n"))) {
       return single;
     }
     const inner = `${indent}    `;
-    return `${indent}${prefix}${callee}(\n${args.map((a) => `${inner}${a}`).join(",\n")},\n${indent})`;
+    return `${indent}${prefix}${callee}(\n${args.map((a) => wrapPyLongKwArg(a, inner)).join("\n")}\n${indent})`;
   }
 
   function formatPyNumList(nums, decimals = 3) {
@@ -310,6 +353,7 @@
   // -------------------------------------------------------------------------
   // Quantitative Wave-1 Fallback Solvers (delegate to window.XMPlots2D first!)
   // -------------------------------------------------------------------------
+  /* @xm-standalone-start */
   function cromerMannFactorFallback(sym, sInvA) {
     const s2 = sInvA * sInvA;
     if (sym === "H") {
@@ -326,6 +370,7 @@
       c[3] * Math.exp(-c[7] * s2)
     );
   }
+  /* @xm-standalone-end */
 
   function computeXRDUnified(struct, opts) {
     const mod = getPlots2D();
@@ -362,6 +407,7 @@
       }
     }
 
+    /* @xm-standalone-start:return { x: [tMin, tMax], y: [0, 0], peaks: [] }; */
     // Exact reciprocal-lattice fallback using PAYLOAD.cromer_mann
     const cell = struct.cell;
     const invT = bridge.inv3x3(cell);
@@ -463,6 +509,7 @@
     }
     const maxY = ys.reduce((m, v) => Math.max(m, v), 1e-12);
     return { x: xs, y: ys.map((v) => (v / maxY) * 100.0), peaks };
+    /* @xm-standalone-end */
   }
 
   function computeShirleyFallback(be, counts) {
@@ -472,6 +519,7 @@
       if (Array.isArray(res)) return res;
       if (res && (res.background || res.shirley)) return Array.from(res.background || res.shirley);
     }
+    /* @xm-standalone-start:return counts.slice(); */
     const n = counts.length;
     if (n < 2) return counts.slice();
     const yLeft = counts[0];
@@ -495,6 +543,7 @@
       if (maxDiff < 1e-6) break;
     }
     return bg;
+    /* @xm-standalone-end */
   }
 
   function evalBirchMurnaghanCurve(vols, v0, e0, b0Gpa, b0Prime) {
@@ -506,7 +555,7 @@
     for (let i = 0; i < 80; i++) {
       const v = vMin + ((vMax - vMin) * i) / 79;
       const f = 0.5 * (Math.pow(v0 / v, 2 / 3) - 1);
-      const ev = e0 + (9.0 * v0 * b0Ev / 16.0) * (Math.pow(2 * f, 3) * (b0Prime - 4.0) + Math.pow(2 * f, 2) * (6.0 - 4.0 * f));
+      const ev = e0 + 4.5 * v0 * b0Ev * f * f * (1.0 + f * (b0Prime - 4.0));
       fitX.push(v);
       fitY.push(ev);
     }
@@ -530,6 +579,7 @@
         return { v0, e0, b0Gpa, b0Prime, ...fallbackCurve };
       }
     }
+    /* @xm-standalone-start:return { v0: vols[0], e0: engs[0], b0Gpa: 138.0, b0Prime: 4.8, fitX: vols.slice(), fitY: engs.slice() }; */
     // Quadratic strain f = 0.5 * ((V0_est / V)^(2/3) - 1) least-squares fit
     let minIdx = 0;
     for (let i = 1; i < engs.length; i++) if (engs[i] < engs[minIdx]) minIdx = i;
@@ -578,11 +628,12 @@
       const v = vMin + ((vMax - vMin) * i) / 79;
       const f = 0.5 * (Math.pow(v0 / v, 2 / 3) - 1);
       const b0Ev = b0Gpa / EV_A3_TO_GPA;
-      const ev = e0 + (9.0 * v0 * b0Ev / 16.0) * (Math.pow(2 * f, 3) * (b0Prime - 4.0) + Math.pow(2 * f, 2) * (6.0 - 4.0 * f));
+      const ev = e0 + 4.5 * v0 * b0Ev * f * f * (1.0 + f * (b0Prime - 4.0));
       fitX.push(v);
       fitY.push(ev);
     }
     return { v0, e0, b0Gpa, b0Prime, fitX, fitY };
+    /* @xm-standalone-end */
   }
 
   // -------------------------------------------------------------------------
@@ -667,6 +718,13 @@
   function buildUploadedPlotSpec(up) {
     const xs = up.x || [];
     const ys = up.y || [];
+    const leadSeries = {
+      label: up.seriesLabel || up.name || "Data",
+      x: xs,
+      y: ys,
+      tier: "primary",
+      colorIdx: 0,
+    };
     return {
       family: wsState.plot2d.family,
       datasetKind: up.kind || "spectrum",
@@ -674,18 +732,20 @@
       xLabel: wsState.plot2d.customXLabel || up.xLabel || "x",
       yLabel: wsState.plot2d.customYLabel || up.yLabel || "y",
       invertX: Boolean(up.invertX),
-      series: [{ label: up.seriesLabel || up.name || "Data", x: xs, y: ys, tier: "primary", colorIdx: 0 }],
+      series: [leadSeries, ...(up.extraSeries || [])],
       sticks: up.sticks || [],
       vGuides: up.vGuides || [],
       hGuides: up.hGuides || [{ y: 0, label: "" }],
       annotations: up.annotations || [],
-      rawDataset: {
-        kind: up.kind || "spectrum",
-        name: up.name || "uploaded_dataset",
-        units: { x: up.xUnit || "", y: up.yUnit || "" },
-        provenance: `Local browser file upload (${up.filename || "custom"})`,
-        data: { x: xs, y: ys },
-      },
+      rawDataset: up.rawDataset && up.rawDataset.kind && up.rawDataset.data
+        ? up.rawDataset
+        : {
+            kind: up.kind || "spectrum",
+            name: up.name || "uploaded_dataset",
+            units: { x: up.xUnit || "", y: up.yUnit || "" },
+            provenance: `Local browser file upload (${up.filename || "custom"})`,
+            data: { x: xs, y: ys, x_label: up.xLabel || "x", y_label: up.yLabel || "y" },
+          },
     };
   }
 
@@ -699,7 +759,7 @@
     if (fam === "xrd") {
       const resolved = resolvePeriodicCrystalForXRD();
       const st = resolved.struct;
-      const formula = bridge.formatFormulaJS ? bridge.formatFormulaJS(st.symbols) : (st.name || "Crystal");
+      const formula = formatSymbolsFormula(st.symbols, st.name || "Crystal");
       const xrd = computeXRDUnified(st, {
         wavelength: p2.xrdLambda,
         twoThetaMin: p2.xrdMin2Theta,
@@ -737,9 +797,19 @@
           name: `${formula}_xrd`,
           units: { x: "deg", y: "rel_intensity", wavelength_A: p2.xrdLambda },
           provenance: resolved.isFallback ? `Fallback crystal (${resolved.sourceSample})` : "Live active 3D crystal",
+          params: {
+            two_theta_range: [p2.xrdMin2Theta, p2.xrdMax2Theta],
+            label_peaks: p2.xrdTopPeaks,
+          },
           data: {
             two_theta: xrd.x.filter((_, i) => i % 4 === 0).map((v) => Number(v.toFixed(3))),
             intensity: xrd.y.filter((_, i) => i % 4 === 0).map((v) => Number(v.toFixed(3))),
+            two_theta_range: [p2.xrdMin2Theta, p2.xrdMax2Theta],
+            peaks: topPeaks.map((pk) => ({
+              position: Number(pk.x.toFixed(3)),
+              intensity: Number(pk.y.toFixed(2)),
+              label: pk.label,
+            })),
             wavelength: p2.xrdLambda,
             fwhm: p2.xrdFwhm,
           },
@@ -807,12 +877,24 @@
           name: "aspirin_ir",
           units: { x: "cm^-1", y: "arb. units" },
           provenance: "Curated Aspirin vibrational benchmark",
+          params: {
+            show_sticks: Boolean(p2.specShowSticks),
+            invert_x: Boolean(p2.specInvertX),
+            annotate_peaks: 5,
+          },
           data: {
             peaks: irPeaks.map((p) => ({ position: p.x, intensity: p.y, label: p.label })),
             positions: irPeaks.map((p) => p.x),
             intensities: irPeaks.map((p) => p.y),
             labels: irPeaks.map((p) => p.label),
+            x_min: xMin,
+            x_max: xMax,
+            n_points: nPts,
+            x_label: p2.customXLabel || "Wavenumber ν̃ (cm⁻¹)",
+            y_label: p2.customYLabel || "Absorbance (arb. units)",
+            modality: "ir",
             fwhm,
+            eta,
             profile: p2.specProfile === "voigt" ? "lorentzian" : p2.specProfile,
             invert_x: Boolean(p2.specInvertX),
           },
@@ -977,9 +1059,27 @@
           name: "c1s_xps",
           units: { x: "eV", y: "counts/s" },
           provenance: "C 1s core-level Shirley benchmark",
+          params: {
+            invert_x: Boolean(p2.xpsInvertX),
+            show_shirley: Boolean(p2.xpsShowShirley),
+            show_components: Boolean(p2.xpsShowComponents),
+            show_residuals: false,
+          },
           data: {
             binding_energy: be.map((v) => Number(v.toFixed(3))),
             intensity: counts.map((v) => Number(v.toFixed(3))),
+            component_specs: comps.map((c) => ({
+              center: c.pos,
+              amplitude: c.amp,
+              fwhm: Number((c.sig * 2.35482).toFixed(3)),
+              profile: "gaussian",
+              label: c.label,
+            })),
+            show_shirley: Boolean(p2.xpsShowShirley),
+            show_components: Boolean(p2.xpsShowComponents),
+            show_residuals: false,
+            x_label: p2.customXLabel || "Binding Energy (eV)",
+            y_label: p2.customYLabel || "Counts / s (arb. units)",
             invert_x: Boolean(p2.xpsInvertX),
           },
         },
@@ -999,13 +1099,21 @@
         vb1.push(-1.2 - 2.1 * dg * dg + 1.2 * Math.exp(-6 * dg * dg) - dEf);
         vb2.push(0.0 - 2.9 * dg * dg - dEf);
         const xWell = Math.exp(-14 * Math.pow(k - 1.85, 2));
-        cb1.push(3.4 - 1.1 * Math.cos((k - 1) * 1.6) - 1.65 * xWell - dEf);
+        cb1.push(3.4 - 1.1 * Math.cos((k - 1) * 1.6) - 2.025 * xWell - dEf);
         cb2.push(4.2 + 0.9 * dg * dg - dEf);
       }
+      const siDosE = [
+        -12.0, -10.5, -9.0, -7.5, -6.0, -4.5, -3.5, -2.5, -1.5, -0.7, -0.25,
+        0.0, 0.5, 1.12, 1.55, 2.1, 2.8, 3.6, 4.5, 5.5, 6.5,
+      ].map((e) => Number((e - dEf).toFixed(3)));
+      const siDosVal = [
+        0.05, 0.55, 1.05, 1.45, 1.85, 1.32, 1.62, 2.25, 2.18, 1.35, 0.42,
+        0.0, 0.0, 0.0, 0.52, 1.28, 1.86, 1.72, 1.24, 0.68, 0.22,
+      ];
       return {
         family: "bands_dos",
-        datasetKind: "bands",
-        title: p2.customTitle || "Silicon Electronic Band Structure (L–Γ–X)",
+        datasetKind: "bands_dos",
+        title: p2.customTitle || "Silicon Electronic Bands & DOS (L–Γ–X)",
         xLabel: p2.customXLabel || "Wavevector k (L → Γ → X)",
         yLabel: p2.customYLabel || "E − E_F (eV)",
         invertX: false,
@@ -1030,16 +1138,24 @@
         ],
         summaryMetric: `Indirect gap E_g ≈ 1.12 eV (Γ → 0.85 ΓX), ΔE_F = ${dEf.toFixed(2)} eV`,
         rawDataset: {
-          kind: "bands",
-          name: "si_bands",
+          kind: "bands_dos",
+          name: "si_bands_dos",
           units: { x: "k_path", y: "eV" },
-          provenance: "Bundled Silicon band-structure benchmark (si_qe_bands.dat)",
+          provenance: "Bundled Silicon electronic bands & DOS benchmark (si_qe_bands.dat, si_qe_dos.dat)",
+          params: {
+            ylim: [p2.bandsEMin, p2.bandsEMax],
+            shift_fermi: false,
+          },
           data: {
             k_distances: ks.map((v) => Number(v.toFixed(3))),
             eigenvalues: ks.map((_, ki) => [vb1[ki], vb2[ki], cb1[ki], cb2[ki]].map((v) => Number(v.toFixed(3)))),
-            fermi_energy: dEf,
+            fermi_energy: 0.0,
             k_ticks: [0.0, 1.0, 2.0],
-            k_labels: ["L", "G", "X"],
+            k_labels: ["L", "Γ", "X"],
+            energies: siDosE,
+            dos_energies: siDosE,
+            total_dos: siDosVal,
+            dos_fermi_energy: 0.0,
             ylim: [p2.bandsEMin, p2.bandsEMax],
           },
         },
@@ -1472,6 +1588,7 @@
         name: "mlip_dft_parity",
         units: { x: "eV/atom", y: "eV/atom" },
         provenance: "Curated MLIP vs. DFT validation set",
+        params: { show_uncertainty: Boolean(p2.showUncertainty) },
         data: { y_true: yTrue, y_pred: yPred, y_std: ySig, unit: "eV/atom" },
       },
     };
@@ -1481,25 +1598,130 @@
   // Local 2D File Parser (.csv, .tsv, .json, .dat, DOSCAR, EIGENVAL, COHPCAR, band.yaml, .xvg)
   // -------------------------------------------------------------------------
   function parse2DDatasetText(filename, text) {
+    const base = String(filename || "dataset").trim();
     const mod = getPlots2D();
     if (mod && typeof mod.parse2DFileJS === "function") {
-      const parsed = mod.parse2DFileJS(filename, text);
+      const parsed = mod.parse2DFileJS(text, base);
       if (parsed && Array.isArray(parsed.x) && parsed.x.length >= 2) {
-        return { ...parsed, filename };
+        return { ...parsed, filename: base };
       }
-      if (parsed && Array.isArray(parsed.series) && parsed.series[0]) {
-        return {
-          filename,
-          name: parsed.name || filename,
-          title: parsed.title || filename,
-          xLabel: parsed.xLabel || parsed.xlabel || "x",
-          yLabel: parsed.yLabel || parsed.ylabel || "y",
-          x: Array.from(parsed.series[0].x || []),
-          y: Array.from(parsed.series[0].y || []),
-        };
+      if (parsed && parsed.data && typeof parsed.data === "object") {
+        const d = parsed.data;
+        if (Array.isArray(d.x) && Array.isArray(d.y) && d.x.length >= 2) {
+          const extra = Array.isArray(d.extra_series)
+            ? d.extra_series.map((s, idx) => ({
+                label: s.label || `Series ${idx + 2}`,
+                x: Array.from(d.x),
+                y: Array.from(s.y || []),
+                tier: "overlay",
+                colorIdx: (idx + 1) % 6,
+              }))
+            : [];
+          return {
+            filename: base,
+            kind: parsed.kind || "spectrum",
+            name: parsed.name || base,
+            title: d.title || parsed.name || `Imported 2D Dataset — ${base}`,
+            xLabel: d.x_label || (parsed.units && parsed.units.x) || "x",
+            yLabel: d.y_label || (parsed.units && parsed.units.y) || "y",
+            invertX: Boolean(d.invert_x),
+            x: Array.from(d.x),
+            y: Array.from(d.y),
+            extraSeries: extra,
+            rawDataset: parsed,
+          };
+        }
+        if (parsed.kind === "dos" && Array.isArray(d.energies) && d.energies.length >= 2) {
+          const ef = Number(d.fermi_energy || 0);
+          return {
+            filename: base,
+            kind: "dos",
+            name: parsed.name || base,
+            title: `${parsed.name || base} (E_F = ${ef.toFixed(3)} eV)`,
+            xLabel: "E − E_F (eV)",
+            yLabel: "Total DOS (states/eV)",
+            x: d.energies.map((e) => Number(e) - ef),
+            y: Array.from(d.total_dos || []),
+            vGuides: [{ x: 0, label: "E_F" }],
+            rawDataset: parsed,
+          };
+        }
+        if (parsed.kind === "phonons" && Array.isArray(d.q_distances) && d.q_distances.length >= 2) {
+          const freqs = Array.isArray(d.frequencies) ? d.frequencies : [];
+          const nModes = Array.isArray(freqs[0]) ? freqs[0].length : 0;
+          const extra = [];
+          for (let m = 1; m < nModes; m++) {
+            extra.push({
+              label: `Mode ${m + 1}`,
+              x: Array.from(d.q_distances),
+              y: freqs.map((row) => Number(row[m] || 0)),
+              tier: "primary",
+              colorIdx: m % 6,
+            });
+          }
+          return {
+            filename: base,
+            kind: "phonons",
+            name: parsed.name || base,
+            title: `Phonopy Dispersion (${base})`,
+            xLabel: "Wavevector Path q",
+            yLabel: `Frequency (${d.unit || "THz"})`,
+            x: Array.from(d.q_distances),
+            y: freqs.map((row) => Number(Array.isArray(row) ? row[0] : row)),
+            extraSeries: extra,
+            rawDataset: parsed,
+          };
+        }
+        if (parsed.kind === "bands" && Array.isArray(d.k_distances) && d.k_distances.length >= 2) {
+          const ef = Number(d.fermi_energy || 0);
+          const spin0 = Array.isArray(d.eigenvalues) && Array.isArray(d.eigenvalues[0]) && Array.isArray(d.eigenvalues[0][0])
+            ? d.eigenvalues[0]
+            : (d.eigenvalues || []);
+          const nB = Array.isArray(spin0[0]) ? spin0[0].length : 0;
+          const extra = [];
+          for (let b = 1; b < nB; b++) {
+            extra.push({
+              label: `Band ${b + 1}`,
+              x: Array.from(d.k_distances),
+              y: spin0.map((row) => Number(row[b] || 0) - ef),
+              tier: "primary",
+              colorIdx: b < 4 ? 0 : 1,
+            });
+          }
+          return {
+            filename: base,
+            kind: "bands",
+            name: parsed.name || base,
+            title: `Electronic Bands (${base})`,
+            xLabel: "Wavevector Path k",
+            yLabel: "E − E_F (eV)",
+            x: Array.from(d.k_distances),
+            y: spin0.map((row) => Number(Array.isArray(row) ? row[0] : row) - ef),
+            hGuides: [{ y: 0, label: "E_F" }],
+            extraSeries: extra,
+            rawDataset: parsed,
+          };
+        }
+        if (parsed.kind === "cohp" && Array.isArray(d.energies) && d.energies.length >= 2) {
+          const k0 = Object.keys(d.cohp || {})[0] || "Average";
+          const sgn = d.minus_cohp === false ? 1 : -1;
+          return {
+            filename: base,
+            kind: "cohp",
+            name: parsed.name || base,
+            title: `LOBSTER ${d.is_coop ? "COOP" : "−pCOHP"} (${base})`,
+            xLabel: "E − E_F (eV)",
+            yLabel: d.is_coop ? "COOP" : "−pCOHP",
+            x: Array.from(d.energies),
+            y: (d.cohp[k0] || []).map((v) => sgn * Number(v)),
+            vGuides: [{ x: 0, label: "E_F" }],
+            hGuides: [{ y: 0, label: "0" }],
+            rawDataset: parsed,
+          };
+        }
       }
     }
-    const base = String(filename || "dataset").trim();
+    /* @xm-standalone-start:throw new Error(`Could not parse 2D dataset from ${base}.`); */
     const low = base.toLowerCase();
     const trimmed = String(text || "").trim();
     if (!trimmed) throw new Error("2D dataset file is empty.");
@@ -1625,6 +1847,7 @@
       x: xs,
       y: ys,
     };
+    /* @xm-standalone-end */
   }
 
   // -------------------------------------------------------------------------
@@ -1712,13 +1935,70 @@
     const rect = (wrap || canvas).getBoundingClientRect();
     const cssW = Math.max(260, Math.round(rect.width || 720));
     const cssH = Math.max(180, Math.round(rect.height || 460));
+    const t = getThemeCtx();
+    const leadSeries = (spec.series || [])[0];
+    const mod = getPlots2D();
+
+    if (mod && typeof mod.renderPlot2DCanvasJS === "function") {
+      const layout = mod.renderPlot2DCanvasJS(canvas, spec, {
+        width: cssW,
+        height: cssH,
+        preset: t.preset,
+        precise: t.precise,
+        background: t.customBg || undefined,
+        title: spec.title,
+        xLabel: wsState.plot2d.customXLabel || undefined,
+        yLabel: wsState.plot2d.customYLabel || undefined,
+        grid: wsState.plot2d.showGrid ? true : undefined,
+      });
+      if (
+        document.activeElement === canvas &&
+        leadSeries &&
+        leadSeries.x.length &&
+        layout &&
+        typeof layout.dataToPx === "function"
+      ) {
+        const kIdx =
+          ((wsState.plot2d.inspectIdx % leadSeries.x.length) + leadSeries.x.length) %
+          leadSeries.x.length;
+        const [cx, cy] = layout.dataToPx(leadSeries.x[kIdx], leadSeries.y[kIdx], 0);
+        const ctxCur = canvas.getContext("2d");
+        if (ctxCur) {
+          ctxCur.save();
+          ctxCur.beginPath();
+          ctxCur.arc(cx, cy, 4.8, 0, Math.PI * 2);
+          ctxCur.fillStyle = layout.bgColor;
+          ctxCur.fill();
+          ctxCur.lineWidth = layout.strokeWeights.frame;
+          ctxCur.strokeStyle = layout.inkColor;
+          ctxCur.stroke();
+          ctxCur.restore();
+        }
+      }
+      const rdEl = document.getElementById("xm-plot2d-readout");
+      if (rdEl) {
+        rdEl.classList.toggle("dark", t.dark);
+        if (leadSeries && leadSeries.x.length) {
+          const kIdx =
+            ((wsState.plot2d.inspectIdx % leadSeries.x.length) + leadSeries.x.length) %
+            leadSeries.x.length;
+          rdEl.textContent = `${spec.summaryMetric || spec.title} | Cursor (${Number(
+            leadSeries.x[kIdx]
+          ).toFixed(2)}, ${Number(leadSeries.y[kIdx]).toFixed(2)})`;
+        } else {
+          rdEl.textContent = spec.summaryMetric || spec.title;
+        }
+      }
+      return;
+    }
+
+    /* @xm-standalone-start */
     const dpr = Math.min(2, Number(rootGlobal.devicePixelRatio || 1));
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const t = getThemeCtx();
     const compact = cssW <= 460;
     const padL = compact ? 48 : 66;
     const padR = compact ? 14 : 24;
@@ -1837,9 +2117,8 @@
       }
     });
 
-    // Inspected keyboard cursor dot
-    const leadSeries = (spec.series || [])[0];
-    if (leadSeries && leadSeries.x.length) {
+    // Inspected keyboard cursor dot (only when canvas is focused)
+    if (document.activeElement === canvas && leadSeries && leadSeries.x.length) {
       const kIdx = ((wsState.plot2d.inspectIdx % leadSeries.x.length) + leadSeries.x.length) % leadSeries.x.length;
       const cx = mapX(leadSeries.x[kIdx]);
       const cy = mapY(leadSeries.y[kIdx]);
@@ -1952,6 +2231,7 @@
         rdEl.textContent = spec.summaryMetric || spec.title;
       }
     }
+    /* @xm-standalone-end */
   }
 
   function exportActivePlot2DSVG() {
@@ -1959,12 +2239,16 @@
     const t = getThemeCtx();
     const fontCss = String(winObj.XM_FONT_CSS || rootGlobal.XM_FONT_CSS || "");
     const mod = getPlots2D();
-    if (mod && typeof mod.exportPlot2DSVGJS === "function" && !wsState.plot2d.uploadedDataset) {
+    if (mod && typeof mod.exportPlot2DSVGJS === "function") {
       try {
         const extSvg = mod.exportPlot2DSVGJS(spec, {
           preset: t.preset,
           precise: t.precise,
-          background: t.bg,
+          background: t.customBg || undefined,
+          title: spec.title,
+          xLabel: wsState.plot2d.customXLabel || undefined,
+          yLabel: wsState.plot2d.customYLabel || undefined,
+          grid: wsState.plot2d.showGrid ? true : undefined,
           fontCss,
         });
         if (typeof extSvg === "string" && extSvg.includes("<svg")) return extSvg;
@@ -1972,6 +2256,7 @@
         // Fall through to built-in Six-Pillar XML-valid SVG serializer
       }
     }
+    /* @xm-standalone-start:return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" data-preset="${escXml(t.preset)}"/>`; */
     const w = 800, h = 500;
     const padL = 70, padR = 26, padT = 44, padB = 52;
     const pw = w - padL - padR, ph = h - padT - padB;
@@ -2073,12 +2358,13 @@
     });
     parts.push(`</svg>`);
     return parts.join("\n");
+    /* @xm-standalone-end */
   }
 
   // -------------------------------------------------------------------------
   // <= 80-Col PEP-8 Python Codegen for 2D Plots & Trajectories
   // -------------------------------------------------------------------------
-  function buildPlot2DPythonBody(spec, indent = "    ") {
+  function buildPlot2DPythonBody(spec, indent = "    ", opts = {}) {
     const p2 = wsState.plot2d;
     const t = getThemeCtx();
     const pArg = t.preset !== "classic" ? [`preset=${JSON.stringify(t.preset)}`] : [];
@@ -2107,21 +2393,29 @@
     if (kind === "xrd") {
       const srcFile = spec.sourceSample || "si_diamond.cif";
       const lines = [];
-      const edUI = getEditorUI();
-      const sess = edUI && typeof edUI.getSession === "function" ? edUI.getSession() : null;
-      const sessOps = sess && (sess.history || sess.operations || sess._operations);
-      const hasEdits = !spec.isFallbackCrystal && Array.isArray(sessOps) && sessOps.length > 0;
-      if (hasEdits && typeof sess.toPythonCode === "function") {
-        const sCode = sess.toPythonCode({ source_expr: `xm.load(${JSON.stringify(srcFile)})` });
-        for (const ln of sCode.split("\n")) {
-          if (!ln.trim() || ln.startsWith("import ")) continue;
-          lines.push(`${indent}${ln}`);
-        }
+      let xrdTargetVar = "atoms";
+      if (opts.reuseExistingAtoms && !spec.isFallbackCrystal) {
+        xrdTargetVar = "atoms";
+      } else if (opts.reuseExistingAtoms && spec.isFallbackCrystal) {
+        xrdTargetVar = "xrd_atoms";
+        lines.push(`${indent}xrd_atoms = xm.load(${JSON.stringify(srcFile)})`);
       } else {
-        lines.push(`${indent}atoms = xm.load(${JSON.stringify(srcFile)})`);
+        const edUI = getEditorUI();
+        const sess = edUI && typeof edUI.getSession === "function" ? edUI.getSession() : null;
+        const sessOps = sess && (sess.history || sess.operations || sess._operations);
+        const hasEdits = !spec.isFallbackCrystal && Array.isArray(sessOps) && sessOps.length > 0;
+        if (hasEdits && typeof sess.toPythonCode === "function") {
+          const sCode = sess.toPythonCode({ source_expr: `xm.load(${JSON.stringify(srcFile)})` });
+          for (const ln of sCode.split("\n")) {
+            if (!ln.trim() || ln.startsWith("import ")) continue;
+            lines.push(`${indent}${ln}`);
+          }
+        } else {
+          lines.push(`${indent}atoms = xm.load(${JSON.stringify(srcFile)})`);
+        }
       }
       lines.push(wrapPyCall("ax = ", "xm.plot_xrd", [
-        "atoms",
+        xrdTargetVar,
         `wavelength=${p2.xrdLambda.toFixed(6)}`,
         `two_theta_range=(${p2.xrdMin2Theta.toFixed(1)}, ${p2.xrdMax2Theta.toFixed(1)})`,
         `fwhm=${p2.xrdFwhm.toFixed(2)}`,
@@ -2187,7 +2481,7 @@
       ];
     }
 
-    if (kind === "bands") {
+    if (kind === "bands" || kind === "bands_dos") {
       return [
         `${indent}bands = xm.load("si_qe_bands.dat")`,
         `${indent}dos = xm.load("si_qe_dos.dat")`,
@@ -2308,9 +2602,17 @@
     const spec = lastBuiltPlotSpec || buildActivePlot2DSpec();
     const t = getThemeCtx();
     const mod = getPlots2D();
-    if (mod && typeof mod.plot2DToPythonSnippetJS === "function" && !wsState.plot2d.uploadedDataset) {
+    if (
+      wsState.plot2d.uploadedDataset &&
+      wsState.plot2d.uploadedDataset.rawDataset &&
+      mod &&
+      typeof mod.plot2DToPythonSnippetJS === "function"
+    ) {
       try {
-        const extPy = mod.plot2DToPythonSnippetJS(spec, { preset: t.preset, precise: t.precise });
+        const extPy = mod.plot2DToPythonSnippetJS(
+          wsState.plot2d.uploadedDataset.rawDataset,
+          { preset: t.preset, precise: t.precise }
+        );
         if (typeof extPy === "string" && extPy.includes("xm.") && extPy.split("\n").every((l) => l.length <= 80)) {
           return extPy;
         }
@@ -2890,10 +3192,11 @@
         });
         famCard.appendChild(btnRow);
       } else {
+        const liveFormula = formatSymbolsFormula(res.struct.symbols, "Active Crystal");
         famCard.appendChild(dom("div", {
           id: "xm-plot2d-xrd-live-badge",
           className: "xm-ed-banner ok",
-          textContent: `Coupled to live 3D crystal (${lastBuiltPlotSpec ? lastBuiltPlotSpec.formula : "Active Crystal"}) — any M3 doping, supercell, strain, or vacancy updates XRD instantly.`,
+          textContent: `Coupled to live 3D crystal (${liveFormula}) — any M3 doping, supercell, strain, or vacancy updates XRD instantly.`,
         }));
       }
     }
@@ -3485,7 +3788,7 @@
     const edUI = getEditorUI();
     const sess = edUI && typeof edUI.getSession === "function" ? edUI.getSession() : null;
     const base = getActiveEditedStructure();
-    const formula = bridge.formatFormulaJS ? bridge.formatFormulaJS(base.symbols || []) : "Structure";
+    const formula = formatSymbolsFormula(base.symbols || [], "Structure");
     let sessionDict = null;
     let opCount = 0;
     if (sess) {
@@ -3803,25 +4106,33 @@
 
   function buildFullProjectPythonScript(projInput) {
     const proj = projInput || buildProjectObject();
-    const lines = [
-      `"""Reproducible xkcd-matchem script: ${(proj.metadata && proj.metadata.title) || "Studio Project"}."""`,
-      "",
-    ];
+    const rawTitle = String((proj.metadata && proj.metadata.title) || "Studio Project")
+      .replace(/"""/g, "'''")
+      .trim();
+    const oneDoc = `"""Reproducible xkcd-matchem script: ${rawTitle}."""`;
+    const lines =
+      oneDoc.length <= 76
+        ? [oneDoc, ""]
+        : [
+            '"""Reproducible xkcd-matchem script:',
+            `${rawTitle.slice(0, 72)}."""`,
+            "",
+          ];
 
     const guiOps = proj.gui_only_transforms || [];
     const rasters = proj.raster_imports || [];
     for (const g of guiOps) {
-      lines.push(`# NOTE [GUI-ONLY OPERATION]: ${g.target_id || "scene"} -> ${g.operation || "transform"}`);
-      if (g.reason) lines.push(`#   Reason: ${String(g.reason).slice(0, 66)}`);
+      lines.push(`# NOTE [GUI-ONLY OPERATION]: ${String(g.target_id || "scene").slice(0, 22)} -> ${String(g.operation || "transform").slice(0, 22)}`);
+      if (g.reason) lines.push(`#   Reason: ${String(g.reason).slice(0, 64)}`);
     }
     for (const r of rasters) {
-      lines.push(`# NOTE [GUI-ONLY OPERATION]: External raster import '${r.name || r.asset_id}'`);
+      lines.push(`# NOTE [GUI-ONLY OPERATION]: Raster import '${String(r.name || r.asset_id).slice(0, 28)}'`);
       lines.push("#   Static external bitmap is not an editable physical scene.");
     }
     if (guiOps.length || rasters.length) lines.push("");
 
     const spec = lastBuiltPlotSpec || buildActivePlot2DSpec();
-    const plotBody = buildPlot2DPythonBody(spec, "    ");
+    const plotBody = buildPlot2DPythonBody(spec, "    ", { reuseExistingAtoms: true });
     const needsNp = plotBody.some((l) => l.includes("np."));
     if (needsNp) lines.push("import numpy as np");
     lines.push("import xkcd_matchem as xm", "");
