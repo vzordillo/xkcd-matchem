@@ -3848,6 +3848,9 @@
 
   function buildProjectObject() {
     const st = bridge.getState();
+    for (const hk of externalWorkspaceHooks) {
+      if (typeof hk.onBeforeBuildProject === "function") hk.onBeforeBuildProject(wsState);
+    }
     const t = getThemeCtx();
     const sInfo = getActiveSessionSummary();
     const structures = {
@@ -3968,6 +3971,17 @@
         },
         preserve_physical_scale: true,
       });
+    }
+
+    if (wsState.project.extraDatasets && typeof wsState.project.extraDatasets === "object") {
+      Object.assign(datasets, wsState.project.extraDatasets);
+    }
+    if (Array.isArray(wsState.project.extraScenes)) {
+      for (const esc of wsState.project.extraScenes) {
+        if (esc && esc.scene_id && !scenes.some((s) => s.scene_id === esc.scene_id)) {
+          scenes.push(esc);
+        }
+      }
     }
 
     return {
@@ -4091,6 +4105,9 @@
       Object.assign(wsState.plot2d, firstPlot.params || {});
     }
 
+    for (const hk of externalWorkspaceHooks) {
+      if (typeof hk.onProjectOpened === "function") hk.onProjectOpened(proj, wsState);
+    }
     syncLiveXrdButton();
     if (wsState.activeWorkspace === "plots2d") refreshWorkspace2();
     else if (wsState.activeWorkspace === "trajectory") {
@@ -4099,6 +4116,9 @@
     } else if (wsState.activeWorkspace === "project") {
       renderWorkspace4Project();
     }
+    for (const hk of externalWorkspaceHooks) {
+      if (typeof hk.onActivate === "function") hk.onActivate(wsState.activeWorkspace, wsState);
+    }
     bridge.refreshPythonSnippet();
     announce(`Restored project "${wsState.project.title}"`);
     return proj;
@@ -4106,6 +4126,12 @@
 
   function buildFullProjectPythonScript(projInput) {
     const proj = projInput || buildProjectObject();
+    for (const hk of externalWorkspaceHooks) {
+      if (typeof hk.buildCompositionProjectPython === "function") {
+        const customPy = hk.buildCompositionProjectPython(proj, wsState);
+        if (typeof customPy === "string" && customPy.trim()) return customPy;
+      }
+    }
     const rawTitle = String((proj.metadata && proj.metadata.title) || "Studio Project")
       .replace(/"""/g, "'''")
       .trim();
@@ -4479,8 +4505,16 @@
     btn.style.display = (isStructOrTraj && hasPeriodicCell) ? "inline-flex" : "none";
   }
 
+  const externalWorkspaceHooks = [];
+
+  function registerWorkspaceHooks(hookObj) {
+    if (hookObj && typeof hookObj === "object") {
+      externalWorkspaceHooks.push(hookObj);
+    }
+  }
+
   function setActiveWorkspace(wsId) {
-    const valid = ["structure", "plots2d", "trajectory", "project"];
+    const valid = ["structure", "plots2d", "trajectory", "project", "character", "composer"];
     const next = valid.includes(wsId) ? wsId : "structure";
     if (next !== "trajectory") stopOrbitPreview();
     wsState.activeWorkspace = next;
@@ -4510,6 +4544,8 @@
     show("xm-ws-stage-plots2d", next === "plots2d" ? "flex" : "none");
     show("xm-traj-dock", next === "trajectory" ? "flex" : "none");
     show("xm-ws-stage-project", next === "project" ? "flex" : "none");
+    show("xm-ws-stage-character", next === "character" ? "flex" : "none");
+    show("xm-ws-stage-composer", next === "composer" ? "flex" : "none");
 
     // Top toolbars
     show("xm-editor-toolbar", next === "structure" ? "" : "none");
@@ -4526,6 +4562,8 @@
     show("xm-ws-inspector-plots2d", next === "plots2d" ? "flex" : "none");
     show("xm-ws-inspector-trajectory", next === "trajectory" ? "flex" : "none");
     show("xm-ws-inspector-project", next === "project" ? "flex" : "none");
+    show("xm-ws-inspector-character", next === "character" ? "flex" : "none");
+    show("xm-ws-inspector-composer", next === "composer" ? "flex" : "none");
 
     // Bottom action buttons
     const show3dAct = next === "structure" || next === "trajectory";
@@ -4537,6 +4575,12 @@
     });
     document.querySelectorAll(".xm-ws4-act").forEach((b) => {
       b.style.display = next === "project" ? "inline-flex" : "none";
+    });
+    document.querySelectorAll(".xm-ws5-act").forEach((b) => {
+      b.style.display = next === "character" ? "inline-flex" : "none";
+    });
+    document.querySelectorAll(".xm-ws6-act").forEach((b) => {
+      b.style.display = next === "composer" ? "inline-flex" : "none";
     });
     syncLiveXrdButton();
 
@@ -4551,6 +4595,9 @@
       bridge.requestRender();
     } else if (next === "project") {
       renderWorkspace4Project();
+    }
+    for (const hk of externalWorkspaceHooks) {
+      if (typeof hk.onActivate === "function") hk.onActivate(next, wsState);
     }
     bridge.refreshPythonSnippet();
   }
@@ -4689,6 +4736,9 @@
     } else if (wsState.activeWorkspace === "project") {
       renderWorkspace4Project();
     }
+    for (const hk of externalWorkspaceHooks) {
+      if (typeof hk.onContextUpdate === "function") hk.onContextUpdate("sample", wsState);
+    }
   });
   if (typeof bridge.onFrameChange === "function") {
     bridge.onFrameChange(() => {
@@ -4705,6 +4755,9 @@
         if (wsState.activeWorkspace === "plots2d") refreshWorkspace2();
         else if (wsState.activeWorkspace === "trajectory") renderTrajectorySparkline();
         else if (wsState.activeWorkspace === "project") renderWorkspace4Project();
+        for (const hk of externalWorkspaceHooks) {
+          if (typeof hk.onContextUpdate === "function") hk.onContextUpdate("theme", wsState);
+        }
       });
     }
   });
@@ -4715,6 +4768,9 @@
         renderPlot2DToCanvas(lastBuiltPlotSpec);
       } else if (wsState.activeWorkspace === "trajectory") {
         renderTrajectorySparkline();
+      }
+      for (const hk of externalWorkspaceHooks) {
+        if (typeof hk.onContextUpdate === "function") hk.onContextUpdate("resize", wsState);
       }
     });
   }
@@ -4744,6 +4800,8 @@
     openProjectFromObject,
     openProjectFromJSON: (txt) => openProjectFromObject(JSON.parse(txt)),
     buildFullProjectPythonScript,
+    saveProjectDownload,
+    registerWorkspaceHooks,
   };
   if (typeof window !== "undefined") window.XMStudioWorkspacesUI = workspacesAPI;
   rootGlobal.XMStudioWorkspacesUI = workspacesAPI;

@@ -26,6 +26,7 @@ parts:
       - file: tutorials/13_brillouin_volcano_defects_and_cohp
       - file: tutorials/14_crystalfield_electrochem_nmr_and_templates
       - file: tutorials/15_animations_md_orbits_and_isosurfaces
+      - file: tutorials/16_storytelling_comics_and_studio_composition
   - caption: Reference
     chapters:
       - file: reference/capabilities
