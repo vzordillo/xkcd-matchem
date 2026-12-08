@@ -23,11 +23,13 @@ from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def read_sdf(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads an MDL V2000 ``.sdf`` or ``.mol`` file preserving bond orders."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     if len(lines) < 5:
         raise exceptions.ParseError(f"Truncated SDF/MOL file: {p}")
@@ -44,6 +46,7 @@ def read_sdf(path: str | pathlib.Path) -> structure.AtomsData:
             ) from exc
         n_atoms, n_bonds = int(parts[0]), int(parts[1])
 
+    _limits.check_atom_count(n_atoms, source=p)
     if len(lines) < 4 + n_atoms + n_bonds:
         raise exceptions.ParseError(f"Truncated SDF atom/bond tables in {p}.")
     symbols: list[str] = []
@@ -92,6 +95,7 @@ def read_sdf(path: str | pathlib.Path) -> structure.AtomsData:
 def read_mol2(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads a Tripos ``.mol2`` structure with explicit bonds and charges."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     section = ""
     symbols: list[str] = []
@@ -109,6 +113,7 @@ def read_mol2(path: str | pathlib.Path) -> structure.AtomsData:
             continue
         parts = line.split()
         if section == "@<TRIPOS>ATOM" and len(parts) >= 6:
+            _limits.check_atom_count(len(symbols) + 1, source=p)
             coords.append([float(parts[2]), float(parts[3]), float(parts[4])])
             atype = parts[5].split(".", maxsplit=1)[0]
             symbols.append(elements.get_element(atype).symbol)

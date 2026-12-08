@@ -26,11 +26,13 @@ from xkcd_matchem.core import spectroscopy
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def read_gaussian_gjf(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads a Gaussian ``.gjf`` or ``.com`` Cartesian input file."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     idx = 0
     while idx < len(lines) and (
@@ -51,6 +53,7 @@ def read_gaussian_gjf(path: str | pathlib.Path) -> structure.AtomsData:
     while idx < len(lines) and lines[idx].strip():
         parts = lines[idx].split()
         if len(parts) >= 4:
+            _limits.check_atom_count(len(symbols) + 1, source=p)
             symbols.append(elements.get_element(parts[0]).symbol)
             coords.append([float(parts[1]), float(parts[2]), float(parts[3])])
         idx += 1
@@ -77,6 +80,7 @@ def read_gaussian_log_full(path: str | pathlib.Path) -> dict[str, object]:
       ParseError: If no atomic orientation block can be extracted.
     """
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
     last_atoms: structure.AtomsData | None = None
     scf_energies: list[float] = []
@@ -97,6 +101,7 @@ def read_gaussian_log_full(path: str | pathlib.Path) -> dict[str, object]:
             while idx < len(lines) and not lines[idx].strip().startswith("---"):
                 parts = lines[idx].split()
                 if len(parts) >= 6:
+                    _limits.check_atom_count(len(syms) + 1, source=p)
                     z_num = int(parts[1])
                     syms.append(elements.get_element(z_num).symbol)
                     pos.append(
@@ -114,6 +119,7 @@ def read_gaussian_log_full(path: str | pathlib.Path) -> dict[str, object]:
                 r"=\s*([-+]?\d+(?:\.\d+)?(?:[eEdD][-+]?\d+)?)", line
             )
             if match:
+                _limits.check_frame_count(len(scf_energies) + 1, source=p)
                 raw_e = match.group(1).replace("D", "E").replace("d", "e")
                 scf_energies.append(float(raw_e) * ha_to_ev)
         elif "Alpha  occ. eigenvalues --" in line:
@@ -234,6 +240,7 @@ def _build_fchk_orbitals(
 def read_gaussian_fchk(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads geometry, total energy, and orbitals from a ``.fchk`` file."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
     bohr = elements.CODATA2022.bohr_to_angstrom
     z_nums: list[int] = []
@@ -246,6 +253,7 @@ def read_gaussian_fchk(path: str | pathlib.Path) -> structure.AtomsData:
     for idx, line in enumerate(lines):
         if line.startswith("Atomic numbers"):
             cnt = int(line.split()[-1])
+            _limits.check_atom_count(cnt, source=p)
             raw: list[int] = []
             k = idx + 1
             while k < len(lines) and len(raw) < cnt:

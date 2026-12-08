@@ -322,47 +322,8 @@ def _classify_bravais(
     return sys_name, cart_pts, path
 
 
-def _deduplicate_points_3d(pts: np.ndarray, tol: float) -> np.ndarray:
-    """Merges coincident 3D polyhedron intersections within ``tol``."""
-    if len(pts) <= 1:
-        return pts
-    uniq: list[np.ndarray] = [pts[0]]
-    tol_sq = tol * tol
-    for idx in range(1, len(pts)):
-        cand = pts[idx]
-        arr_u = np.vstack(uniq)
-        diffs = arr_u - cand[None, :]
-        if float(np.min(np.einsum("ij,ij->i", diffs, diffs))) > tol_sq:
-            uniq.append(cand)
-    return np.vstack(uniq)
-
-
-def _order_ccw_and_area(
-    pts: np.ndarray,
-    normal: np.ndarray,
-) -> tuple[np.ndarray, float]:
-    """Orders coplanar 3D facet vertices CCW and computes polygon area."""
-    center = np.mean(pts, axis=0)
-    trial = (
-        np.array([1.0, 0.0, 0.0])
-        if abs(float(normal[0])) < 0.85
-        else np.array([0.0, 1.0, 0.0])
-    )
-    e_u = np.cross(normal, trial)
-    e_u /= max(float(np.linalg.norm(e_u)), 1e-12)
-    e_v = np.cross(normal, e_u)
-    rel = pts - center[None, :]
-    angles = np.arctan2(rel @ e_v, rel @ e_u)
-    ordered = pts[np.argsort(angles)]
-    if len(ordered) < 3:
-        return ordered, 0.0
-    p0 = ordered[0]
-    total = np.sum(
-        np.cross(ordered[1:-1] - p0[None, :], ordered[2:] - p0[None, :]),
-        axis=0,
-    )
-    area = abs(0.5 * float(np.dot(total, normal)))
-    return ordered, area
+_deduplicate_points_3d = geometry.deduplicate_points_3d
+_order_ccw_and_area = geometry.order_ccw_and_area_3d
 
 
 def _enumerate_brillouin_planes(

@@ -29,9 +29,7 @@ from xkcd_matchem.io import registry
 from xkcd_matchem.io.native import _limits
 
 
-def _split_touching_floats(text: str) -> str:
-    """Separates concatenated negative floats such as ``1.23-4.56``."""
-    return re.sub(r"(?<=[0-9])-(?=[0-9.])", " -", text)
+_split_touching_floats = _limits.split_touching_floats
 
 
 def _parse_poscar_header(

@@ -219,6 +219,12 @@ PRESETS: dict[str, ThemePreset] = {
 
 _CUSTOM_PRESETS: dict[str, ThemePreset] = {}
 _ACTIVE_FONT_STACK: list[str] = []
+_ACTIVE_PRECISE_STACK: list[bool] = []
+
+
+def is_precise_mode() -> bool:
+    """Returns ``True`` when quantitative zero-wiggle ``precise`` mode is on."""
+    return bool(_ACTIVE_PRECISE_STACK and _ACTIVE_PRECISE_STACK[-1])
 
 
 def _resolve_active_font(
@@ -304,8 +310,8 @@ def get_preset(name: str | ThemePreset = "classic") -> ThemePreset:
 
 
 def _linearize_channel(val: float) -> float:
-    """Linearizes one sRGB channel in ``[0, 1]`` for WCAG 2.1 luminance."""
-    return val / 12.92 if val <= 0.03928 else ((val + 0.055) / 1.055) ** 2.4
+    """Linearizes one sRGB channel in ``[0, 1]`` per IEC 61966-2-1."""
+    return val / 12.92 if val <= 0.04045 else ((val + 0.055) / 1.055) ** 2.4
 
 
 def relative_luminance(color: Any) -> float:
@@ -378,8 +384,17 @@ def ensure_wcag_color(
     if wcag_contrast_ratio(fg_hex, bg_color) >= min_ratio:
         return fg_hex
     target = "#FFFFFF" if is_dark_background(bg_color) else palettes.INK
+    if wcag_contrast_ratio(target, bg_color) < min_ratio:
+        target = (
+            "#FFFFFF"
+            if wcag_contrast_ratio("#FFFFFF", bg_color)
+            >= wcag_contrast_ratio("#000000", bg_color)
+            else "#000000"
+        )
+    if wcag_contrast_ratio(target, bg_color) <= min_ratio:
+        return target
     lo, hi = 0.0, 1.0
-    for _ in range(14):
+    for _ in range(18):
         mid = 0.5 * (lo + hi)
         cand = blend_colors(fg_hex, target, mid)
         if wcag_contrast_ratio(cand, bg_color) >= min_ratio:
@@ -389,14 +404,73 @@ def ensure_wcag_color(
     return blend_colors(fg_hex, target, hi)
 
 
-def guide_color(preset: str | ThemePreset = "classic") -> str:
-    """Returns a theme-adapted muted reference-line color."""
-    bg_ax = get_preset(preset).axes_facecolor
-    if bg_ax.lower() == patterns.BLUEPRINT_BG.lower():
+def ensure_wcag_contrast(
+    fg_color: Any,
+    bg_color: Any,
+    *,
+    min_contrast: float = 4.5,
+) -> str:
+    """Alias adjusting ``fg_color`` to meet ``min_contrast`` against ``bg``."""
+    return ensure_wcag_color(fg_color, bg_color, min_ratio=min_contrast)
+
+
+def theme_muted_guide(bg_color: str) -> str:
+    """Returns a muted reference guide color readable on ``bg_color``."""
+    if bg_color.strip().lower() == patterns.BLUEPRINT_BG.lower():
         return patterns.BLUEPRINT_GRID
-    if is_dark_background(bg_ax):
+    if is_dark_background(bg_color):
         return "#94A3B8"
     return palettes.MUTED_GRAY
+
+
+def theme_series_color(
+    color: str,
+    bg_color: str,
+    ink_col: str,
+    *,
+    min_ratio: float = 3.5,
+) -> str:
+    """Lifts dark-on-dark series accents while keeping light themes exact."""
+    if not is_dark_background(bg_color):
+        return color
+    low = color.strip().lower()
+    if low in ("#000000", "black", "k"):
+        return ink_col
+    if low == "#0072b2":
+        return "#56B4E9"
+    return ensure_wcag_color(color, bg_color, min_ratio=min_ratio)
+
+
+def style_legend(
+    ax: maxes.Axes,
+    ink_col: str,
+    bg_color: str,
+    **kwargs: Any,
+) -> Any:
+    """Creates or styles an Axes legend with un-sketched frame and ink text."""
+    leg = (
+        ax.get_legend()
+        if (not kwargs and ax.get_legend() is not None)
+        else ax.legend(**kwargs)
+    )
+    if leg is not None:
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_facecolor(bg_color)
+            frame.set_edgecolor(ink_col)
+            frame.set_alpha(0.88)
+            frame.set_sketch_params(0.0, 0.0, 0.0)
+        for text in leg.get_texts():
+            text.set_color(ink_col)
+        leg_title = leg.get_title()
+        if leg_title is not None:
+            leg_title.set_color(ink_col)
+    return leg
+
+
+def guide_color(preset: str | ThemePreset = "classic") -> str:
+    """Returns a theme-adapted muted reference-line color."""
+    return theme_muted_guide(get_preset(preset).axes_facecolor)
 
 
 def accent_color(
@@ -434,6 +508,8 @@ def build_rc_params(
     background: str | None = None,
     ink: str | None = None,
     overrides: Mapping[str, Any] | None = None,
+    *,
+    precise: bool | None = None,
 ) -> dict[str, Any]:
     """Constructs a Matplotlib ``rcParams`` dictionary without mutating globals.
 
@@ -452,6 +528,9 @@ def build_rc_params(
       background: Optional figure/axes facecolor override.
       ink: Optional ink/spine/label color override.
       overrides: Additional raw Matplotlib rcParams entries.
+      precise: When ``True``, sets ``path.sketch`` to ``(0.0, 0.0, 0.0)`` for
+        quantitative straight-line inspection while keeping palette, stroke
+        hierarchy, halos, and typography intact.
 
     Returns:
       Dictionary suitable for ``matplotlib.rc_context``.
@@ -461,11 +540,19 @@ def build_rc_params(
     bg_fig = theme.figure_facecolor if background is None else background
     bg_ax = theme.axes_facecolor if background is None else background
     ink_col = theme.ink_color if ink is None else ink
-    sketch = (
-        theme.sketch_scale if scale is None else scale,
-        theme.sketch_length if length is None else length,
-        theme.sketch_randomness if randomness is None else randomness,
-    )
+    use_precise = is_precise_mode() if precise is None else bool(precise)
+    if use_precise:
+        sketch = (
+            0.0 if scale is None else scale,
+            0.0 if length is None else length,
+            0.0 if randomness is None else randomness,
+        )
+    else:
+        sketch = (
+            theme.sketch_scale if scale is None else scale,
+            theme.sketch_length if length is None else length,
+            theme.sketch_randomness if randomness is None else randomness,
+        )
     font_chain = fonts.resolve_font_chain(chosen_font)
     series_colors = list(
         palettes.get_palette("okabe_ito" if palette is None else palette)
@@ -553,6 +640,8 @@ def xkcd_style(
     background: str | None = None,
     ink: str | None = None,
     overrides: Mapping[str, Any] | None = None,
+    *,
+    precise: bool | None = None,
 ) -> Iterator[None]:
     """Context manager applying non-leaking xkcd-matchem styling.
 
@@ -566,6 +655,9 @@ def xkcd_style(
       background: Optional background facecolor override.
       ink: Optional ink stroke/label color override.
       overrides: Extra Matplotlib rcParams entries applied within context.
+      precise: Optional quantitative straight-line toggle; when ``True``,
+        disables ``path.sketch`` wiggle across nested plotters while preserving
+        the 4-tier stroke hierarchy, palettes, halos, and typography.
 
     Yields:
       None while the styled ``matplotlib.rc_context`` is active.
@@ -580,13 +672,18 @@ def xkcd_style(
         background=background,
         ink=ink,
         overrides=overrides,
+        precise=precise,
     )
     if font is not None:
         _ACTIVE_FONT_STACK.append(font)
+    if precise is not None:
+        _ACTIVE_PRECISE_STACK.append(bool(precise))
     try:
         with plt.rc_context(rc):  # type: ignore[arg-type]
             yield
     finally:
+        if precise is not None:
+            _ACTIVE_PRECISE_STACK.pop()
         if font is not None:
             _ACTIVE_FONT_STACK.pop()
 
@@ -756,6 +853,8 @@ def _style_attached_colorbars(
 def style_existing_axes(
     ax: maxes.Axes,
     preset: str | ThemePreset = "classic",
+    *,
+    precise: bool | None = None,
 ) -> maxes.Axes:
     """Applies preset fonts, ink colors, and sketch parameters onto an Axes.
 
@@ -767,6 +866,7 @@ def style_existing_axes(
     Args:
       ax: Target Matplotlib ``Axes`` (mutated in place).
       preset: Preset name or ``ThemePreset`` to apply.
+      precise: Optional quantitative straight-line override for axis spines.
 
     Returns:
       The updated ``Axes`` instance.
@@ -776,14 +876,20 @@ def style_existing_axes(
     prepare_figure_canvas(ax, preset=resolved)
     if ax.figure is not None:
         _style_figure_titles(ax.figure, resolved, font_chain)
-    for spine in ax.spines.values():
-        spine.set_linewidth(resolved.linewidth)
-        spine.set_edgecolor(resolved.ink_color)
-        spine.set_sketch_params(
+    use_precise = is_precise_mode() if precise is None else bool(precise)
+    spine_sketch = (
+        (0.0, 0.0, 0.0)
+        if use_precise
+        else (
             resolved.sketch_scale,
             resolved.sketch_length,
             resolved.sketch_randomness,
         )
+    )
+    for spine in ax.spines.values():
+        spine.set_linewidth(resolved.linewidth)
+        spine.set_edgecolor(resolved.ink_color)
+        spine.set_sketch_params(*spine_sketch)
     ax.tick_params(
         colors=resolved.ink_color,
         labelcolor=resolved.ink_color,

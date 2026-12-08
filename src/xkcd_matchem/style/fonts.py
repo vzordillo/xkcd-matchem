@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import urllib.parse
 import urllib.request
 import warnings
 
@@ -239,6 +240,16 @@ def set_default_font(font: str | pathlib.Path | None) -> str:
     return family
 
 
+def _validate_https_url(url: str) -> str:
+    """Validates that a font download URL strictly uses ``https``."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise exceptions.StyleError(
+            f"Refusing insecure or invalid font download URL: {url!r}"
+        )
+    return url
+
+
 def fetch_xkcd_script(
     cache_dir: str | pathlib.Path | None = None,
     *,
@@ -278,9 +289,10 @@ def fetch_xkcd_script(
     target_dir.mkdir(parents=True, exist_ok=True)
     target_file = target_dir / "xkcd-script.ttf"
     if not target_file.is_file() or target_file.stat().st_size == 0:
+        validated_url = _validate_https_url(_XKCD_SCRIPT_URL)
         try:
-            with urllib.request.urlopen(
-                _XKCD_SCRIPT_URL, timeout=30
+            with urllib.request.urlopen(  # noqa: S310
+                validated_url, timeout=30
             ) as response:
                 payload = response.read()
         except OSError as exc:

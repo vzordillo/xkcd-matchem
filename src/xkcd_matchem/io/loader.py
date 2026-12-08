@@ -41,6 +41,14 @@ def _resolve_input_path(source: str | pathlib.Path) -> pathlib.Path:
     raise FileNotFoundError(f"Structure or data file not found: {source}")
 
 
+def _is_ase_unknown_format_error(exc: Exception) -> bool:
+    """Returns True when ``exc`` signals an unrecognized ASE file format."""
+    cls = exc.__class__
+    return cls.__name__ == "UnknownFileTypeError" and cls.__module__.startswith(
+        "ase."
+    )
+
+
 def load(
     source: str | pathlib.Path | structure.AtomsData,
     fmt: str | None = None,
@@ -71,6 +79,13 @@ def load(
             raise exceptions.UnsupportedFormatError(
                 f"Cannot detect format for {path} and 'ase' is not installed."
             ) from exc
+        except Exception as exc:
+            if _is_ase_unknown_format_error(exc):
+                raise exceptions.UnsupportedFormatError(
+                    f"Cannot detect format for {path} (unrecognized by "
+                    "native parsers and ASE)."
+                ) from exc
+            raise
 
 
 def load_sample(name: str) -> Any:

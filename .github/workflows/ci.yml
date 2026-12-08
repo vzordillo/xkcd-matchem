@@ -47,6 +47,12 @@ jobs:
       - name: Run test suite
         run: pytest -v --cov=xkcd_matchem --cov-fail-under=90 tests/
 
+      - name: Verify optional ASE adapter integration
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m pip install ".[ase]"
+          pytest -v tests/test_io_adapters.py tests/test_io_native.py tests/test_m1_core_hardening.py
+
   scientific-validation:
     runs-on: ubuntu-latest
     permissions:
