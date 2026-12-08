@@ -6,6 +6,7 @@ parts:
       - file: installation
       - file: gallery
       - file: character_atlas
+      - file: cookbook
       - file: playground
   - caption: Basic Usage
     chapters:
@@ -29,6 +30,7 @@ parts:
       - file: tutorials/16_storytelling_comics_and_studio_composition
   - caption: Reference
     chapters:
+      - file: reference/architecture
       - file: reference/capabilities
       - file: reference/supported_formats
       - file: reference/api
