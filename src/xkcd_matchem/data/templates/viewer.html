@@ -24,29 +24,75 @@ __XM_FONT_CSS__
 :root {
   --ui-bg: #f7f8fb;
   --ui-card: #ffffff;
-  --ui-border: #d5dae4;
+  --ui-surface: #fbfcfe;
+  --ui-surface-alt: #f8fafd;
+  --ui-iso-bg: #fdfcf8;
+  --ui-code-bg: #f8fafc;
+  --ui-border: #cbd5e1;
+  --ui-border-subtle: #e2e8f0;
   --ui-ink: #16181d;
-  --ui-muted: #586070;
+  --ui-muted: #475569;
   --ui-accent: #1d4ed8;
+  --ui-accent-solid: #1d4ed8;
+  --ui-hover-bg: #eef2ff;
+  --ui-hover-border: #60a5fa;
+  --ui-badge-bg: #eef2ff;
+  --ui-badge-fg: #1e40af;
+  --ui-badge-border: #c7d2fe;
+}
+:root[data-ui-theme="dark"] {
+  --ui-bg: #0f1218;
+  --ui-card: #171b24;
+  --ui-surface: #1d222d;
+  --ui-surface-alt: #191e28;
+  --ui-iso-bg: #1c2029;
+  --ui-code-bg: #12161f;
+  --ui-border: #334155;
+  --ui-border-subtle: #283244;
+  --ui-ink: #f1f5f9;
+  --ui-muted: #cbd5e1;
+  --ui-accent: #93c5fd;
+  --ui-accent-solid: #2563eb;
+  --ui-hover-bg: #263248;
+  --ui-hover-border: #60a5fa;
+  --ui-badge-bg: #1e3a8a;
+  --ui-badge-fg: #dbeafe;
+  --ui-badge-border: #3b82f6;
 }
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
   height: 100%;
   font-family: "__XM_FONT_FAMILY__", system-ui, -apple-system, sans-serif;
   background: var(--ui-bg);
   color: var(--ui-ink);
   overflow-x: hidden;
 }
+.xm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .xm-shell {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 310px;
+  grid-template-columns: minmax(0, 1fr) 316px;
   gap: 12px;
   padding: 12px;
+  width: 100%;
+  max-width: 100%;
   height: 100vh;
-  min-height: 500px;
+  height: 100dvh;
+  min-height: 480px;
 }
 .xm-shell.sidebar-collapsed {
   grid-template-columns: minmax(0, 1fr);
@@ -57,6 +103,9 @@ html, body {
 .xm-drawer-backdrop {
   display: none;
 }
+.xm-sheet-handle {
+  display: none;
+}
 .xm-drawer-header {
   display: none;
   align-items: center;
@@ -64,6 +113,11 @@ html, body {
   gap: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--ui-border);
+}
+.xm-drawer-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .xm-drawer-title {
   font-size: 1.04rem;
@@ -82,6 +136,7 @@ html, body {
   min-width: 0;
 }
 .xm-topbar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -89,13 +144,17 @@ html, body {
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--ui-border);
-  background: #fbfcfe;
+  background: var(--ui-surface);
 }
 .xm-topbar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.xm-btn.xm-views-toggle {
+  display: none;
+  font-weight: 700;
 }
 .xm-title-block {
   display: flex;
@@ -108,11 +167,13 @@ html, body {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 .xm-title {
-  font-size: 1.25rem;
+  font-size: 1.22rem;
   font-weight: 700;
   margin: 0;
+  min-width: 0;
 }
 .xm-cat-badge {
   display: inline-flex;
@@ -121,9 +182,9 @@ html, body {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #1e40af;
-  border: 1px solid #c7d2fe;
+  background: var(--ui-badge-bg);
+  color: var(--ui-badge-fg);
+  border: 1px solid var(--ui-badge-border);
   letter-spacing: 0.01em;
 }
 .xm-subtitle {
@@ -132,7 +193,7 @@ html, body {
 }
 .xm-desc {
   font-size: 0.84rem;
-  color: #4b5563;
+  color: var(--ui-muted);
   line-height: 1.3;
   margin-top: 1px;
 }
@@ -144,10 +205,10 @@ html, body {
   gap: 6px;
   padding: 7px 12px;
   border-bottom: 1px solid var(--ui-border);
-  background: #f8fafd;
+  background: var(--ui-surface-alt);
 }
 .xm-iso-bar {
-  background: #fdfcf8;
+  background: var(--ui-iso-bg);
   padding: 6px 12px;
 }
 .xm-scene-label {
@@ -170,30 +231,34 @@ html, body {
 .xm-scene-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  min-width: 28px;
+  min-height: 28px;
   font-family: inherit;
   font-size: 0.84rem;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--ui-border);
-  background: #ffffff;
+  background: var(--ui-card);
   color: var(--ui-ink);
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
 }
 .xm-scene-chip:hover {
-  background: #eef2ff;
-  border-color: #93c5fd;
+  background: var(--ui-hover-bg);
+  border-color: var(--ui-hover-border);
 }
 .xm-scene-chip:focus-visible {
   outline: 2px solid var(--ui-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 .xm-scene-chip.active {
-  background: var(--ui-accent);
+  background: var(--ui-accent-solid);
   color: #ffffff;
-  border-color: var(--ui-accent);
+  border-color: var(--ui-accent-solid);
   box-shadow: 0 1px 4px rgba(29, 78, 216, 0.25);
 }
 .xm-scene-dot {
@@ -207,8 +272,8 @@ html, body {
   background: #ffffff !important;
 }
 .xm-iso-chip {
-  font-size: 0.8rem;
-  padding: 2px 9px;
+  font-size: 0.82rem;
+  padding: 4px 10px;
 }
 .xm-preset-row {
   display: flex;
@@ -216,27 +281,37 @@ html, body {
   gap: 4px;
 }
 .xm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
   font-family: inherit;
   font-size: 0.92rem;
   padding: 4px 9px;
   border-radius: 7px;
   border: 1px solid var(--ui-border);
-  background: #ffffff;
+  background: var(--ui-card);
   color: var(--ui-ink);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
 }
-.xm-btn:hover { background: #eef2ff; border-color: #93c5fd; }
+.xm-btn:hover { background: var(--ui-hover-bg); border-color: var(--ui-hover-border); }
 .xm-btn:focus-visible,
-.xm-row select:focus-visible,
-.xm-row input:focus-visible {
+.xm-sheet-handle:focus-visible,
+.xm-touch-pill:focus-visible,
+.xm-codebox:focus-visible,
+.xm-panel input:focus-visible,
+.xm-panel select:focus-visible {
   outline: 2px solid var(--ui-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 .xm-btn.active {
-  background: #1d4ed8;
+  background: var(--ui-accent-solid);
   color: #ffffff;
-  border-color: #1d4ed8;
+  border-color: var(--ui-accent-solid);
 }
 .xm-sidebar-toggle {
   display: inline-flex;
@@ -247,7 +322,7 @@ html, body {
 .xm-canvas-wrap {
   position: relative;
   flex: 1;
-  min-height: 240px;
+  min-height: 220px;
   min-width: 0;
   overflow: hidden;
   display: flex;
@@ -263,6 +338,10 @@ canvas#xm-canvas {
   touch-action: none;
 }
 canvas#xm-canvas:active { cursor: grabbing; }
+canvas#xm-canvas:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -3px;
+}
 .xm-lod-badge {
   position: absolute;
   left: 10px;
@@ -271,48 +350,85 @@ canvas#xm-canvas:active { cursor: grabbing; }
   font-weight: 700;
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.90);
   color: #1e3a8a;
-  border: 1px solid rgba(29, 78, 216, 0.22);
+  border: 1px solid rgba(29, 78, 216, 0.24);
   pointer-events: none;
   z-index: 4;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .xm-lod-badge.active-lod {
-  background: rgba(29, 78, 216, 0.92);
+  background: rgba(29, 78, 216, 0.94);
   color: #ffffff;
-  border-color: rgba(29, 78, 216, 0.95);
+  border-color: rgba(29, 78, 216, 0.96);
 }
 .xm-lod-badge.dark {
-  background: rgba(24, 26, 31, 0.88);
+  background: rgba(24, 26, 31, 0.90);
   color: #93c5fd;
-  border-color: rgba(147, 197, 253, 0.28);
+  border-color: rgba(147, 197, 253, 0.30);
 }
 .xm-lod-badge.dark.active-lod {
-  background: rgba(37, 99, 235, 0.92);
+  background: rgba(37, 99, 235, 0.94);
   color: #ffffff;
 }
 .xm-hint {
   position: absolute;
   right: 10px;
-  bottom: 8px;
+  top: 8px;
+  bottom: auto;
   max-width: calc(100% - 20px);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   padding: 3px 9px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.84);
-  color: #374151;
-  border: 1px solid rgba(22, 24, 29, 0.08);
+  background: rgba(255, 255, 255, 0.88);
+  color: #1f2937;
+  border: 1px solid rgba(22, 24, 29, 0.12);
   pointer-events: none;
+  z-index: 4;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .xm-hint.dark {
-  background: rgba(24, 26, 31, 0.84);
-  color: #e5e7eb;
-  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(24, 26, 31, 0.88);
+  color: #f3f4f6;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.xm-touch-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(29, 78, 216, 0.35);
+  background: rgba(255, 255, 255, 0.95);
+  color: #1e3a8a;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.16);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.xm-touch-pill.xm-touch-release {
+  left: 10px;
+  top: 38px;
+  bottom: auto;
+  transform: none;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  background: rgba(29, 78, 216, 0.94);
+  color: #ffffff;
+  border-color: rgba(29, 78, 216, 0.98);
 }
 .xm-actions {
   display: flex;
@@ -320,12 +436,13 @@ canvas#xm-canvas:active { cursor: grabbing; }
   gap: 6px;
   padding: 8px 12px;
   border-top: 1px solid var(--ui-border);
-  background: #fbfcfe;
+  background: var(--ui-surface);
   align-items: center;
 }
 .xm-status {
   margin-left: auto;
   font-size: 0.9rem;
+  font-weight: 600;
   color: var(--ui-accent);
 }
 .xm-panel {
@@ -345,23 +462,35 @@ canvas#xm-canvas:active { cursor: grabbing; }
 .xm-checks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px 10px;
+  gap: 6px 10px;
   margin: 6px 0;
   font-size: 0.92rem;
 }
 .xm-checks label {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-height: 28px;
   cursor: pointer;
   min-width: 0;
 }
+.xm-checks input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--ui-accent-solid);
+}
 .xm-group {
-  border-bottom: 1px dashed #e2e6ef;
+  border-bottom: 1px dashed var(--ui-border-subtle);
   padding-bottom: 9px;
 }
 .xm-group:last-child { border-bottom: none; padding-bottom: 0; }
 .xm-group-title {
+  display: block;
   font-size: 1.02rem;
   font-weight: 700;
   margin-bottom: 6px;
@@ -372,23 +501,40 @@ canvas#xm-canvas:active { cursor: grabbing; }
   align-items: center;
   justify-content: space-between;
   gap: 6px 8px;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   font-size: 0.94rem;
 }
 .xm-row select,
 .xm-row input[type="number"] {
   font-family: inherit;
   font-size: 0.92rem;
+  min-height: 28px;
+  min-width: 44px;
   padding: 3px 6px;
   border: 1px solid var(--ui-border);
   border-radius: 6px;
-  background: #ffffff;
-  max-width: 170px;
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  max-width: 174px;
 }
 .xm-row input[type="range"] {
   flex: 1;
   min-width: 96px;
   max-width: 150px;
+  min-height: 28px;
+  cursor: pointer;
+  accent-color: var(--ui-accent-solid);
+}
+.xm-row input[type="color"] {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 1px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-card);
+  cursor: pointer;
 }
 .xm-supercell {
   display: grid;
@@ -399,14 +545,20 @@ canvas#xm-canvas:active { cursor: grabbing; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 32px;
   font-size: 0.9rem;
   border: 1px solid var(--ui-border);
   border-radius: 6px;
   padding: 3px 6px;
+  background: var(--ui-card);
 }
 .xm-supercell input {
-  width: 38px;
+  width: 42px;
+  min-width: 36px;
+  min-height: 26px;
   border: none;
+  background: transparent;
+  color: var(--ui-ink);
   font-family: inherit;
   font-size: 0.95rem;
   text-align: center;
@@ -420,15 +572,20 @@ canvas#xm-canvas:active { cursor: grabbing; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 7px;
+  min-height: 32px;
+  padding: 3px 8px;
   border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--ui-card);
+  color: var(--ui-ink);
   font-size: 0.9rem;
+  cursor: pointer;
 }
 .xm-swatch input[type="color"] {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
   padding: 0;
   border: none;
   background: transparent;
@@ -437,73 +594,244 @@ canvas#xm-canvas:active { cursor: grabbing; }
 .xm-codebox {
   width: 100%;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   padding: 6px;
   border-radius: 6px;
   border: 1px solid var(--ui-border);
-  background: #f8fafc;
+  background: var(--ui-code-bg);
+  color: var(--ui-ink);
   resize: vertical;
   min-height: 82px;
 }
 @media (max-width: 780px) {
   .xm-shell {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 8px;
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    gap: 0;
     height: 100vh;
-    min-height: 460px;
+    height: 100dvh;
+    min-height: 360px;
   }
   .xm-stage-card {
+    flex: 1 1 auto;
     height: 100%;
     min-height: 0;
   }
+  .xm-shell:not(.sidebar-collapsed)[data-sheet-snap="half"] .xm-stage-card {
+    flex: 0 0 calc(100vh - 42vh - 8px);
+    flex: 0 0 calc(100dvh - 42dvh - 8px);
+    height: calc(100vh - 42vh - 8px);
+    height: calc(100dvh - 42dvh - 8px);
+  }
+  .xm-topbar {
+    flex-wrap: nowrap;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .xm-title-block {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .xm-title-row {
+    flex-wrap: nowrap;
+  }
+  .xm-title {
+    font-size: 0.98rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .xm-cat-badge,
+  .xm-desc {
+    display: none !important;
+  }
+  .xm-subtitle {
+    font-size: 0.78rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .xm-topbar-controls {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 6px;
+  }
+  .xm-btn.xm-views-toggle {
+    display: inline-flex;
+  }
+  .xm-preset-row#xm-view-buttons {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 6px;
+    right: 6px;
+    z-index: 36;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-card);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .xm-preset-row#xm-view-buttons.views-open {
+    display: grid;
+  }
+  .xm-scene-bar,
+  .xm-iso-bar {
+    flex-wrap: nowrap;
+    padding: 3px 8px;
+    gap: 6px;
+    overflow: hidden;
+  }
+  .xm-scene-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  .xm-scene-chips::-webkit-scrollbar {
+    display: none;
+  }
   .xm-canvas-wrap {
-    min-height: 220px;
+    min-height: 180px;
+  }
+  .xm-hint {
+    font-size: 0.74rem;
+    padding: 2px 7px;
+    top: 6px;
+    right: 6px;
+    max-width: calc(100% - 12px);
+  }
+  .xm-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .xm-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .xm-btn,
+  .xm-scene-chip,
+  .xm-iso-chip {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 6px 11px;
+  }
+  .xm-checks label {
+    min-height: 44px;
+  }
+  .xm-row select,
+  .xm-row input[type="number"],
+  .xm-row input[type="range"],
+  .xm-supercell label,
+  .xm-swatch {
+    min-height: 44px;
+  }
+  .xm-row input[type="color"] {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .xm-sheet-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 24px;
+    padding: 4px 0 6px;
+    border: none;
+    background: transparent;
+    cursor: ns-resize;
+    touch-action: none;
+    flex-shrink: 0;
+  }
+  .xm-sheet-handle-bar {
+    width: 42px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--ui-muted);
+    opacity: 0.55;
   }
   .xm-drawer-header {
     display: flex;
+    flex-shrink: 0;
   }
   .xm-drawer-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.30);
+    background: rgba(15, 23, 42, 0.32);
     z-index: 30;
-    opacity: 1;
-    visibility: visible;
-  }
-  .xm-shell.xm-ready .xm-drawer-backdrop {
-    transition: opacity 0.18s ease, visibility 0.18s ease;
-  }
-  .xm-shell.sidebar-collapsed .xm-drawer-backdrop {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+  }
+  .xm-shell:not(.sidebar-collapsed)[data-sheet-snap="expanded"] .xm-drawer-backdrop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .xm-shell.xm-ready .xm-drawer-backdrop {
+    transition: opacity 0.18s ease, visibility 0.18s ease;
   }
   .xm-panel,
   .xm-shell.sidebar-collapsed .xm-panel {
     display: flex;
     position: fixed;
-    top: 8px;
-    right: 8px;
-    bottom: 8px;
-    height: auto;
-    width: min(320px, calc(100vw - 16px));
-    max-height: none;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    height: 42vh;
+    height: 42dvh;
+    max-height: 42dvh;
+    padding: 4px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-radius: 16px 16px 0 0;
     z-index: 40;
-    box-shadow: -6px 0 24px rgba(15, 23, 42, 0.20);
-    transform: translateX(0);
+    box-shadow: 0 -8px 26px rgba(15, 23, 42, 0.22);
+    transform: translateY(0);
     opacity: 1;
     visibility: visible;
   }
+  .xm-shell[data-sheet-snap="expanded"] .xm-panel {
+    height: 78vh;
+    height: 78dvh;
+    max-height: 78dvh;
+  }
   .xm-shell.xm-ready .xm-panel {
-    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, visibility 0.18s ease;
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.2s ease, opacity 0.18s ease, visibility 0.18s ease;
   }
   .xm-shell.sidebar-collapsed .xm-panel {
-    transform: translateX(calc(100% + 20px));
+    transform: translateY(calc(100% + 20px));
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+  }
+}
+@media (max-width: 480px) {
+  .xm-scene-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 </style>
@@ -521,20 +849,28 @@ canvas#xm-canvas:active { cursor: grabbing; }
         <div class="xm-desc" id="xm-struct-desc" style="display:none;"></div>
       </div>
       <div class="xm-topbar-controls">
-        <div class="xm-preset-row" id="xm-view-buttons">
-          <button class="xm-btn" type="button" data-view="isometric">Iso</button>
-          <button class="xm-btn" type="button" data-view="perspective">Persp</button>
-          <button class="xm-btn" type="button" data-view="front">Front</button>
-          <button class="xm-btn" type="button" data-view="side">Side</button>
-          <button class="xm-btn" type="button" data-view="top">Top</button>
-          <button class="xm-btn" type="button" data-view="a">a</button>
-          <button class="xm-btn" type="button" data-view="b">b</button>
-          <button class="xm-btn" type="button" data-view="c">c</button>
-          <button class="xm-btn" type="button" data-view="a*">a*</button>
-          <button class="xm-btn" type="button" data-view="b*">b*</button>
-          <button class="xm-btn" type="button" data-view="c*">c*</button>
-          <button class="xm-btn" type="button" id="xm-reset-view" title="Reset camera (R)">Reset</button>
+        <div class="xm-preset-row" id="xm-view-buttons" role="group" aria-label="Camera Viewpoint Presets">
+          <button class="xm-btn" type="button" data-view="isometric" aria-label="Isometric view">Iso</button>
+          <button class="xm-btn" type="button" data-view="perspective" aria-label="Perspective view">Persp</button>
+          <button class="xm-btn" type="button" data-view="front" aria-label="Front view">Front</button>
+          <button class="xm-btn" type="button" data-view="side" aria-label="Side view">Side</button>
+          <button class="xm-btn" type="button" data-view="top" aria-label="Top view">Top</button>
+          <button class="xm-btn" type="button" data-view="a" aria-label="View along crystal axis a">a</button>
+          <button class="xm-btn" type="button" data-view="b" aria-label="View along crystal axis b">b</button>
+          <button class="xm-btn" type="button" data-view="c" aria-label="View along crystal axis c">c</button>
+          <button class="xm-btn" type="button" data-view="a*" aria-label="View along reciprocal axis a*">a*</button>
+          <button class="xm-btn" type="button" data-view="b*" aria-label="View along reciprocal axis b*">b*</button>
+          <button class="xm-btn" type="button" data-view="c*" aria-label="View along reciprocal axis c*">c*</button>
+          <button class="xm-btn" type="button" id="xm-reset-view" title="Reset camera (R)" aria-label="Reset camera viewpoint">Reset</button>
         </div>
+        <button
+          class="xm-btn xm-views-toggle"
+          type="button"
+          id="xm-views-toggle"
+          aria-controls="xm-view-buttons"
+          aria-expanded="false"
+          title="Camera view presets"
+        >Views</button>
         <button
           class="xm-btn xm-sidebar-toggle"
           type="button"
@@ -563,28 +899,45 @@ canvas#xm-canvas:active { cursor: grabbing; }
       </div>
     </div>
     <div class="xm-canvas-wrap" id="xm-canvas-wrap">
-      <canvas id="xm-canvas"></canvas>
+      <canvas
+        id="xm-canvas"
+        tabindex="0"
+        role="application"
+        aria-label="Interactive 3D scientific structure canvas. Use arrow keys to orbit, plus or minus to zoom, R to reset."
+      ></canvas>
       <div class="xm-lod-badge" id="xm-lod-badge" style="display:none;" aria-live="polite"></div>
       <div class="xm-hint" id="xm-camera-readout">
         Drag: orbit | Shift+Drag: roll | Wheel: zoom | R: reset
       </div>
+      <button class="xm-touch-pill" type="button" id="xm-touch-guard" aria-label="Activate 3D touch orbit on canvas">
+        Tap 3D canvas to interact
+      </button>
+      <button class="xm-touch-pill xm-touch-release" type="button" id="xm-touch-release" aria-label="Release 3D canvas touch capture to scroll page">
+        Done interacting
+      </button>
     </div>
     <div class="xm-actions">
       <button class="xm-btn" type="button" id="xm-copy-py">Copy Python</button>
       <button class="xm-btn" type="button" id="xm-dl-png">Download PNG</button>
       <button class="xm-btn" type="button" id="xm-dl-svg">Download SVG</button>
-      <label class="xm-btn" for="xm-file-input">Open Structure File</label>
-      <input id="xm-file-input" type="file" accept=".xyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol" style="display:none" />
-      <span class="xm-status" id="xm-status"></span>
+      <button class="xm-btn" type="button" id="xm-open-file-btn">Open Structure File</button>
+      <input id="xm-file-input" type="file" accept=".xyz,.extxyz,.poscar,.vasp,.cif,.pdb,.sdf,.mol" aria-label="Open structure file" style="display:none" />
+      <span class="xm-status" id="xm-status" role="status" aria-live="polite"></span>
     </div>
   </div>
 
   <div class="xm-drawer-backdrop" id="xm-drawer-backdrop" aria-hidden="true"></div>
 
   <div class="xm-panel" id="xm-sidebar" role="region" aria-label="Studio Controls">
+    <button class="xm-sheet-handle" type="button" id="xm-sheet-handle" aria-label="Drag or tap to resize studio controls sheet">
+      <span class="xm-sheet-handle-bar" aria-hidden="true"></span>
+    </button>
     <div class="xm-drawer-header">
       <span class="xm-drawer-title">Studio Controls</span>
-      <button class="xm-btn" type="button" id="xm-sidebar-close" aria-label="Close controls drawer">Done</button>
+      <div class="xm-drawer-header-actions">
+        <button class="xm-btn" type="button" id="xm-sheet-snap" aria-label="Expand controls sheet">Expand</button>
+        <button class="xm-btn" type="button" id="xm-sidebar-close" aria-label="Close controls drawer">Done</button>
+      </div>
     </div>
 
     <div class="xm-group" id="xm-sample-group" style="display:none;">
@@ -599,8 +952,8 @@ canvas#xm-canvas:active { cursor: grabbing; }
       <div class="xm-group-title">Trajectory Playback</div>
       <div class="xm-row">
         <button class="xm-btn" type="button" id="xm-traj-play">Play</button>
-        <input id="xm-traj-slider" type="range" min="0" max="0" step="1" value="0" />
-        <select id="xm-traj-fps" style="width:74px;">
+        <input id="xm-traj-slider" type="range" min="0" max="0" step="1" value="0" aria-label="Trajectory frame" />
+        <select id="xm-traj-fps" aria-label="Trajectory playback speed" style="width:78px;">
           <option value="4">4 fps</option>
           <option value="8" selected>8 fps</option>
           <option value="16">16 fps</option>
@@ -646,11 +999,11 @@ canvas#xm-canvas:active { cursor: grabbing; }
         </select>
       </div>
       <div class="xm-row">
-        <label>Background</label>
-        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-          <button class="xm-btn" type="button" data-bg="#FFFFFF" title="Pure white">White</button>
-          <button class="xm-btn" type="button" data-bg="#FAF6EE" title="Warm paper">Paper</button>
-          <button class="xm-btn" type="button" data-bg="#181A1F" title="Chalkboard">Chalk</button>
+        <label for="xm-bg-color">Background</label>
+        <div role="group" aria-label="Background color presets" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+          <button class="xm-btn" type="button" data-bg="#FFFFFF" title="Pure white" aria-label="White background">White</button>
+          <button class="xm-btn" type="button" data-bg="#FAF6EE" title="Warm paper" aria-label="Warm paper background">Paper</button>
+          <button class="xm-btn" type="button" data-bg="#181A1F" title="Chalkboard" aria-label="Chalkboard dark background">Chalk</button>
           <input type="color" id="xm-bg-color" value="#faf6ee" aria-label="Canvas background color" />
         </div>
       </div>
@@ -680,6 +1033,7 @@ canvas#xm-canvas:active { cursor: grabbing; }
         <label><input type="checkbox" id="xm-legend" checked /> Legend</label>
         <label><input type="checkbox" id="xm-show-vectors" checked /> Vectors</label>
         <label><input type="checkbox" id="xm-show-iso" checked /> Isosurface</label>
+        <label title="Disable hand-drawn sketch wiggle for strict quantitative geometry"><input type="checkbox" id="xm-precise" /> Precise</label>
         <label id="xm-full-detail-wrap" title="Keep full xkcd stroke detail while dragging large systems"><input type="checkbox" id="xm-full-detail" /> Always full detail</label>
       </div>
     </div>
@@ -710,10 +1064,10 @@ canvas#xm-canvas:active { cursor: grabbing; }
         <span id="xm-iso-alpha-val">0.28</span>
       </div>
       <div class="xm-row">
-        <label>Lobe Colors</label>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <label class="xm-swatch" title="Positive lobe color"><input type="color" id="xm-iso-pos-color" value="#0072b2" /><span>+</span></label>
-          <label class="xm-swatch" title="Negative lobe color"><input type="color" id="xm-iso-neg-color" value="#d55e00" /><span>&minus;</span></label>
+        <span>Lobe Colors</span>
+        <div role="group" aria-label="Isosurface lobe colors" style="display:flex;gap:8px;align-items:center;">
+          <label class="xm-swatch" for="xm-iso-pos-color" title="Positive lobe color"><input type="color" id="xm-iso-pos-color" value="#0072b2" aria-label="Positive isosurface lobe color" /><span>+</span></label>
+          <label class="xm-swatch" for="xm-iso-neg-color" title="Negative lobe color"><input type="color" id="xm-iso-neg-color" value="#d55e00" aria-label="Negative isosurface lobe color" /><span>&minus;</span></label>
         </div>
       </div>
       <div class="xm-checks">
@@ -753,9 +1107,9 @@ canvas#xm-canvas:active { cursor: grabbing; }
     <div class="xm-group" id="xm-supercell-group">
       <div class="xm-group-title">Supercell</div>
       <div class="xm-supercell">
-        <label>na <input id="xm-na" type="number" min="1" max="3" value="1" /></label>
-        <label>nb <input id="xm-nb" type="number" min="1" max="3" value="1" /></label>
-        <label>nc <input id="xm-nc" type="number" min="1" max="3" value="1" /></label>
+        <label for="xm-na">na <input id="xm-na" type="number" min="1" max="3" value="1" aria-label="Supercell repeat along a" /></label>
+        <label for="xm-nb">nb <input id="xm-nb" type="number" min="1" max="3" value="1" aria-label="Supercell repeat along b" /></label>
+        <label for="xm-nc">nc <input id="xm-nc" type="number" min="1" max="3" value="1" aria-label="Supercell repeat along c" /></label>
       </div>
     </div>
 
@@ -765,8 +1119,8 @@ canvas#xm-canvas:active { cursor: grabbing; }
     </div>
 
     <div class="xm-group">
-      <div class="xm-group-title">Reproducible Python Snippet</div>
-      <textarea class="xm-codebox" id="xm-py-preview" readonly></textarea>
+      <label class="xm-group-title" for="xm-py-preview">Reproducible Python Snippet</label>
+      <textarea class="xm-codebox" id="xm-py-preview" aria-label="Reproducible Python snippet" readonly></textarea>
     </div>
   </div>
 </div>
@@ -782,7 +1136,7 @@ canvas#xm-canvas:active { cursor: grabbing; }
     poster: { bg: "#FFFFFF", wiggle: 0.8 },
     minimal: { bg: "#FFFFFF", wiggle: 0.45 },
     dark_chalk: { bg: "#181A1F", wiggle: 1.05 },
-    blueprint: { bg: "#102A43", wiggle: 0.85 },
+    blueprint: { bg: "#163A5F", wiggle: 0.85 },
     talk_16x9: { bg: "#FFFFFF", wiggle: 0.85 },
     talk_dark: { bg: "#181A1F", wiggle: 0.95 },
     graphical_abstract: { bg: "#FFFFFF", wiggle: 0.75 },
@@ -844,7 +1198,7 @@ canvas#xm-canvas:active { cursor: grabbing; }
     showBonds: currentSample.show_bonds !== undefined ? Boolean(currentSample.show_bonds) : true,
     showHbonds: Boolean(currentSample.show_hbonds),
     showLabels: Boolean(currentSample.show_labels),
-    boundaryAtoms: true,
+    boundaryAtoms: currentSample.boundary_atoms !== undefined ? Boolean(currentSample.boundary_atoms) : Boolean(currentSample.cell),
     centerInCell: false,
     showLegend: true,
     showVectors: true,
@@ -862,6 +1216,8 @@ canvas#xm-canvas:active { cursor: grabbing; }
     scale: currentSample.scale || 1.0,
     bondScale: currentSample.bond_scale || DEFAULT_BOND_SCALE,
     wiggle: initialPresetCfg.wiggle ?? 1.0,
+    precise: Math.abs(initialPresetCfg.wiggle ?? 1.0) <= 1e-3,
+    savedWiggle: (initialPresetCfg.wiggle ?? 1.0) > 1e-3 ? (initialPresetCfg.wiggle ?? 1.0) : 1.0,
     supercell: [1, 1, 1],
   };
 
@@ -898,12 +1254,20 @@ canvas#xm-canvas:active { cursor: grabbing; }
   const sidebarEl = document.getElementById("xm-sidebar");
   const sidebarToggleBtn = document.getElementById("xm-sidebar-toggle");
   const sidebarCloseBtn = document.getElementById("xm-sidebar-close");
+  const sheetSnapBtn = document.getElementById("xm-sheet-snap");
+  const sheetHandleBtn = document.getElementById("xm-sheet-handle");
+  const viewsToggleBtn = document.getElementById("xm-views-toggle");
+  const viewButtonsEl = document.getElementById("xm-view-buttons");
+  const touchGuardBtn = document.getElementById("xm-touch-guard");
+  const touchReleaseBtn = document.getElementById("xm-touch-release");
   const backdropEl = document.getElementById("xm-drawer-backdrop");
   const canvasWrap = document.getElementById("xm-canvas-wrap");
   const canvas = document.getElementById("xm-canvas");
   const ctx = canvas.getContext("2d");
 
   let sidebarOpen = window.innerWidth > NARROW_BREAKPOINT;
+  let sheetSnap = sidebarOpen ? "half" : "collapsed";
+  let viewsPopoverOpen = false;
 
   function ensureAtomBuffers(n) {
     if (n <= atomCap) return;
@@ -1013,13 +1377,64 @@ canvas#xm-canvas:active { cursor: grabbing; }
     });
   }
 
-  function setSidebarOpen(open) {
-    sidebarOpen = Boolean(open);
+  function syncSheetSnapUI() {
+    shellEl.dataset.sheetSnap = sidebarOpen ? sheetSnap : "collapsed";
+    if (sheetSnapBtn) {
+      const isExpanded = sheetSnap === "expanded";
+      sheetSnapBtn.textContent = isExpanded ? "Half" : "Expand";
+      sheetSnapBtn.setAttribute(
+        "aria-label",
+        isExpanded ? "Snap controls sheet to half height" : "Expand controls sheet"
+      );
+    }
+  }
+
+  function setSheetSnap(nextSnap, manageFocus) {
+    if (nextSnap === "collapsed") {
+      sidebarOpen = false;
+      sheetSnap = "collapsed";
+    } else {
+      sidebarOpen = true;
+      sheetSnap = nextSnap === "expanded" ? "expanded" : "half";
+    }
     shellEl.classList.toggle("sidebar-collapsed", !sidebarOpen);
     sidebarToggleBtn.setAttribute("aria-expanded", sidebarOpen ? "true" : "false");
     sidebarToggleBtn.classList.toggle("active", sidebarOpen);
     sidebarEl.setAttribute("aria-hidden", sidebarOpen ? "false" : "true");
+    syncSheetSnapUI();
+    if (manageFocus && window.innerWidth <= NARROW_BREAKPOINT) {
+      if (sidebarOpen && sheetSnapBtn) {
+        sheetSnapBtn.focus();
+      } else if (!sidebarOpen && sidebarToggleBtn) {
+        sidebarToggleBtn.focus();
+      }
+    }
     scheduleResizeRedraw();
+  }
+
+  function setSidebarOpen(open, manageFocus) {
+    if (!open) {
+      setSheetSnap("collapsed", manageFocus);
+    } else {
+      setSheetSnap(sheetSnap === "expanded" ? "expanded" : "half", manageFocus);
+    }
+  }
+
+  function setViewsPopoverOpen(open, returnFocus) {
+    viewsPopoverOpen = Boolean(open) && window.innerWidth <= NARROW_BREAKPOINT;
+    if (viewButtonsEl) {
+      viewButtonsEl.classList.toggle("views-open", viewsPopoverOpen);
+    }
+    if (viewsToggleBtn) {
+      viewsToggleBtn.setAttribute("aria-expanded", viewsPopoverOpen ? "true" : "false");
+      viewsToggleBtn.classList.toggle("active", viewsPopoverOpen);
+    }
+    if (viewsPopoverOpen && viewButtonsEl) {
+      const firstBtn = viewButtonsEl.querySelector("button");
+      if (firstBtn) firstBtn.focus();
+    } else if (returnFocus && viewsToggleBtn && window.innerWidth <= NARROW_BREAKPOINT) {
+      viewsToggleBtn.focus();
+    }
   }
 
   function resolveInitialCellMode(val) {
@@ -1063,20 +1478,124 @@ canvas#xm-canvas:active { cursor: grabbing; }
   }
 
   function inv3x3(m) {
-    const a = m[0][0], b = m[0][1], c = m[0][2];
-    const d = m[1][0], e = m[1][1], f = m[1][2];
-    const g = m[2][0], h = m[2][1], i = m[2][2];
-    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
-    const D = -(b * i - c * h), E = a * i - c * g, F = -(a * h - b * g);
-    const G = b * f - c * e, H = -(a * f - c * d), I = a * e - b * d;
-    const det = a * A + b * B + c * C;
-    if (Math.abs(det) < 1e-12) return null;
-    const invDet = 1 / det;
-    return [
-      [A * invDet, D * invDet, G * invDet],
-      [B * invDet, E * invDet, H * invDet],
-      [C * invDet, F * invDet, I * invDet],
+    const a = [
+      [m[0][0], m[0][1], m[0][2], 1, 0, 0],
+      [m[1][0], m[1][1], m[1][2], 0, 1, 0],
+      [m[2][0], m[2][1], m[2][2], 0, 0, 1],
     ];
+    for (let col = 0; col < 3; col++) {
+      let piv = col;
+      let maxAbs = Math.abs(a[col][col]);
+      for (let r = col + 1; r < 3; r++) {
+        const v = Math.abs(a[r][col]);
+        if (v > maxAbs) { maxAbs = v; piv = r; }
+      }
+      if (maxAbs < 1e-12) return null;
+      if (piv !== col) { const tmp = a[col]; a[col] = a[piv]; a[piv] = tmp; }
+      for (let r = col + 1; r < 3; r++) {
+        const f = a[r][col] / a[col][col];
+        a[r][col] = 0;
+        for (let c = col + 1; c < 6; c++) a[r][c] -= f * a[col][c];
+      }
+    }
+    const inv = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let rhs = 0; rhs < 3; rhs++) {
+      for (let r = 2; r >= 0; r--) {
+        let s = a[r][3 + rhs];
+        for (let c = r + 1; c < 3; c++) s -= a[r][c] * inv[c][rhs];
+        inv[r][rhs] = s / a[r][r];
+      }
+    }
+    return inv;
+  }
+
+  function pyMod1(x) {
+    const r = x - Math.floor(x);
+    return r >= 1.0 || r < 0.0 ? 0.0 : r;
+  }
+
+  function bestFractionalShiftJS(fracs, activeAxes) {
+    const shift = [0, 0, 0];
+    if (!fracs.length) return shift;
+    for (const ax of activeAxes) {
+      const fs = fracs.map((f) => pyMod1(f[ax])).sort((u, v) => u - v);
+      let bestIdx = 0;
+      let bestGap = -Infinity;
+      for (let k = 0; k < fs.length; k++) {
+        const next = k + 1 < fs.length ? fs[k + 1] : fs[0] + 1.0;
+        const gap = next - fs[k];
+        if (gap > bestGap) {
+          bestGap = gap;
+          bestIdx = k;
+        }
+      }
+      shift[ax] = -pyMod1(fs[bestIdx] + 0.5 * bestGap);
+    }
+    return shift;
+  }
+
+  function centerInCellWithShiftJS(positions, cell, pbc) {
+    if (!cell || !pbc || !(pbc[0] || pbc[1] || pbc[2]) || !positions.length) {
+      return { positions: positions.map((p) => p.slice()), shift: [0, 0, 0], activeAxes: [], inv: null };
+    }
+    const inv = inv3x3(cell);
+    if (!inv) {
+      return { positions: positions.map((p) => p.slice()), shift: [0, 0, 0], activeAxes: [], inv: null };
+    }
+    const tol = 1e-9;
+    const wrappedPos = positions.map((p) => {
+      const f = matVec3T(inv, p);
+      for (let ax = 0; ax < 3; ax++) {
+        if (pbc[ax]) {
+          let w = pyMod1(f[ax]);
+          if (Math.abs(w - 1.0) <= tol || Math.abs(w) <= tol) w = 0.0;
+          f[ax] = w;
+        }
+      }
+      return matVec3T(cell, f);
+    });
+    const activeAxes = [0, 1, 2].filter((ax) => Boolean(pbc[ax]));
+    if (!activeAxes.length) {
+      return { positions: wrappedPos, shift: [0, 0, 0], activeAxes: [], inv };
+    }
+    const fracs = wrappedPos.map((p) => matVec3T(inv, p));
+    const shift = bestFractionalShiftJS(fracs, activeAxes);
+    for (const ax of activeAxes) {
+      for (let i = 0; i < fracs.length; i++) {
+        let s = pyMod1(fracs[i][ax] + shift[ax]);
+        if (Math.abs(s - 1.0) <= tol) s = 0.0;
+        fracs[i][ax] = s;
+      }
+    }
+    return { positions: fracs.map((f) => matVec3T(cell, f)), shift, activeAxes, inv };
+  }
+
+  function centerInCellJS(positions, cell, pbc) {
+    return centerInCellWithShiftJS(positions, cell, pbc).positions;
+  }
+
+  function formatFormulaJS(counts) {
+    const keys = Object.keys(counts).filter((k) => counts[k] > 0);
+    if (!keys.length) return "";
+    let ordered;
+    if (Object.prototype.hasOwnProperty.call(counts, "C") && counts.C > 0) {
+      ordered = ["C"];
+      if (Object.prototype.hasOwnProperty.call(counts, "H") && counts.H > 0) {
+        ordered.push("H");
+      }
+      const rest = keys.filter((k) => k !== "C" && k !== "H").sort();
+      ordered.push(...rest);
+    } else {
+      ordered = keys.slice().sort((a, b) => {
+        const recA = ELEM_TABLE[a];
+        const recB = ELEM_TABLE[b];
+        const enA = recA && typeof recA.en === "number" ? recA.en : 99.0;
+        const enB = recB && typeof recB.en === "number" ? recB.en : 99.0;
+        if (Math.abs(enA - enB) > 1e-6) return enA - enB;
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
+    }
+    return ordered.map((s) => (counts[s] > 1 ? `${s}${counts[s]}` : s)).join("");
   }
 
   function matVec3T(m, v) {
@@ -1461,35 +1980,15 @@ canvas#xm-canvas:active { cursor: grabbing; }
       : null;
 
     let rawPos = baseData.positions.map((p) => p.slice());
-    const wrapFrac = (val) => {
-      let w = ((val % 1) + 1) % 1;
-      if (w < 1e-9 || 1 - w < 1e-9) w = 0;
-      return w;
-    };
+    let centerInfo = null;
     if (hasCell && state.centerInCell) {
-      const inv = inv3x3(baseData.cell);
-      if (inv) {
-        const fracs = rawPos.map((p) => {
-          const f = matVec3T(inv, p);
-          return baseData.pbc.map((per, ax) => (per ? wrapFrac(f[ax]) : f[ax]));
-        });
-        const mean = [0, 1, 2].map((ax) => {
-          if (!baseData.pbc[ax]) return 0;
-          let sum = 0;
-          for (const f of fracs) sum += f[ax];
-          return sum / Math.max(fracs.length, 1);
-        });
-        rawPos = fracs.map((f) => {
-          const shifted = f.map((val, ax) =>
-            baseData.pbc[ax] ? wrapFrac(val + (0.5 - mean[ax])) : val
-          );
-          return matVec3T(baseData.cell, shifted);
-        });
-      }
+      centerInfo = centerInCellWithShiftJS(rawPos, baseData.cell, baseData.pbc);
+      rawPos = centerInfo.positions;
     }
 
     const symbols = [];
     const positions = [];
+    const siteMeta = [];
     if (hasCell && (na > 1 || nb > 1 || nc > 1)) {
       for (let ia = 0; ia < na; ia++) {
         for (let ib = 0; ib < nb; ib++) {
@@ -1506,6 +2005,11 @@ canvas#xm-canvas:active { cursor: grabbing; }
                 rawPos[k][1] + shift[1],
                 rawPos[k][2] + shift[2],
               ]);
+              siteMeta.push({
+                canonicalSiteIndex: k,
+                supercellIJK: [ia, ib, ic],
+                isBoundaryGhost: false,
+              });
             }
           }
         }
@@ -1514,6 +2018,11 @@ canvas#xm-canvas:active { cursor: grabbing; }
       for (let k = 0; k < baseData.symbols.length; k++) {
         symbols.push(baseData.symbols[k]);
         positions.push(rawPos[k]);
+        siteMeta.push({
+          canonicalSiteIndex: k,
+          supercellIJK: [0, 0, 0],
+          isBoundaryGhost: false,
+        });
       }
     }
 
@@ -1524,11 +2033,13 @@ canvas#xm-canvas:active { cursor: grabbing; }
         const tol = 1e-3;
         const bSyms = [];
         const bPos = [];
+        const bMeta = [];
         for (let k = 0; k < symbols.length; k++) {
+          const srcMeta = siteMeta[k];
           const f = matVec3T(invCell, positions[k]).map((val, ax) => {
             if (!baseData.pbc[ax]) return val;
-            let w = ((val % 1) + 1) % 1;
-            if (Math.abs(w - 1) <= tol) w = 0;
+            let w = pyMod1(val);
+            if (Math.abs(w - 1) <= tol || Math.abs(w) <= tol) w = 0;
             return w;
           });
           const opts = [0, 1, 2].map((ax) =>
@@ -1537,8 +2048,17 @@ canvas#xm-canvas:active { cursor: grabbing; }
           for (const fx of opts[0]) {
             for (const fy of opts[1]) {
               for (const fz of opts[2]) {
+                const isGhost =
+                  (baseData.pbc[0] && f[0] <= tol && fx === 1) ||
+                  (baseData.pbc[1] && f[1] <= tol && fy === 1) ||
+                  (baseData.pbc[2] && f[2] <= tol && fz === 1);
                 bSyms.push(symbols[k]);
                 bPos.push(matVec3T(cell, [fx, fy, fz]));
+                bMeta.push({
+                  canonicalSiteIndex: srcMeta.canonicalSiteIndex,
+                  supercellIJK: srcMeta.supercellIJK,
+                  isBoundaryGhost: isGhost,
+                });
               }
             }
           }
@@ -1547,9 +2067,11 @@ canvas#xm-canvas:active { cursor: grabbing; }
           addedBoundary = true;
           symbols.length = 0;
           positions.length = 0;
+          siteMeta.length = 0;
           for (let k = 0; k < bSyms.length; k++) {
             symbols.push(bSyms[k]);
             positions.push(bPos[k]);
+            siteMeta.push(bMeta[k]);
           }
         }
       }
@@ -1572,31 +2094,92 @@ canvas#xm-canvas:active { cursor: grabbing; }
 
     const hbonds = state.showHbonds ? inferHBondsJS(symbols, positions) : [];
 
-    let polyhedra = [];
-    if (na === 1 && nb === 1 && nc === 1 && baseData.polyhedra) {
-      polyhedra = baseData.polyhedra;
+    const polyhedra = [];
+    if (baseData.polyhedra && baseData.polyhedra.length) {
+      const tileA = hasCell ? na : 1;
+      const tileB = hasCell ? nb : 1;
+      const tileC = hasCell ? nc : 1;
+      for (const poly of baseData.polyhedra) {
+        let delta = [0, 0, 0];
+        if (hasCell && state.centerInCell && centerInfo && centerInfo.inv && poly.vertices.length) {
+          const c0 = [0, 0, 0];
+          for (const v of poly.vertices) {
+            c0[0] += v[0]; c0[1] += v[1]; c0[2] += v[2];
+          }
+          c0[0] /= poly.vertices.length;
+          c0[1] /= poly.vertices.length;
+          c0[2] /= poly.vertices.length;
+          const fc = matVec3T(centerInfo.inv, c0);
+          for (let ax = 0; ax < 3; ax++) {
+            if (baseData.pbc[ax]) {
+              let w = pyMod1(fc[ax]);
+              if (Math.abs(w - 1.0) <= 1e-9 || Math.abs(w) <= 1e-9) w = 0.0;
+              w = pyMod1(w + centerInfo.shift[ax]);
+              if (Math.abs(w - 1.0) <= 1e-9) w = 0.0;
+              fc[ax] = w;
+            }
+          }
+          const c1 = matVec3T(baseData.cell, fc);
+          delta = [c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]];
+        }
+        for (let ia = 0; ia < tileA; ia++) {
+          for (let ib = 0; ib < tileB; ib++) {
+            for (let ic = 0; ic < tileC; ic++) {
+              const tShift = hasCell
+                ? [
+                    delta[0] + ia * baseData.cell[0][0] + ib * baseData.cell[1][0] + ic * baseData.cell[2][0],
+                    delta[1] + ia * baseData.cell[0][1] + ib * baseData.cell[1][1] + ic * baseData.cell[2][1],
+                    delta[2] + ia * baseData.cell[0][2] + ib * baseData.cell[1][2] + ic * baseData.cell[2][2],
+                  ]
+                : delta;
+              polyhedra.push({
+                center_symbol: poly.center_symbol,
+                vertices: poly.vertices.map((v) => [
+                  v[0] + tShift[0],
+                  v[1] + tShift[1],
+                  v[2] + tShift[2],
+                ]),
+                faces: poly.faces,
+              });
+            }
+          }
+        }
+      }
     }
-    const vectors = (na === 1 && nb === 1 && nc === 1 && !addedBoundary && baseData.vectors)
-      ? baseData.vectors : null;
+
+    let vectors = null;
+    if (baseData.vectors && baseData.vectors.length === baseData.symbols.length) {
+      vectors = siteMeta.map((m) =>
+        m.isBoundaryGhost ? [0, 0, 0] : baseData.vectors[m.canonicalSiteIndex]
+      );
+    }
     const isosurfaces = (na === 1 && nb === 1 && nc === 1 && baseData.isosurfaces)
       ? resolveActiveIsosurfaces() : [];
 
     const nAtoms = symbols.length;
     const posFlat = new Float32Array(nAtoms * 3);
-    const counts = {};
+    const canonicalCounts = {};
+    const seenUnique = new Set();
     const uniqueSyms = [];
+    let nCanonicalSites = 0;
+    let nBoundaryGhosts = 0;
     for (let i = 0; i < nAtoms; i++) {
       posFlat[3 * i] = positions[i][0];
       posFlat[3 * i + 1] = positions[i][1];
       posFlat[3 * i + 2] = positions[i][2];
       const s = symbols[i];
-      if (!counts[s]) uniqueSyms.push(s);
-      counts[s] = (counts[s] || 0) + 1;
+      if (!seenUnique.has(s)) {
+        seenUnique.add(s);
+        uniqueSyms.push(s);
+      }
+      if (siteMeta[i] && siteMeta[i].isBoundaryGhost) {
+        nBoundaryGhosts++;
+      } else {
+        nCanonicalSites++;
+        canonicalCounts[s] = (canonicalCounts[s] || 0) + 1;
+      }
     }
-    const formula = Object.keys(counts)
-      .sort()
-      .map((s) => (counts[s] > 1 ? `${s}${counts[s]}` : s))
-      .join("");
+    const formula = formatFormulaJS(canonicalCounts);
 
     const nBonds = bonds.length;
     const bondI = new Int32Array(nBonds);
@@ -1615,6 +2198,9 @@ canvas#xm-canvas:active { cursor: grabbing; }
 
     cachedScene = {
       symbols,
+      siteMeta,
+      nCanonicalSites,
+      nBoundaryGhosts,
       uniqueSyms,
       formula,
       positions,
@@ -2219,10 +2805,10 @@ canvas#xm-canvas:active { cursor: grabbing; }
   }
 
   function renderFrame() {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const rect = canvasWrap.getBoundingClientRect();
-    const width = Math.max(rect.width, 240);
-    const height = Math.max(rect.height, 300);
+    const width = Math.max(rect.width, 120);
+    const height = Math.max(rect.height, 120);
     const targetW = Math.round(width * dpr);
     const targetH = Math.round(height * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -2675,8 +3261,8 @@ canvas#xm-canvas:active { cursor: grabbing; }
     if (state.showLegend) {
       drawInlineLegend(uniqueSyms, width, height - 18, ink);
     }
-    updateLodBadge(isLargeSystem, lodActive, nAtoms, nBonds, dark);
-    updateMetaUI(uniqueSyms, formula, nAtoms, cell, lodActive);
+    updateLodBadge(isLargeSystem, lodActive, scene.nCanonicalSites, nBonds, dark);
+    updateMetaUI(uniqueSyms, formula, scene.nCanonicalSites, scene.nBoundaryGhosts, cell, lodActive);
   }
 
   function updateLodBadge(isLargeSystem, lodActive, nAtoms, nBonds, dark) {
@@ -3006,6 +3592,7 @@ canvas#xm-canvas:active { cursor: grabbing; }
       const inp = document.createElement("input");
       inp.type = "color";
       inp.value = elementColor(sym);
+      inp.setAttribute("aria-label", `Custom color for ${sym}`);
       inp.addEventListener("input", () => {
         state.customColors[sym] = inp.value.toUpperCase();
         renderFrame();
@@ -3056,8 +3643,10 @@ canvas#xm-canvas:active { cursor: grabbing; }
     const hasSc = na > 1 || nb > 1 || nc > 1;
     const customAtomScale = Math.abs(state.scale - 1.0) > 1e-3;
     const customBondScale = Math.abs(state.bondScale - DEFAULT_BOND_SCALE) > 1e-3;
+    const isPrecise = Boolean(state.precise) || Math.abs(state.wiggle) <= 1e-3;
 
     const needsStyleCtx =
+      isPrecise ||
       bgNorm !== presetBg ||
       Math.abs(state.wiggle - presetWiggle) > 0.01 ||
       (!hasIso && customAtomScale);
@@ -3209,7 +3798,9 @@ canvas#xm-canvas:active { cursor: grabbing; }
     const outLines = ["import xkcd_matchem as xm", "", ...prepLines, camCall];
     if (needsStyleCtx) {
       const ctxArgs = [JSON.stringify(state.preset)];
-      if (Math.abs(state.wiggle - presetWiggle) > 0.01) {
+      if (isPrecise) {
+        ctxArgs.push("precise=True");
+      } else if (Math.abs(state.wiggle - presetWiggle) > 0.01) {
         ctxArgs.push(`scale=${state.wiggle.toFixed(2)}`);
       }
       if (bgNorm !== presetBg) {
@@ -3258,9 +3849,11 @@ canvas#xm-canvas:active { cursor: grabbing; }
     });
   }
 
-  function updateMetaUI(uniqueSyms, formula, nAtoms, cell, lodActive) {
-    document.getElementById("xm-camera-readout").textContent =
-      `az=${state.azimuth.toFixed(1)} deg | el=${state.elevation.toFixed(1)} deg | zoom=${state.zoom.toFixed(2)} | R: reset`;
+  function updateMetaUI(uniqueSyms, formula, nCanonicalSites, nBoundaryGhosts, cell, lodActive) {
+    const compactHint = window.innerWidth <= 560;
+    document.getElementById("xm-camera-readout").textContent = compactHint
+      ? `az=${state.azimuth.toFixed(0)}° el=${state.elevation.toFixed(0)}° ×${state.zoom.toFixed(2)}`
+      : `az=${state.azimuth.toFixed(1)} deg | el=${state.elevation.toFixed(1)} deg | zoom=${state.zoom.toFixed(2)} | R: reset`;
     if (lodActive) return;
 
     document.getElementById("xm-struct-title").textContent = currentSample.name || formula || "xkcd-matchem";
@@ -3275,9 +3868,14 @@ canvas#xm-canvas:active { cursor: grabbing; }
         catEl.style.display = "none";
       }
     }
+    const siteLabel = cell
+      ? (nBoundaryGhosts > 0
+          ? `${nCanonicalSites} sites (+${nBoundaryGhosts} boundary)`
+          : `${nCanonicalSites} sites`)
+      : `${nCanonicalSites} atoms`;
     const metaParts = [
       formula,
-      `${nAtoms} atoms`,
+      siteLabel,
       cell ? "Periodic" : "Molecule",
     ];
     if (baseData.isosurfaces && baseData.isosurfaces.length) {
@@ -3743,23 +4341,214 @@ canvas#xm-canvas:active { cursor: grabbing; }
     };
   }
 
+  function cellFromLengthsAnglesJS(a, b, c, alRad, beRad, gaRad) {
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || a <= 0 || b <= 0 || c <= 0) {
+      return null;
+    }
+    const sinGa = Math.max(Math.sin(gaRad), 1e-12);
+    const cx = c * Math.cos(beRad);
+    const cy = (c * (Math.cos(alRad) - Math.cos(beRad) * Math.cos(gaRad))) / sinGa;
+    const cz = Math.sqrt(Math.max(0, c * c - cx * cx - cy * cy));
+    return [[a, 0, 0], [b * Math.cos(gaRad), b * sinGa, 0], [cx, cy, cz]];
+  }
+
+  function isDummyBoxMoleculeJS(syms, pos, cell, pbc, bonds) {
+    if (!cell || !syms.length) return false;
+    const inv = inv3x3(cell);
+    const hasPbc = Boolean(pbc && (pbc[0] || pbc[1] || pbc[2]));
+    if (!inv || !hasPbc) return true;
+    const lens = [norm3(cell[0]), norm3(cell[1]), norm3(cell[2])];
+    if (
+      syms.length > 1 &&
+      Math.abs(lens[0] - 1.0) < 1e-3 &&
+      Math.abs(lens[1] - 1.0) < 1e-3 &&
+      Math.abs(lens[2] - 1.0) < 1e-3
+    ) {
+      return true;
+    }
+    if (bonds && bonds.some((b) => b[3][0] !== 0 || b[3][1] !== 0 || b[3][2] !== 0)) {
+      return false;
+    }
+    if (lens[0] < 10.0 || lens[1] < 10.0 || lens[2] < 10.0) return false;
+    const minF = [Infinity, Infinity, Infinity];
+    const maxF = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < pos.length; i++) {
+      const f = matVec3T(inv, pos[i]);
+      for (let ax = 0; ax < 3; ax++) {
+        if (f[ax] < minF[ax]) minF[ax] = f[ax];
+        if (f[ax] > maxF[ax]) maxF[ax] = f[ax];
+      }
+    }
+    if (maxF[0] - minF[0] >= 0.60 || maxF[1] - minF[1] >= 0.60 || maxF[2] - minF[2] >= 0.60) {
+      return false;
+    }
+    const pbcBonds = inferBondsJS(syms, pos, cell, [true, true, true], DEFAULT_BOND_SCALE);
+    return pbcBonds.length > 0 && pbcBonds.every((b) => b[3][0] === 0 && b[3][1] === 0 && b[3][2] === 0);
+  }
+
+  function parsePDBElementSymbolJS(line) {
+    const elemCol = line.length >= 78 ? line.slice(76, 78).trim() : "";
+    if (elemCol) {
+      const cand = elemCol[0].toUpperCase() + elemCol.slice(1).toLowerCase();
+      if (ELEM_TABLE[cand] || /^[A-Z][a-z]?$/.test(cand)) return cand;
+    }
+    const atomField = line.slice(12, 16);
+    const cleaned = atomField.replace(/[^A-Za-z]/g, "");
+    if (!cleaned) return "C";
+    if (!atomField.startsWith(" ") && cleaned.length >= 2) {
+      const cand2 = cleaned[0].toUpperCase() + cleaned[1].toLowerCase();
+      if (ELEM_TABLE[cand2]) return cand2;
+    }
+    return cleaned[0].toUpperCase();
+  }
+
+  function parsePDBUploaded(name, lines) {
+    const syms = [];
+    const pos = [];
+    const serialToIdx = new Map();
+    const dirCounts = new Map();
+    let cell = null;
+    let pbc = [false, false, false];
+    let inFirstModel = true;
+
+    for (const l of lines) {
+      if (l.startsWith("CRYST1") && l.length >= 33) {
+        const a = parseFloat(l.slice(6, 15));
+        const b = parseFloat(l.slice(15, 24));
+        const c = parseFloat(l.slice(24, 33));
+        const al = ((parseFloat(l.slice(33, 40)) || 90) * Math.PI) / 180;
+        const be = ((parseFloat(l.slice(40, 47)) || 90) * Math.PI) / 180;
+        const ga = ((parseFloat(l.slice(47, 54)) || 90) * Math.PI) / 180;
+        const parsedCell = cellFromLengthsAnglesJS(a, b, c, al, be, ga);
+        if (parsedCell) {
+          cell = parsedCell;
+          pbc = [true, true, true];
+        }
+      } else if (l.startsWith("ENDMDL")) {
+        inFirstModel = false;
+      } else if (inFirstModel && (l.startsWith("ATOM  ") || l.startsWith("HETATM")) && l.length >= 54) {
+        const altLoc = l.length > 16 ? l[16] : " ";
+        if (altLoc !== " " && altLoc !== "A" && altLoc !== "1") continue;
+        const x = parseFloat(l.slice(30, 38));
+        const y = parseFloat(l.slice(38, 46));
+        const z = parseFloat(l.slice(46, 54));
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+        const idx = syms.length;
+        pos.push([x, y, z]);
+        syms.push(parsePDBElementSymbolJS(l));
+        const ser = parseInt(l.slice(6, 11).trim(), 10);
+        if (Number.isInteger(ser)) serialToIdx.set(ser, idx);
+      } else if (l.startsWith("CONECT") && l.length >= 16) {
+        const srcSer = parseInt(l.slice(6, 11).trim(), 10);
+        if (!serialToIdx.has(srcSer)) continue;
+        const u = serialToIdx.get(srcSer);
+        for (let off = 11; off <= 26; off += 5) {
+          if (l.length < off + 1) break;
+          const slot = l.slice(off, Math.min(l.length, off + 5)).trim();
+          if (!slot) continue;
+          const dstSer = parseInt(slot, 10);
+          if (!serialToIdx.has(dstSer)) continue;
+          const v = serialToIdx.get(dstSer);
+          if (u === v) continue;
+          const dKey = `${u}:${v}`;
+          dirCounts.set(dKey, (dirCounts.get(dKey) || 0) + 1);
+        }
+      }
+    }
+
+    const bonds = [];
+    const seenPairs = new Set();
+    const deg = new Int32Array(syms.length);
+    for (const key of dirCounts.keys()) {
+      const [uStr, vStr] = key.split(":");
+      const u = Number(uStr), v = Number(vStr);
+      const i = Math.min(u, v), j = Math.max(u, v);
+      const pKey = `${i}:${j}`;
+      if (seenPairs.has(pKey)) continue;
+      seenPairs.add(pKey);
+      const mult = Math.max(dirCounts.get(`${i}:${j}`) || 0, dirCounts.get(`${j}:${i}`) || 0);
+      bonds.push([i, j, Math.min(3.0, Math.max(1.0, mult)), [0, 0, 0]]);
+      deg[i]++;
+      deg[j]++;
+    }
+    for (const b of bonds) {
+      if (b[2] !== 1.0) continue;
+      const si = syms[b[0]], sj = syms[b[1]];
+      const isCO = (si === "C" && sj === "O" && deg[b[1]] === 1) || (sj === "C" && si === "O" && deg[b[0]] === 1);
+      if (isCO) {
+        const pi = pos[b[0]], pj = pos[b[1]];
+        const d = Math.hypot(pj[0] - pi[0], pj[1] - pi[1], pj[2] - pi[2]);
+        if (d < 1.29) b[2] = 2.0;
+      }
+    }
+
+    const dummyBox = isDummyBoxMoleculeJS(syms, pos, cell, pbc, bonds);
+    if (dummyBox) {
+      cell = null;
+      pbc = [false, false, false];
+    }
+    const isPeriodic = Boolean(cell && (pbc[0] || pbc[1] || pbc[2]));
+    return {
+      name,
+      source_sample: name,
+      symbols: syms,
+      positions: pos,
+      cell,
+      pbc,
+      show_cell: isPeriodic,
+      boundary_atoms: isPeriodic,
+      bonds,
+      perf: {
+        atomCount: syms.length,
+        bondCount: bonds.length,
+        largeSystem: syms.length >= LARGE_SYSTEM_THRESHOLD,
+        autoLod: syms.length >= 500,
+      },
+    };
+  }
+
   function parseUploadedFile(name, text) {
     const low = name.toLowerCase();
     const lines = text.replace(/\r/g, "").split("\n");
-    if (low.endsWith(".xyz")) {
+    if (low.endsWith(".xyz") || low.endsWith(".extxyz")) {
       const n = parseInt(lines[0].trim(), 10);
+      const comment = lines[1] || "";
+      let cell = null;
+      let pbc = [false, false, false];
+      const latMatch = comment.match(/Lattice="([^"]+)"/i);
+      if (latMatch) {
+        const nums = latMatch[1].trim().split(/\s+/).map(Number);
+        if (nums.length === 9 && nums.every(Number.isFinite)) {
+          cell = [nums.slice(0, 3), nums.slice(3, 6), nums.slice(6, 9)];
+          pbc = [true, true, true];
+        }
+      }
+      const pbcMatch = comment.match(/pbc="([^"]+)"/i);
+      if (pbcMatch) {
+        const flags = pbcMatch[1].trim().split(/\s+/);
+        if (flags.length === 3) {
+          pbc = flags.map((f) => /^(t|true|1)$/i.test(f));
+        }
+      }
       const syms = [], pos = [];
       for (let i = 2; i < 2 + n && i < lines.length; i++) {
         const p = lines[i].trim().split(/\s+/);
         if (p.length >= 4) { syms.push(p[0]); pos.push([+p[1], +p[2], +p[3]]); }
       }
+      if (isDummyBoxMoleculeJS(syms, pos, cell, pbc, [])) {
+        cell = null;
+        pbc = [false, false, false];
+      }
+      const isPeriodic = Boolean(cell && (pbc[0] || pbc[1] || pbc[2]));
       return {
         name,
         source_sample: name,
         symbols: syms,
         positions: pos,
-        cell: null,
-        pbc: [false, false, false],
+        cell,
+        pbc,
+        show_cell: isPeriodic,
+        boundary_atoms: isPeriodic,
         bonds: [],
         perf: { atomCount: syms.length, largeSystem: syms.length >= LARGE_SYSTEM_THRESHOLD, autoLod: syms.length >= 500 },
       };
@@ -3821,74 +4610,259 @@ canvas#xm-canvas:active { cursor: grabbing; }
       };
     }
     if (low.endsWith(".pdb")) {
-      const syms = [], pos = [];
-      for (const l of lines) {
-        if (l.startsWith("ATOM") || l.startsWith("HETATM")) {
-          pos.push([parseFloat(l.slice(30, 38)), parseFloat(l.slice(38, 46)), parseFloat(l.slice(46, 54))]);
-          const el = l.slice(76, 78).trim() || l.slice(12, 16).trim().replace(/[^A-Za-z]/g, "").slice(0, 1);
-          syms.push(el);
-        }
-      }
-      return {
-        name,
-        source_sample: name,
-        symbols: syms,
-        positions: pos,
-        cell: null,
-        pbc: [false, false, false],
-        bonds: [],
-        perf: { atomCount: syms.length, largeSystem: syms.length >= LARGE_SYSTEM_THRESHOLD, autoLod: syms.length >= 500 },
-      };
+      return parsePDBUploaded(name, lines);
     }
     if (low.endsWith(".cif")) {
       return parseCifUploaded(name, text);
     }
-    throw new Error("Supported browser formats: .xyz, .poscar/.vasp, .cif, .sdf/.mol, .pdb");
+    throw new Error("Supported browser formats: .xyz/.extxyz, .poscar/.vasp, .cif, .sdf/.mol, .pdb");
   }
 
-  // Responsive sidebar drawer wiring
+  // Host Sphinx / PyData dark-theme UI chrome sync + postMessage bridge
+  function applyUiTheme(themeVal) {
+    if (!themeVal) return;
+    const norm = String(themeVal).trim().toLowerCase();
+    if (norm.includes("dark")) {
+      document.documentElement.dataset.uiTheme = "dark";
+    } else if (norm.includes("light")) {
+      document.documentElement.dataset.uiTheme = "light";
+    }
+  }
+
+  function syncParentDocTheme() {
+    try {
+      if (window.self !== window.top && window.parent && window.parent.document) {
+        const pRoot = window.parent.document.documentElement;
+        const pBody = window.parent.document.body;
+        const attr =
+          pRoot.getAttribute("data-theme") ||
+          pRoot.getAttribute("data-bs-theme") ||
+          pRoot.getAttribute("data-mode") ||
+          (pBody && (pBody.getAttribute("data-theme") || pBody.getAttribute("data-mode")));
+        if (attr) applyUiTheme(attr);
+        return pRoot;
+      }
+    } catch (_) {
+      // Cross-origin parent frames use postMessage below.
+    }
+    return null;
+  }
+
+  const urlThemeParam = (() => {
+    try { return new URLSearchParams(window.location.search || "").get("theme"); }
+    catch (_) { return null; }
+  })();
+  if (urlThemeParam) applyUiTheme(urlThemeParam);
+
+  const parentRootEl = syncParentDocTheme();
+  if (parentRootEl && typeof MutationObserver !== "undefined") {
+    const parentThemeObserver = new MutationObserver(() => syncParentDocTheme());
+    parentThemeObserver.observe(parentRootEl, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-bs-theme", "data-mode", "class"],
+    });
+  }
+  window.addEventListener("message", (ev) => {
+    const d = ev && ev.data;
+    if (!d) return;
+    if (typeof d === "string" && d.startsWith("xm-theme:")) {
+      applyUiTheme(d.slice("xm-theme:".length));
+      return;
+    }
+    if (typeof d === "object") {
+      if (
+        d.type === "xm-theme" ||
+        d.type === "pydata-theme" ||
+        d.type === "theme" ||
+        typeof d.theme === "string" ||
+        typeof d.mode === "string"
+      ) {
+        applyUiTheme(d.theme || d.mode || d.value);
+      }
+    }
+  });
+  try {
+    if (window.self !== window.top && window.parent) {
+      window.parent.postMessage({ type: "xm-studio-ready" }, "*");
+    }
+  } catch (_) {
+    // Ignore cross-origin frame handshake errors.
+  }
+
+  // Responsive sidebar / bottom-sheet & mobile Views popover wiring
   sidebarToggleBtn.addEventListener("click", () => {
-    setSidebarOpen(!sidebarOpen);
+    setViewsPopoverOpen(false, false);
+    setSidebarOpen(!sidebarOpen, true);
   });
   if (sidebarCloseBtn) {
     sidebarCloseBtn.addEventListener("click", () => {
-      setSidebarOpen(false);
+      setSidebarOpen(false, true);
+    });
+  }
+  if (sheetSnapBtn) {
+    sheetSnapBtn.addEventListener("click", () => {
+      setSheetSnap(sheetSnap === "expanded" ? "half" : "expanded", false);
     });
   }
   if (backdropEl) {
     backdropEl.addEventListener("click", () => {
-      setSidebarOpen(false);
+      if (sheetSnap === "expanded" && window.innerWidth <= NARROW_BREAKPOINT) {
+        setSheetSnap("half", false);
+      } else {
+        setSidebarOpen(false, true);
+      }
     });
   }
+  if (sheetHandleBtn) {
+    let sheetDragStartY = null;
+    let sheetDragStartH = 0;
+    let sheetMoved = false;
+    sheetHandleBtn.addEventListener("pointerdown", (e) => {
+      if (window.innerWidth > NARROW_BREAKPOINT) return;
+      sheetDragStartY = e.clientY;
+      sheetDragStartH = sidebarEl.getBoundingClientRect().height;
+      sheetMoved = false;
+      sheetHandleBtn.setPointerCapture(e.pointerId);
+    });
+    sheetHandleBtn.addEventListener("pointermove", (e) => {
+      if (sheetDragStartY === null) return;
+      const dy = e.clientY - sheetDragStartY;
+      if (Math.abs(dy) > 6) sheetMoved = true;
+    });
+    const finishSheetDrag = (e) => {
+      if (sheetDragStartY === null) return;
+      const dy = e.clientY - sheetDragStartY;
+      const vh = Math.max(window.innerHeight || 568, 320);
+      const nextRatio = (sheetDragStartH - dy) / vh;
+      sheetDragStartY = null;
+      if (!sheetMoved) {
+        setSheetSnap(sheetSnap === "expanded" ? "half" : "expanded", false);
+      } else if (nextRatio < 0.24) {
+        setSheetSnap("collapsed", true);
+      } else if (nextRatio >= 0.60) {
+        setSheetSnap("expanded", false);
+      } else {
+        setSheetSnap("half", false);
+      }
+    };
+    sheetHandleBtn.addEventListener("pointerup", finishSheetDrag);
+    sheetHandleBtn.addEventListener("pointercancel", () => { sheetDragStartY = null; });
+  }
+  if (viewsToggleBtn) {
+    viewsToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setViewsPopoverOpen(!viewsPopoverOpen, !viewsPopoverOpen ? false : true);
+    });
+  }
+  document.addEventListener("click", (e) => {
+    if (!viewsPopoverOpen) return;
+    if (
+      viewButtonsEl &&
+      !viewButtonsEl.contains(e.target) &&
+      viewsToggleBtn &&
+      !viewsToggleBtn.contains(e.target)
+    ) {
+      setViewsPopoverOpen(false, false);
+    }
+  });
   sidebarEl.addEventListener("transitionend", scheduleResizeRedraw);
 
-  // Pointer orbit & wheel zoom with automatic LOD settle
+  // Cooperative embedded-iframe touch guard + 2-finger pinch-zoom + pointer orbit
+  const isEmbeddedIframe = (() => {
+    try { return window.self !== window.top; } catch (_) { return true; }
+  })();
+  const isCoarsePointerDevice = () => Boolean(
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+    navigator.maxTouchPoints > 0
+  );
+  let iframeTouchActive = !(isEmbeddedIframe && isCoarsePointerDevice());
+
+  function syncIframeTouchGuardUI() {
+    const needsGuard = isEmbeddedIframe && isCoarsePointerDevice();
+    if (!needsGuard) {
+      canvas.style.touchAction = "none";
+      if (touchGuardBtn) touchGuardBtn.style.display = "none";
+      if (touchReleaseBtn) touchReleaseBtn.style.display = "none";
+      return;
+    }
+    canvas.style.touchAction = iframeTouchActive ? "none" : "pan-y pinch-zoom";
+    if (touchGuardBtn) {
+      touchGuardBtn.style.display = iframeTouchActive ? "none" : "inline-flex";
+    }
+    if (touchReleaseBtn) {
+      touchReleaseBtn.style.display = iframeTouchActive ? "inline-flex" : "none";
+    }
+  }
+  if (touchGuardBtn) {
+    touchGuardBtn.addEventListener("click", () => {
+      iframeTouchActive = true;
+      syncIframeTouchGuardUI();
+      canvas.focus({ preventScroll: true });
+    });
+  }
+  if (touchReleaseBtn) {
+    touchReleaseBtn.addEventListener("click", () => {
+      iframeTouchActive = false;
+      syncIframeTouchGuardUI();
+    });
+  }
+  syncIframeTouchGuardUI();
+
   let dragging = false, lastX = 0, lastY = 0;
+  const activeTouchPointers = new Map();
+  let lastPinchDist = 0;
 
   function settleInteractiveLod() {
     if (lodSettleTimer !== null) {
       clearTimeout(lodSettleTimer);
       lodSettleTimer = null;
     }
-    if (!dragging && (isDragging || isWheelInteracting)) {
+    if (!dragging && activeTouchPointers.size < 2 && (isDragging || isWheelInteracting)) {
       isDragging = false;
       isWheelInteracting = false;
       renderFrame();
     }
   }
 
-  function finishPointerDrag() {
-    if (!dragging && !isDragging) return;
-    dragging = false;
-    isDragging = false;
-    if (lodSettleTimer !== null) {
-      clearTimeout(lodSettleTimer);
-      lodSettleTimer = null;
+  function finishPointerDrag(e) {
+    if (e && e.pointerId !== undefined) {
+      activeTouchPointers.delete(e.pointerId);
     }
-    renderFrame();
+    if (activeTouchPointers.size < 2) {
+      lastPinchDist = 0;
+    }
+    if (!dragging && !isDragging) return;
+    if (activeTouchPointers.size === 0) {
+      dragging = false;
+      isDragging = false;
+      if (lodSettleTimer !== null) {
+        clearTimeout(lodSettleTimer);
+        lodSettleTimer = null;
+      }
+      renderFrame();
+    }
   }
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (viewsPopoverOpen) setViewsPopoverOpen(false, false);
+    if (e.pointerType === "touch") {
+      activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchPointers.size >= 2) {
+        if (isEmbeddedIframe && !iframeTouchActive) {
+          iframeTouchActive = true;
+          syncIframeTouchGuardUI();
+        }
+        const pts = Array.from(activeTouchPointers.values());
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        dragging = false;
+        isDragging = true;
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (isEmbeddedIframe && !iframeTouchActive) {
+        return;
+      }
+    }
     dragging = true;
     isDragging = true;
     lastX = e.clientX;
@@ -3900,6 +4874,22 @@ canvas#xm-canvas:active { cursor: grabbing; }
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch" && activeTouchPointers.has(e.pointerId)) {
+      activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchPointers.size >= 2) {
+        const pts = Array.from(activeTouchPointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (lastPinchDist > 4 && dist > 4) {
+          const ratio = dist / lastPinchDist;
+          state.zoom = Math.max(0.4, Math.min(3.0, state.zoom * ratio));
+          document.getElementById("xm-zoom").value = state.zoom.toFixed(2);
+          document.getElementById("xm-zoom-val").textContent = state.zoom.toFixed(2);
+          scheduleInteractiveRender();
+        }
+        lastPinchDist = dist;
+        return;
+      }
+    }
     if (!dragging) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     lastX = e.clientX; lastY = e.clientY;
@@ -3914,6 +4904,40 @@ canvas#xm-canvas:active { cursor: grabbing; }
   canvas.addEventListener("pointercancel", finishPointerDrag);
   canvas.addEventListener("lostpointercapture", finishPointerDrag);
 
+  // Full keyboard 3D orbit / roll / zoom / reset accessibility on #xm-canvas
+  canvas.addEventListener("keydown", (e) => {
+    let handled = true;
+    if (e.key === "ArrowLeft") {
+      if (e.shiftKey) state.roll -= 5;
+      else state.azimuth += 6;
+    } else if (e.key === "ArrowRight") {
+      if (e.shiftKey) state.roll += 5;
+      else state.azimuth -= 6;
+    } else if (e.key === "ArrowUp") {
+      state.elevation = Math.min(89.9, state.elevation + 5);
+    } else if (e.key === "ArrowDown") {
+      state.elevation = Math.max(-89.9, state.elevation - 5);
+    } else if (e.key === "+" || e.key === "=") {
+      state.zoom = Math.min(3.0, +(state.zoom * 1.08).toFixed(3));
+      document.getElementById("xm-zoom").value = state.zoom.toFixed(2);
+      document.getElementById("xm-zoom-val").textContent = state.zoom.toFixed(2);
+    } else if (e.key === "-" || e.key === "_") {
+      state.zoom = Math.max(0.4, +(state.zoom * 0.92).toFixed(3));
+      document.getElementById("xm-zoom").value = state.zoom.toFixed(2);
+      document.getElementById("xm-zoom-val").textContent = state.zoom.toFixed(2);
+    } else if (e.key === "0") {
+      document.getElementById("xm-reset-view").click();
+      e.preventDefault();
+      return;
+    } else {
+      handled = false;
+    }
+    if (handled) {
+      e.preventDefault();
+      renderFrame();
+    }
+  });
+
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     isWheelInteracting = true;
@@ -3926,7 +4950,10 @@ canvas#xm-canvas:active { cursor: grabbing; }
   }, { passive: false });
 
   document.querySelectorAll("#xm-view-buttons .xm-btn[data-view]").forEach((btn) => {
-    btn.addEventListener("click", () => applyViewPreset(btn.dataset.view));
+    btn.addEventListener("click", () => {
+      applyViewPreset(btn.dataset.view);
+      if (viewsPopoverOpen) setViewsPopoverOpen(false, true);
+    });
   });
 
   document.getElementById("xm-preset").value = state.preset;
@@ -3934,7 +4961,9 @@ canvas#xm-canvas:active { cursor: grabbing; }
     state.preset = e.target.value;
     const cfg = PRESETS_TABLE[state.preset] || PRESETS_TABLE.classic;
     state.background = (cfg.bg || "#FAF6EE").toUpperCase();
-    state.wiggle = cfg.wiggle ?? 1.0;
+    const nextWiggle = cfg.wiggle ?? 1.0;
+    state.savedWiggle = nextWiggle > 1e-3 ? nextWiggle : 1.0;
+    state.wiggle = state.precise ? 0 : nextWiggle;
     document.getElementById("xm-bg-color").value = state.background;
     document.getElementById("xm-wiggle").value = state.wiggle;
     document.getElementById("xm-wiggle-val").textContent = state.wiggle.toFixed(2);
@@ -4005,6 +5034,20 @@ canvas#xm-canvas:active { cursor: grabbing; }
   });
   document.getElementById("xm-show-iso").addEventListener("change", (e) => {
     state.showIso = e.target.checked; renderFrame();
+  });
+  document.getElementById("xm-precise").checked = state.precise;
+  document.getElementById("xm-precise").addEventListener("change", (e) => {
+    state.precise = e.target.checked;
+    if (state.precise) {
+      if (state.wiggle > 1e-3) state.savedWiggle = state.wiggle;
+      state.wiggle = 0;
+    } else {
+      const cfg = PRESETS_TABLE[state.preset] || PRESETS_TABLE.classic;
+      state.wiggle = state.savedWiggle > 1e-3 ? state.savedWiggle : (cfg.wiggle ?? 1.0);
+    }
+    document.getElementById("xm-wiggle").value = state.wiggle;
+    document.getElementById("xm-wiggle-val").textContent = state.wiggle.toFixed(2);
+    renderFrame();
   });
   document.getElementById("xm-full-detail").addEventListener("change", (e) => {
     state.alwaysFullDetail = e.target.checked; renderFrame();
@@ -4147,6 +5190,9 @@ canvas#xm-canvas:active { cursor: grabbing; }
   });
   document.getElementById("xm-wiggle").addEventListener("input", (e) => {
     state.wiggle = parseFloat(e.target.value);
+    state.precise = state.wiggle <= 1e-3;
+    if (!state.precise) state.savedWiggle = state.wiggle;
+    document.getElementById("xm-precise").checked = state.precise;
     document.getElementById("xm-wiggle-val").textContent = state.wiggle.toFixed(2);
     renderFrame();
   });
@@ -4185,7 +5231,13 @@ canvas#xm-canvas:active { cursor: grabbing; }
     document.getElementById("xm-show-bonds").checked = state.showBonds;
     document.getElementById("xm-show-hbonds").checked = state.showHbonds;
     document.getElementById("xm-show-labels").checked = state.showLabels;
+    document.getElementById("xm-boundary-atoms").checked = state.boundaryAtoms;
+    document.getElementById("xm-center-cell").checked = state.centerInCell;
+    document.getElementById("xm-legend").checked = state.showLegend;
+    document.getElementById("xm-show-vectors").checked = state.showVectors;
     document.getElementById("xm-show-iso").checked = state.showIso;
+    document.getElementById("xm-precise").checked = state.precise;
+    document.getElementById("xm-full-detail").checked = state.alwaysFullDetail;
     document.getElementById("xm-persp").value = state.perspective;
     document.getElementById("xm-persp-val").textContent = state.perspective.toFixed(2);
     document.getElementById("xm-zoom").value = state.zoom;
@@ -4214,6 +5266,8 @@ canvas#xm-canvas:active { cursor: grabbing; }
     state.perspective = cam.perspective ?? 0;
     state.zoom = cam.zoom ?? 1.0;
     state.supercell = [1, 1, 1];
+    state.centerInCell = false;
+    state.boundaryAtoms = smp.boundary_atoms !== undefined ? Boolean(smp.boundary_atoms) : Boolean(smp.cell);
     state.customColors = Object.assign({}, smp.custom_colors || {});
     if (smp.preset && PRESETS_TABLE[smp.preset]) {
       state.preset = smp.preset;
@@ -4223,7 +5277,7 @@ canvas#xm-canvas:active { cursor: grabbing; }
     }
     if (smp.style) {
       state.style = smp.style;
-    } else if (isUpload && !smp.cell && state.style === "polyhedra") {
+    } else if (!smp.cell && state.style === "polyhedra") {
       state.style = "ball_and_stick";
     }
     if (smp.palette_name) state.palette = smp.palette_name;
@@ -4232,6 +5286,12 @@ canvas#xm-canvas:active { cursor: grabbing; }
     if (smp.show_cell !== undefined) {
       state.cellMode = resolveInitialCellMode(smp.show_cell);
       state.axesMode = resolveInitialAxesMode(smp.show_cell, smp.crystal_axes);
+    } else if (!smp.cell) {
+      state.cellMode = "off";
+      state.axesMode = "off";
+    } else if (isUpload) {
+      state.cellMode = "box";
+      state.axesMode = "edges";
     }
     if (smp.isosurfaces && smp.isosurfaces.length) {
       state.showIso = true;
@@ -4263,20 +5323,33 @@ canvas#xm-canvas:active { cursor: grabbing; }
     document.querySelectorAll("#xm-view-buttons .xm-btn").forEach((b) => {
       b.classList.remove("active");
     });
+    if (viewsPopoverOpen) setViewsPopoverOpen(false, true);
     syncControlInputs();
     renderFrame();
   });
 
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && sidebarOpen && window.innerWidth <= NARROW_BREAKPOINT) {
-      setSidebarOpen(false);
-      return;
+    if (e.key === "Escape") {
+      if (viewsPopoverOpen) {
+        setViewsPopoverOpen(false, true);
+        return;
+      }
+      if (sidebarOpen && window.innerWidth <= NARROW_BREAKPOINT) {
+        setSidebarOpen(false, true);
+        return;
+      }
+      if (isEmbeddedIframe && isCoarsePointerDevice() && iframeTouchActive) {
+        iframeTouchActive = false;
+        syncIframeTouchGuardUI();
+        return;
+      }
     }
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
     if (tag === "input" || tag === "select" || tag === "textarea") return;
     if (e.key === "r" || e.key === "R") {
       document.getElementById("xm-reset-view").click();
     } else if (e.key === " " && currentSample.frames && currentSample.frames.length > 1) {
+      if (tag === "button") return;
       e.preventDefault();
       document.getElementById("xm-traj-play").click();
     }
@@ -4374,7 +5447,13 @@ canvas#xm-canvas:active { cursor: grabbing; }
     });
   }
 
-  document.getElementById("xm-file-input").addEventListener("change", async (e) => {
+  const openFileBtn = document.getElementById("xm-open-file-btn");
+  const fileInputEl = document.getElementById("xm-file-input");
+  if (openFileBtn && fileInputEl) {
+    openFileBtn.addEventListener("click", () => fileInputEl.click());
+  }
+
+  fileInputEl.addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
@@ -4418,6 +5497,12 @@ canvas#xm-canvas:active { cursor: grabbing; }
     ro.observe(canvasWrap);
     ro.observe(shellEl);
   }
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > NARROW_BREAKPOINT && viewsPopoverOpen) {
+      setViewsPopoverOpen(false, false);
+    }
+    syncIframeTouchGuardUI();
+  });
   window.addEventListener("resize", scheduleResizeRedraw);
 
   // Auto-collapse sidebar on narrow viewports (<= 780px) on initial load

@@ -63,6 +63,7 @@ _SNIPPET_EXTRA_KEYS = frozenset(
         "custom_colors",
         "fps",
         "polyhedra_spec",
+        "precise",
         "show_atoms",
         "show_iso",
         "show_legend",
@@ -98,12 +99,14 @@ class InteractiveView:
         return self.camera
 
     def _repr_html_(self) -> str:
-        """Returns Jupyter-compatible sandboxed iframe HTML."""
+        """Returns Jupyter-compatible responsive sandboxed iframe HTML."""
         escaped = html.escape(self.html_str, quote=True)
+        max_h = max(360, int(self.height))
+        min_h = min(460, max_h)
         return (
             f'<iframe srcdoc="{escaped}" '
             f'title="{html.escape(self.title, quote=True)}" '
-            f'style="width:100%;height:{int(self.height)}px;'
+            f'style="width:100%;height:clamp({min_h}px, 72vh, {max_h}px);'
             'border:1px solid #d5dae4;border-radius:10px;background:#ffffff;" '
             'loading="lazy"></iframe>'
         )
@@ -317,6 +320,57 @@ def _serialize_isosurface_meshes(
     return rows, meta
 
 
+def _is_dummy_box_molecule(atoms_obj: structure.AtomsData) -> bool:
+    """Detects isolated molecules wrapped in a dummy periodic box (e.g. PDB)."""
+    if atoms_obj.cell is None or len(atoms_obj) == 0:
+        return False
+    cell_arr = np.asarray(atoms_obj.cell, dtype=np.float64)
+    lengths = np.linalg.norm(cell_arr, axis=1)
+    if (
+        not any(atoms_obj.pbc)
+        or abs(float(np.linalg.det(cell_arr))) < 1e-12
+        or (len(atoms_obj) > 1 and bool(np.all(np.abs(lengths - 1.0) < 1e-3)))
+    ):
+        return True
+    if any(b.shift != (0, 0, 0) for b in atoms_obj.bonds) or bool(
+        np.any(lengths < 10.0)
+    ):
+        return False
+    frac = np.asarray(atoms_obj.positions, dtype=np.float64) @ np.linalg.inv(
+        cell_arr
+    )
+    if bool(np.any(np.ptp(frac, axis=0) >= 0.60)):
+        return False
+    pbc_bonds = bonding.infer_bonds(
+        atoms_obj,
+        scale=_DEFAULT_BOND_SCALE,
+        use_pbc=True,
+        infer_orders=False,
+    )
+    return bool(pbc_bonds) and all(b.shift == (0, 0, 0) for b in pbc_bonds)
+
+
+def _normalize_dummy_box_pair(
+    atoms_obj: structure.AtomsData,
+    frames_list: list[structure.AtomsData] | None,
+) -> tuple[structure.AtomsData, list[structure.AtomsData] | None]:
+    """Clears dummy periodic boxes on isolated molecules and trajectories."""
+    if not _is_dummy_box_molecule(atoms_obj):
+        return atoms_obj, frames_list
+    cleaned = atoms_obj.copy()
+    cleaned.cell = None
+    cleaned.pbc = (False, False, False)
+    if frames_list is None:
+        return cleaned, None
+    norm_frames: list[structure.AtomsData] = []
+    for raw_fr in frames_list:
+        fr_copy = raw_fr.copy()
+        fr_copy.cell = None
+        fr_copy.pbc = (False, False, False)
+        norm_frames.append(fr_copy)
+    return cleaned, norm_frames
+
+
 def _serialize_bond_rows(
     atoms_obj: structure.AtomsData,
     bond_scale: float = _DEFAULT_BOND_SCALE,
@@ -349,11 +403,14 @@ def _serialize_trajectory_frames(
 ) -> list[dict[str, Any]]:
     """Serializes trajectory frame coordinates, cells, energies, and bonds."""
     out: list[dict[str, Any]] = []
-    for fr in frames_list:
+    for raw_fr in frames_list:
+        fr, _ = _normalize_dummy_box_pair(raw_fr, None)
         entry: dict[str, Any] = {
-            "positions": np.round(fr.positions, 5).tolist(),
+            "positions": np.asarray(fr.positions, dtype=np.float64).tolist(),
             "cell": (
-                np.round(fr.cell, 6).tolist() if fr.cell is not None else None
+                np.asarray(fr.cell, dtype=np.float64).tolist()
+                if fr.cell is not None
+                else None
             ),
             "bonds": _serialize_bond_rows(fr),
         }
@@ -497,6 +554,9 @@ def serialize_structure(
     atoms_obj, frames_list, auto_iso, source_sample = _coerce_interactive_input(
         atoms
     )
+    if _is_dummy_box_molecule(atoms_obj):
+        show_cell = False
+    atoms_obj, frames_list = _normalize_dummy_box_pair(atoms_obj, frames_list)
     if camera is None and auto_iso is not None:
         cam = artistic3d.auto_orbital_camera([], auto_iso)
     else:
@@ -508,9 +568,11 @@ def serialize_structure(
         "name": name or atoms_obj.formula(reduce_formula=False),
         "source_sample": source_sample,
         "symbols": list(atoms_obj.symbols),
-        "positions": np.round(atoms_obj.positions, 5).tolist(),
+        "positions": np.asarray(
+            atoms_obj.positions, dtype=np.float64
+        ).tolist(),
         "cell": (
-            np.round(atoms_obj.cell, 6).tolist()
+            np.asarray(atoms_obj.cell, dtype=np.float64).tolist()
             if atoms_obj.cell is not None
             else None
         ),
@@ -525,6 +587,7 @@ def serialize_structure(
         "scale": float(scale),
         "bond_scale": float(bond_scale),
         "show_cell": show_cell,
+        "boundary_atoms": atoms_obj.is_periodic,
         "iso_shade": artistic3d.normalize_iso_shade(iso_shade),
         "camera": {
             "azimuth": float(cam.azimuth),
@@ -694,6 +757,20 @@ def _extract_snippet_state(
         or scene.get("name")
         or "structure.cif"
     )
+    wiggle_val = float(
+        overrides["wiggle"]
+        if overrides.get("wiggle") is not None
+        else preset_obj.sketch_scale
+    )
+    precise_ov = overrides.get("precise")
+    precise_flag = (
+        bool(precise_ov)
+        if precise_ov is not None
+        else abs(wiggle_val) <= 1e-3
+    )
+    if precise_flag:
+        wiggle_val = 0.0
+    boundary_default = scene.get("boundary_atoms", True)
     return {
         "source": str(raw_src),
         "is_trajectory": len(frames) > 1
@@ -739,11 +816,8 @@ def _extract_snippet_state(
             or scene.get("background")
             or preset_obj.figure_facecolor
         ).upper(),
-        "wiggle": float(
-            overrides["wiggle"]
-            if overrides.get("wiggle") is not None
-            else preset_obj.sketch_scale
-        ),
+        "wiggle": wiggle_val,
+        "precise": precise_flag,
         "style": str(
             overrides.get("style") or scene.get("style") or "ball_and_stick"
         ),
@@ -759,8 +833,16 @@ def _extract_snippet_state(
             if overrides.get("bond_scale") is not None
             else scene.get("bond_scale", _DEFAULT_BOND_SCALE)
         ),
-        "show_bonds": bool(overrides.get("show_bonds", True)),
-        "show_hbonds": bool(overrides.get("show_hbonds", False)),
+        "show_bonds": bool(
+            overrides["show_bonds"]
+            if overrides.get("show_bonds") is not None
+            else scene.get("show_bonds", True)
+        ),
+        "show_hbonds": bool(
+            overrides["show_hbonds"]
+            if overrides.get("show_hbonds") is not None
+            else scene.get("show_hbonds", False)
+        ),
         "show_cell": (
             overrides["show_cell"]
             if overrides.get("show_cell") is not None
@@ -769,9 +851,17 @@ def _extract_snippet_state(
         "crystal_axes": overrides.get(
             "crystal_axes", scene.get("crystal_axes")
         ),
-        "show_labels": bool(overrides.get("show_labels", False)),
+        "show_labels": bool(
+            overrides["show_labels"]
+            if overrides.get("show_labels") is not None
+            else scene.get("show_labels", False)
+        ),
         "show_legend": bool(overrides.get("show_legend", True)),
-        "boundary_atoms": bool(overrides.get("boundary_atoms", True)),
+        "boundary_atoms": bool(
+            overrides["boundary_atoms"]
+            if overrides.get("boundary_atoms") is not None
+            else boundary_default
+        ),
         "center_in_cell": bool(overrides.get("center_in_cell", False)),
         "supercell": tuple(overrides.get("supercell") or (1, 1, 1)),
         "show_vectors": bool(overrides.get("show_vectors", True)),
@@ -985,7 +1075,8 @@ def _assemble_snippet_from_state(st: dict[str, Any]) -> str:
         st["palette_name"], st["custom_colors"], st["symbols"]
     )
     needs_style_ctx = (
-        st["background"] != st["preset_bg"]
+        st["precise"]
+        or st["background"] != st["preset_bg"]
         or abs(st["wiggle"] - st["preset_wiggle"]) > 0.01
         or (not st["has_iso"] and abs(st["atom_scale"] - 1.0) > 1e-3)
     )
@@ -1014,7 +1105,9 @@ def _assemble_snippet_from_state(st: dict[str, Any]) -> str:
 
     if needs_style_ctx:
         ctx_args = [_py_str(st["preset"])]
-        if abs(st["wiggle"] - st["preset_wiggle"]) > 0.01:
+        if st["precise"]:
+            ctx_args.append("precise=True")
+        elif abs(st["wiggle"] - st["preset_wiggle"]) > 0.01:
             ctx_args.append(f"scale={st['wiggle']:.2f}")
         if st["background"] != st["preset_bg"]:
             ctx_args.append(f"background={_py_str(st['background'])}")
@@ -1190,6 +1283,11 @@ def _build_viewer_tables() -> (
         elem_table[sym] = {
             "cov": round(float(rec.covalent_radius), 4),
             "vdw": round(float(rec.vdw_radius), 4),
+            "en": (
+                round(float(rec.electronegativity), 3)
+                if rec.electronegativity is not None
+                else None
+            ),
             "color": palettes.get_element_color(sym, scheme="xkcd"),
         }
         for scheme, table in pal_tables.items():
@@ -1440,6 +1538,38 @@ def build_playground_scenes(
     return scenes
 
 
+def _resolve_export_targets(
+    atoms: (
+        structure.AtomsData
+        | trajectory.Trajectory
+        | electronic.VolumetricGrid
+        | str
+        | pathlib.Path
+    ),
+    output_path: str | pathlib.Path | None,
+    include_bundled_samples: bool,
+    iso_shade: str,
+) -> tuple[
+    structure.AtomsData
+    | trajectory.Trajectory
+    | electronic.VolumetricGrid
+    | str
+    | pathlib.Path,
+    pathlib.Path,
+    str,
+]:
+    """Resolves 1-arg or 2-arg ``export_interactive_html`` call targets."""
+    if output_path is not None:
+        return atoms, pathlib.Path(output_path), iso_shade
+    if include_bundled_samples and isinstance(atoms, (str, pathlib.Path)):
+        lead = _CURATED_PLAYGROUND_SPECS[0]
+        shade = lead.iso_shade if iso_shade == "solid" else iso_shade
+        return lead.filename, pathlib.Path(atoms), shade
+    raise TypeError(
+        "export_interactive_html() missing required argument: 'output_path'"
+    )
+
+
 def export_interactive_html(
     atoms: (
         structure.AtomsData
@@ -1448,7 +1578,7 @@ def export_interactive_html(
         | str
         | pathlib.Path
     ),
-    output_path: str | pathlib.Path,
+    output_path: str | pathlib.Path | None = None,
     *,
     include_bundled_samples: bool = False,
     style: str = "ball_and_stick",
@@ -1477,6 +1607,9 @@ def export_interactive_html(
     bond_scale: float = _DEFAULT_BOND_SCALE,
 ) -> pathlib.Path:
     """Exports a standalone offline interactive 3D studio HTML file."""
+    atoms, out, iso_shade = _resolve_export_targets(
+        atoms, output_path, include_bundled_samples, iso_shade
+    )
     active_fname = _active_sample_filename(atoms)
     curated = _CURATED_SCENE_BY_FILE.get(active_fname)
     lead_name = (
@@ -1536,7 +1669,6 @@ def export_interactive_html(
         preset=preset,
         bond_scale=bond_scale,
     )
-    out = pathlib.Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html_text, encoding="utf-8")
     return out
@@ -1618,9 +1750,16 @@ def view_structure(
             "Valid options: 'auto', 'html', 'browser', 'matplotlib'."
         )
     atoms_obj, frames_list, auto_iso, _ = _coerce_interactive_input(atoms)
+    if _is_dummy_box_molecule(atoms_obj):
+        show_cell = False
+    atoms_obj, frames_list = _normalize_dummy_box_pair(atoms_obj, frames_list)
     if center and atoms_obj.is_periodic:
         atoms_obj = atoms_obj.center_in_cell()
-    if supercell is not None and supercell != (1, 1, 1):
+    if (
+        supercell is not None
+        and supercell != (1, 1, 1)
+        and atoms_obj.is_periodic
+    ):
         atoms_obj = atoms_obj.repeat(supercell)
 
     if mode == "matplotlib":
