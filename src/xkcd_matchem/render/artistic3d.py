@@ -368,8 +368,8 @@ def build_isosurface_art(
             line_batches,
             dot_batches,
         )
-    lobe_z_max = (
-        np.maximum.reduce(lobe_z_bufs)
+    lobe_z_max: np.ndarray | None = (
+        np.asarray(np.max(np.stack(lobe_z_bufs, axis=0), axis=0))
         if lobe_z_bufs and lobe_z_bufs[0].size > 0
         else None
     )
