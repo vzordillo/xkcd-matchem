@@ -35,7 +35,10 @@ To render exact straight-line curves with zero hand-drawn path jitter while keep
 import xkcd_matchem as xm
 
 with xm.xkcd_style("classic", precise=True):
-    ax = xm.plot_xrd("nacl.cif", title="NaCl Powder XRD (Precise Straight-Line Mode)")
+    ax = xm.plot_xrd(
+        "nacl.cif",
+        title="NaCl Powder XRD (Precise Straight-Line Mode)",
+    )
     xm.save_figure(ax.figure, "nacl_precise.svg")
 ```
 

@@ -436,6 +436,8 @@ dl.py dd {
 
 span.math,
 .xm-math-inline {
+  display: inline !important;
+  overflow: visible !important;
   font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", Georgia,
     "Times New Roman", serif;
   font-size: 1.02em;
@@ -443,15 +445,59 @@ span.math,
 }
 
 div.math {
+  display: block !important;
+  flex-direction: row !important;
   max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
   padding: 0.55rem 0.4rem;
   margin: 0.85rem 0;
   text-align: center;
   font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", Georgia,
     "Times New Roman", serif;
   font-size: 1.08em;
+}
+
+.xm-math-expr {
+  display: inline;
+}
+
+.xm-m-sqrt {
+  display: inline-flex;
+  align-items: baseline;
+  vertical-align: middle;
+  margin: 0 0.08em;
+}
+
+.xm-m-radicand {
+  border-top: 1px solid currentColor;
+  padding: 0.05em 0.14em 0 0.1em;
+  margin-left: 0.02em;
+}
+
+.xm-m-xarrow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 0.2em;
+  line-height: 1;
+}
+
+.xm-m-xarrow-top {
+  font-size: 0.72em;
+  padding: 0 0.2em;
+}
+
+.xm-m-xarrow-line {
+  font-size: 1.05em;
+  margin-top: -0.15em;
+}
+
+.xm-m-cal {
+  font-family: "Apple Chancery", "URW Chancery L", "STIX Two Math", cursive,
+    serif;
+  font-style: italic;
 }
 
 .xm-m-var {
@@ -572,16 +618,25 @@ a.viewcode-back {
   min-height: 24px;
 }
 
+.skip-link a,
+#pst-skip-link a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0.25rem 0.6rem;
+}
+
 .bd-sidebar-primary .nav-link,
 .bd-sidebar-secondary .nav-link,
 .toc-entry a.nav-link,
 nav.bd-links a {
   min-height: 28px;
   min-width: 24px;
-  display: flex;
-  align-items: center;
-  padding-top: 0.24rem;
-  padding-bottom: 0.24rem;
+  display: block;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
 }
 
 .bd-sidebar-primary .toctree-checkbox ~ label,

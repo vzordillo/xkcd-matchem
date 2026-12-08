@@ -132,3 +132,17 @@ Core scientific containers, canonical internal unit contracts, LLL-reduced perio
 .. automodule:: xkcd_matchem.core.relax
    :members:
 ```
+
+## Quantitative Pourbaix, Randles EIS & Harmonic Phonon Thermodynamics (`core.electrochem_thermo`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.electrochem_thermo
+   :members:
+```
+
+## Arrhenius, Eyring & Mass-Action ODE Kinetics (`core.kinetics`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.kinetics
+   :members:
+```

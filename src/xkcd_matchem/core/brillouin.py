@@ -16,9 +16,9 @@
 Constructs the exact Wigner-Seitz first Brillouin zone polyhedron in reciprocal
 space via LLL-reduced Bragg-plane half-space intersection and classifies any
 3D crystal lattice into all **14 3D Bravais lattices** (24 metric variants:
-``CUB``, ``FCC``, ``BCC``, ``TET``, ``BCT1``/``BCT2``, ``ORC``,
-``ORCF1``/``ORCF2``/``ORCF3``, ``ORCI``, ``ORCC``, ``HEX``, ``RHL1``/``RHL2``,
-``MCL``, ``MCLC1``..``MCLC5``, and ``TRI1a``/``TRI1b``/``TRI2a``/``TRI2b``)
+``CUB``, ``FCC``, ``BCC``, ``TET``, ``BCT1``, ``BCT2``, ``ORC``,
+``ORCF1``, ``ORCF2``, ``ORCF3``, ``ORCI``, ``ORCC``, ``HEX``, ``RHL1``,
+``RHL2``, ``MCL``, ``MCLC1`` to ``MCLC5``, and ``TRI1a`` to ``TRI2b``)
 following Setyawan & Curtarolo, *Comput. Mater. Sci.* **49**, 299-312 (2010).
 """
 
@@ -137,7 +137,7 @@ class BrillouinZone:
         or ``"TRI"``).
       bravais_variant: Specific metric sub-variant (e.g. ``"BCT1"``,
         ``"BCT2"``, ``"ORCF1"``, ``"ORCF2"``, ``"ORCF3"``, ``"RHL1"``,
-        ``"RHL2"``, ``"MCLC1"``..``"MCLC5"``, ``"TRI1a"``..``"TRI2b"``).
+        ``"RHL2"``, ``"MCLC1"`` to ``"MCLC5"``, ``"TRI1a"`` to ``"TRI2b"``).
     """
 
     vertices: np.ndarray
@@ -812,7 +812,7 @@ def _sc_mclc_variants(
     c_l: float,
     cos_al: float,
 ) -> _ScBravaisSpec:
-    """Constructs ``MCLC1``..``MCLC5`` k-point tables from conventional cell."""
+    """Constructs ``MCLC1`` to ``MCLC5`` k-point tables from conventional."""
     sin2_al = max(1.0 - cos_al * cos_al, 1e-12)
     recip_sc = 2.0 * math.pi * np.linalg.inv(sc_prim).T
     b1_n = float(np.linalg.norm(recip_sc[0]))
@@ -960,7 +960,7 @@ def _sc_monoclinic(
     niggli_cell: np.ndarray,
     m_unique: np.ndarray,
 ) -> _ScBravaisSpec:
-    """Builds Setyawan-Curtarolo ``MCL`` and ``MCLC1``..``MCLC5`` k-points."""
+    """Builds Setyawan-Curtarolo ``MCL`` and ``MCLC1`` to ``MCLC5`` tables."""
     perp = _perp_lattice_vectors(niggli_cell, m_unique, bound=3)
     ub0 = perp[0]
     uc0 = next(

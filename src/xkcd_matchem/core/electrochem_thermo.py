@@ -174,8 +174,54 @@ class PourbaixDiagramResult:
     provenance: units.ScientificProvenance
 
 
+def _pourbaix_item_from_object(
+    item: Any,
+    default_ion_conc: float,
+) -> PourbaixSpecies:
+    """Coerces a duck-typed species object into a ``PourbaixSpecies``."""
+    if not hasattr(item, "name"):
+        raise exceptions.StructureError(
+            f"Unsupported Pourbaix species entry {item!r}."
+        )
+    name = str(item.name).strip()
+    if hasattr(item, "delta_g0_ev"):
+        dg_ev = float(item.delta_g0_ev)
+    elif hasattr(item, "g0_ev"):
+        dg_ev = float(item.g0_ev)
+    elif hasattr(item, "delta_g0_kj_mol"):
+        dg_ev = float(item.delta_g0_kj_mol) / _EV_TO_KJ_MOL
+    else:
+        raise exceptions.StructureError(
+            f"Pourbaix species {name!r} requires 'delta_g0_ev' or "
+            "'delta_g0_kj_mol'."
+        )
+    phase = str(getattr(item, "phase", "solid")).strip().lower()
+    is_ion = phase in ("aqueous", "aq", "ion") or name.endswith(("+", "-"))
+    raw_conc = getattr(item, "concentration", None)
+    if raw_conc is None:
+        conc = default_ion_conc if is_ion else 1.0
+    else:
+        conc = float(raw_conc)
+        if (
+            is_ion
+            and math.isclose(conc, 1.0, rel_tol=0.0, abs_tol=1e-15)
+            and not math.isclose(
+                default_ion_conc, 1.0, rel_tol=0.0, abs_tol=1e-15
+            )
+        ):
+            conc = default_ion_conc
+    return PourbaixSpecies(
+        name=name,
+        delta_g0_ev=dg_ev,
+        n_electrons=int(getattr(item, "n_electrons", getattr(item, "n_e", 0))),
+        n_protons=int(getattr(item, "n_protons", getattr(item, "n_h", 0))),
+        concentration=conc,
+        phase=phase or ("aqueous" if is_ion else "solid"),
+    )
+
+
 def _coerce_pourbaix_species(
-    raw_species: Sequence[PourbaixSpecies | Mapping[str, Any]],
+    raw_species: Sequence[Any],
     default_ion_conc: float,
 ) -> tuple[PourbaixSpecies, ...]:
     """Normalizes species records or dicts into ``PourbaixSpecies`` objects."""
@@ -189,9 +235,8 @@ def _coerce_pourbaix_species(
             out.append(item)
             continue
         if not isinstance(item, Mapping):
-            raise exceptions.StructureError(
-                f"Unsupported Pourbaix species entry {item!r}."
-            )
+            out.append(_pourbaix_item_from_object(item, default_ion_conc))
+            continue
         name = str(item.get("name", item.get("label", ""))).strip()
         if "delta_g0_ev" in item:
             dg_ev = float(item["delta_g0_ev"])

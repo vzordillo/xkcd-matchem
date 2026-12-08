@@ -266,14 +266,14 @@ panels = [
 ]
 
 with xm.xkcd_style(preset="classic"):
-    fig, axes = xm.plot_comic_strip(
+    strip = xm.plot_comic_strip(
         panels,
         col_ratios=(1.0, 1.35, 0.95),
         frameless_panels=(2,),
-        figsize=(11.5, 3.8),
+        panel_size=(3.8, 3.8),
     )
     xm.draw_stick_scientist(
-        axes[0],
+        strip.axes[0],
         (0.45, 0.12),
         character="grad_student",
         pose="think",
@@ -281,7 +281,7 @@ with xm.xkcd_style(preset="classic"):
         speech="Will this interstitial clash?",
     )
     xm.draw_stick_scientist(
-        axes[1],
+        strip.axes[1],
         (0.42, 0.12),
         character="theorist",
         pose="computer",
@@ -289,7 +289,7 @@ with xm.xkcd_style(preset="classic"):
         speech="Running opt-in BFGS...",
     )
     xm.draw_stick_scientist(
-        axes[2],
+        strip.axes[2],
         (0.50, 0.12),
         character="professor",
         pose="cheer",

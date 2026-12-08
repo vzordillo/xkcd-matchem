@@ -20,7 +20,6 @@ from collections.abc import Sequence
 import importlib
 import math
 from typing import Any
-import warnings
 
 from matplotlib import axes as maxes
 from matplotlib import figure as mfigure
@@ -411,201 +410,6 @@ def _pourbaix_style_tokens(
     return p_obj.axes_facecolor, p_obj.ink_color, preset
 
 
-def _looks_ionic_label(name: str) -> bool:
-    """Heuristically detects dissolved ionic species labels (e.g. 'Zn2+')."""
-    stripped = name.strip().rstrip(")")
-    if stripped.endswith(("(aq)", "[aq]")):
-        return True
-    raw = name.strip()
-    return len(raw) >= 2 and raw[-1] in ("+", "-")
-
-
-def _coerce_pourbaix_species_record(
-    item: Any,
-    default_ion_conc: float,
-) -> tuple[str, float, int, int, float]:
-    """Normalizes species object/map to ``(name, dG0_eV, ne, nH, conc)``."""
-    if isinstance(item, Mapping):
-        name = str(item.get("name", item.get("label", ""))).strip()
-        if not name:
-            raise exceptions.StructureError(
-                "Pourbaix species mapping requires a non-empty 'name'."
-            )
-        if "delta_g0_ev" in item:
-            dg0_ev = float(item["delta_g0_ev"])
-        elif "delta_g0" in item:
-            dg0_ev = float(item["delta_g0"])
-        elif "delta_g0_kj_mol" in item:
-            dg0_ev = (
-                float(item["delta_g0_kj_mol"])
-                / elements.CODATA2022.ev_to_kj_mol
-            )
-        else:
-            raise exceptions.StructureError(
-                f"Pourbaix species {name!r} requires 'delta_g0_ev' or "
-                "'delta_g0_kj_mol'."
-            )
-        n_e = int(item.get("n_electrons", item.get("n_e", 0)))
-        n_h = int(item.get("n_protons", item.get("n_h", 0)))
-        phase = str(item.get("phase", "")).strip().lower()
-        raw_c = item.get("concentration", item.get("activity"))
-        if raw_c is not None:
-            conc = float(raw_c)
-        elif phase in ("aq", "aqueous", "ion") or (
-            not phase and _looks_ionic_label(name)
-        ):
-            conc = default_ion_conc
-        else:
-            conc = 1.0
-    else:
-        name = str(getattr(item, "name", "")).strip()
-        if not name:
-            raise exceptions.StructureError(
-                "Pourbaix species entry requires a non-empty 'name' attribute."
-            )
-        if hasattr(item, "delta_g0_ev") and item.delta_g0_ev is not None:
-            dg0_ev = float(item.delta_g0_ev)
-        elif hasattr(item, "delta_g0_kj_mol"):
-            dg0_ev = (
-                float(item.delta_g0_kj_mol) / elements.CODATA2022.ev_to_kj_mol
-            )
-        else:
-            raise exceptions.StructureError(
-                f"Pourbaix species {name!r} lacks 'delta_g0_ev'."
-            )
-        n_e = int(getattr(item, "n_electrons", 0))
-        n_h = int(getattr(item, "n_protons", 0))
-        phase = str(getattr(item, "phase", "solid")).strip().lower()
-        raw_obj_c = getattr(item, "concentration", None)
-        if raw_obj_c is None:
-            conc = (
-                default_ion_conc
-                if phase in ("aq", "aqueous", "ion")
-                else 1.0
-            )
-        else:
-            conc = float(raw_obj_c)
-            is_unit = math.isclose(conc, 1.0, rel_tol=0.0, abs_tol=1e-15)
-            non_unit_def = not math.isclose(
-                default_ion_conc, 1.0, rel_tol=0.0, abs_tol=1e-15
-            )
-            if phase in ("aq", "aqueous", "ion") and is_unit and non_unit_def:
-                conc = default_ion_conc
-    if not math.isfinite(dg0_ev) or not math.isfinite(conc) or conc <= 0.0:
-        raise exceptions.StructureError(
-            f"Pourbaix species {name!r} has non-finite dG0 or concentration<=0."
-        )
-    return name, dg0_ev, n_e, n_h, conc
-
-
-def _clip_polygon_halfplane(
-    poly: list[tuple[float, float]],
-    a_coef: float,
-    b_coef: float,
-    c_coef: float,
-) -> list[tuple[float, float]]:
-    """Clips convex 2D polygon against half-plane ``a*x + b*y + c <= 0``."""
-    if not poly:
-        return []
-    out: list[tuple[float, float]] = []
-    vals = [a_coef * pt[0] + b_coef * pt[1] + c_coef for pt in poly]
-    n_pts = len(poly)
-    for idx in range(n_pts):
-        cur_pt = poly[idx]
-        nxt_pt = poly[(idx + 1) % n_pts]
-        cur_v = vals[idx]
-        nxt_v = vals[(idx + 1) % n_pts]
-        cur_in = cur_v <= 1e-12
-        nxt_in = nxt_v <= 1e-12
-        if cur_in:
-            out.append(cur_pt)
-        if cur_in != nxt_in:
-            denom = cur_v - nxt_v
-            if abs(denom) > 1e-18:
-                t_val = max(0.0, min(1.0, cur_v / denom))
-                ix = cur_pt[0] + t_val * (nxt_pt[0] - cur_pt[0])
-                iy = cur_pt[1] + t_val * (nxt_pt[1] - cur_pt[1])
-                out.append((ix, iy))
-    dedup: list[tuple[float, float]] = []
-    for pt in out:
-        if (
-            not dedup
-            or math.hypot(pt[0] - dedup[-1][0], pt[1] - dedup[-1][1]) > 1e-9
-        ):
-            dedup.append(pt)
-    if len(dedup) >= 2 and math.hypot(
-        dedup[0][0] - dedup[-1][0], dedup[0][1] - dedup[-1][1]
-    ) <= 1e-9:
-        dedup.pop()
-    return dedup
-
-
-def _polygon_area_abs(pts: Sequence[tuple[float, float]]) -> float:
-    """Computes absolute 2D polygon area via the shoelace formula."""
-    if len(pts) < 3:
-        return 0.0
-    arr = np.asarray(pts, dtype=np.float64)
-    x, y = arr[:, 0], arr[:, 1]
-    return 0.5 * abs(float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)))
-
-
-def _build_pourbaix_linear_terms(
-    species: Sequence[Any],
-    temperature_k: float,
-    ion_concentration: float,
-) -> list[tuple[str, float, float, float]]:
-    """Builds Nernstian linear coefficients ``(name, c_i, alpha_i, beta_i)``."""
-    kbt = elements.CODATA2022.boltzmann_ev_k * temperature_k
-    ln10 = math.log(10.0)
-    return [
-        (
-            name,
-            dg0_ev + kbt * math.log(conc),
-            float(n_h) * kbt * ln10,
-            float(n_e),
-        )
-        for name, dg0_ev, n_e, n_h, conc in (
-            _coerce_pourbaix_species_record(sp, ion_concentration)
-            for sp in species
-        )
-    ]
-
-
-def _solve_pourbaix_halfplanes_fallback(
-    species: Sequence[Any],
-    ph_range: tuple[float, float],
-    potential_range: tuple[float, float],
-    temperature_k: float,
-    ion_concentration: float,
-) -> list[tuple[str, list[tuple[float, float]]]]:
-    """Computes exact Nernstian predominance regions by half-plane clipping."""
-    terms = _build_pourbaix_linear_terms(
-        species, temperature_k, ion_concentration
-    )
-    box = [
-        (float(ph_range[0]), float(potential_range[0])),
-        (float(ph_range[1]), float(potential_range[0])),
-        (float(ph_range[1]), float(potential_range[1])),
-        (float(ph_range[0]), float(potential_range[1])),
-    ]
-    regions_out: list[tuple[str, list[tuple[float, float]]]] = []
-    for i_idx, (name_i, c_i, a_i, b_i) in enumerate(terms):
-        poly = list(box)
-        for j_idx, (_, c_j, a_j, b_j) in enumerate(terms):
-            if i_idx == j_idx or not poly:
-                continue
-            da, db, dc = a_j - a_i, b_j - b_i, c_i - c_j
-            if math.hypot(da, db) <= 1e-13:
-                if dc > 1e-12 or (abs(dc) <= 1e-12 and i_idx > j_idx):
-                    poly = []
-                    break
-                continue
-            poly = _clip_polygon_halfplane(poly, da, db, dc)
-        if _polygon_area_abs(poly) > 1e-8:
-            regions_out.append((name_i, poly))
-    return regions_out
-
-
 def _resolve_pourbaix_species_regions(
     species: Sequence[Any],
     ph_range: tuple[float, float],
@@ -613,7 +417,7 @@ def _resolve_pourbaix_species_regions(
     temperature_k: float,
     ion_concentration: float,
 ) -> Sequence[tuple[str, Sequence[tuple[float, float]]]]:
-    """Resolves Nernstian predominance polygons via core solver or fallback."""
+    """Resolves Nernstian predominance polygons via core Pourbaix solver."""
     if not species:
         raise exceptions.StructureError(
             "species must contain at least one Pourbaix species entry."
@@ -630,47 +434,26 @@ def _resolve_pourbaix_species_regions(
         raise exceptions.StructureError(
             "ph_range and potential_range must satisfy max > min."
         )
-    try:
-        echem_mod = importlib.import_module(
-            "xkcd_matchem.core.electrochem_thermo"
-        )
-    except ImportError:
-        echem_mod = None
-    if echem_mod is not None and hasattr(
-        echem_mod, "compute_pourbaix_diagram"
-    ):
-        diag = echem_mod.compute_pourbaix_diagram(
-            species,
-            ph_range=ph_range,
-            u_range=potential_range,
-            temperature_k=temperature_k,
-            default_ion_conc=ion_concentration,
-        )
-        out: list[tuple[str, Sequence[tuple[float, float]]]] = []
-        for entry in diag.regions:
-            if isinstance(entry, tuple) and len(entry) == 2:
-                pts_seq = [
-                    (float(p[0]), float(p[1])) for p in entry[1]
-                ]
-                out.append((str(entry[0]), pts_seq))
-            elif isinstance(entry, Mapping):
-                pts_seq = [
-                    (float(p[0]), float(p[1])) for p in entry["vertices"]
-                ]
-                out.append((str(entry["name"]), pts_seq))
-            else:
-                pts_seq = [
-                    (float(p[0]), float(p[1])) for p in entry.vertices
-                ]
-                out.append((str(entry.name), pts_seq))
-        return out
-    return _solve_pourbaix_halfplanes_fallback(
+    echem_mod = importlib.import_module("xkcd_matchem.core.electrochem_thermo")
+    diag = echem_mod.compute_pourbaix_diagram(
         species,
-        ph_range,
-        potential_range,
-        float(temperature_k),
-        float(ion_concentration),
+        ph_range=ph_range,
+        u_range=potential_range,
+        temperature_k=temperature_k,
+        default_ion_conc=ion_concentration,
     )
+    out: list[tuple[str, Sequence[tuple[float, float]]]] = []
+    for entry in diag.regions:
+        if isinstance(entry, tuple) and len(entry) == 2:
+            pts_seq = [(float(p[0]), float(p[1])) for p in entry[1]]
+            out.append((str(entry[0]), pts_seq))
+        elif isinstance(entry, Mapping):
+            pts_seq = [(float(p[0]), float(p[1])) for p in entry["vertices"]]
+            out.append((str(entry["name"]), pts_seq))
+        else:
+            pts_seq = [(float(p[0]), float(p[1])) for p in entry.vertices]
+            out.append((str(entry.name), pts_seq))
+    return out
 
 
 def _draw_pourbaix_water_window(
@@ -849,9 +632,7 @@ def plot_pourbaix(
             "plot_pourbaix requires either 'regions' or 'species'."
         )
 
-    base_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    base_preset: str | theme.ThemePreset = theme.get_preset(preset)
     series = palettes.get_palette(palette)
     eff_bg, eff_ink, eff_preset = _pourbaix_style_tokens(
         base_preset, background_grid
@@ -859,7 +640,8 @@ def plot_pourbaix(
     sw = theme.stroke_weights(base_preset)
     with theme.xkcd_style(preset=base_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.2, 4.8))
+            fig_pb, ax = plt.subplots(figsize=(6.2, 4.8))
+            fig_pb.subplots_adjust(bottom=0.16, left=0.14)
         else:
             theme.style_existing_axes(ax, preset=base_preset)
         if background_grid:
@@ -1479,114 +1261,23 @@ def _coerce_phonon_frequencies_thz(phonon_source: Any) -> np.ndarray:
     return arr
 
 
-def _compute_phonon_thermo_fallback(
-    freqs_2d: np.ndarray,
-    temps_k: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, int]:
-    """Evaluates harmonic Bose-Einstein C_V, S, F(eV), E_ZPE(eV), & n_imag."""
-    n_q = float(freqs_2d.shape[0])
-    n_imag = int(np.sum(freqs_2d < -1e-3))
-    if n_imag > 0:
-        warnings.warn(
-            f"Phonon source has {n_imag} imaginary mode entries (< -1e-3 THz); "
-            "omitting unstable modes from harmonic Bose-Einstein sums.",
-            UserWarning,
-            stacklevel=3,
-        )
-    pos_freqs = freqs_2d[freqs_2d > 1e-3]
-    h_ev_thz = elements.CODATA2022.thz_to_mev * 1e-3
-    kb_ev = elements.CODATA2022.boltzmann_ev_k
-    r_gas = kb_ev * elements.CODATA2022.ev_to_kj_mol * 1000.0
-    eps_ev = pos_freqs * h_ev_thz
-    zpe_ev = 0.5 * float(np.sum(eps_ev)) / n_q
-
-    cv_arr = np.zeros_like(temps_k, dtype=np.float64)
-    s_arr = np.zeros_like(temps_k, dtype=np.float64)
-    f_ev_arr = np.full_like(temps_k, zpe_ev, dtype=np.float64)
-    if eps_ev.size == 0:
-        return cv_arr, s_arr, f_ev_arr, zpe_ev, n_imag
-
-    for idx, t_val in enumerate(temps_k):
-        t_f = float(t_val)
-        if t_f <= 1e-8:
-            continue
-        x_all = eps_ev / (kb_ev * t_f)
-        active = x_all[x_all <= 700.0]
-        if active.size == 0:
-            continue
-        half_x = 0.5 * active
-        cv_modes = np.where(
-            active < 1e-4,
-            1.0 - (active * active) / 12.0,
-            (half_x / np.sinh(np.maximum(half_x, 1e-12))) ** 2,
-        )
-        exp_neg = np.exp(-active)
-        ln_term = np.log1p(-np.minimum(exp_neg, 1.0 - 1e-16))
-        s_modes = active / np.expm1(active) - ln_term
-        cv_arr[idx] = (r_gas / n_q) * float(np.sum(cv_modes))
-        s_arr[idx] = (r_gas / n_q) * float(np.sum(s_modes))
-        f_ev_arr[idx] = zpe_ev + (kb_ev * t_f / n_q) * float(np.sum(ln_term))
-    return cv_arr, s_arr, f_ev_arr, zpe_ev, n_imag
-
-
 def _resolve_phonon_thermo_curves(
     phonon_source: Any,
     temps_k: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, int, int]:
-    """Computes ``(cv, s, f_ev, zpe_ev, n_modes, n_imag)`` via core or local."""
+    """Computes ``(cv, s, f_ev, zpe_ev, n_modes, n_imag)`` via core solver."""
     freqs_2d = _coerce_phonon_frequencies_thz(phonon_source)
     n_modes = int(freqs_2d.shape[1])
-    try:
-        echem_mod = importlib.import_module(
-            "xkcd_matchem.core.electrochem_thermo"
-        )
-    except ImportError:
-        echem_mod = None
-    if echem_mod is not None and hasattr(
-        echem_mod, "compute_phonon_thermodynamics"
-    ):
-        res = echem_mod.compute_phonon_thermodynamics(phonon_source, temps_k)
-        cv_raw = getattr(res, "cv_j_mol_k", getattr(res, "cv", None))
-        s_raw = getattr(
-            res,
-            "entropy_j_mol_k",
-            getattr(res, "s_j_mol_k", getattr(res, "entropy", None)),
-        )
-        f_ev_raw = getattr(
-            res,
-            "free_energy_ev",
-            getattr(res, "f_ev", getattr(res, "helmholtz_ev", None)),
-        )
-        zpe_raw = getattr(
-            res,
-            "zpe_ev",
-            getattr(res, "e_zpe_ev", getattr(res, "zero_point_ev", None)),
-        )
-        n_im = int(
-            getattr(
-                res,
-                "n_imaginary_modes",
-                getattr(res, "imaginary_mode_count", np.sum(freqs_2d < -1e-3)),
-            )
-        )
-        if (
-            cv_raw is not None
-            and s_raw is not None
-            and f_ev_raw is not None
-            and zpe_raw is not None
-        ):
-            return (
-                np.asarray(cv_raw, dtype=np.float64),
-                np.asarray(s_raw, dtype=np.float64),
-                np.asarray(f_ev_raw, dtype=np.float64),
-                float(zpe_raw),
-                n_modes,
-                n_im,
-            )
-    cv_fb, s_fb, f_fb, zpe_fb, n_im_fb = _compute_phonon_thermo_fallback(
-        freqs_2d, temps_k
+    echem_mod = importlib.import_module("xkcd_matchem.core.electrochem_thermo")
+    res = echem_mod.compute_phonon_thermodynamics(phonon_source, temps_k)
+    return (
+        np.asarray(res.cv_j_mol_k, dtype=np.float64),
+        np.asarray(res.entropy_j_mol_k, dtype=np.float64),
+        np.asarray(res.free_energy_ev, dtype=np.float64),
+        float(res.zpe_ev),
+        n_modes,
+        int(res.n_imaginary_modes),
     )
-    return cv_fb, s_fb, f_fb, zpe_fb, n_modes, n_im_fb
 
 
 def _validate_phonon_thermo_args(
@@ -1869,13 +1560,12 @@ def plot_phonon_thermo(
         f_ev * elements.CODATA2022.ev_to_kj_mol if u_key == "kj/mol" else f_ev
     )
     f_unit_lbl = "kJ/mol" if u_key == "kj/mol" else "eV"
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
 
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
             fig, ax = plt.subplots(figsize=(6.4, 4.4))
+            fig.subplots_adjust(bottom=0.17, left=0.14, right=0.87)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
             fig_raw = ax.get_figure()

@@ -42,14 +42,8 @@ from xkcd_matchem.style import theme
 
 
 __all__ = [
-    "compute_shirley_background",
-    "expand_nmr_multiplet",
-    "plot_nmr",
-    "plot_rietveld",
-    "plot_spectrum",
-    "plot_tauc",
-    "plot_xps",
-    "plot_xrd",
+    "compute_shirley_background", "expand_nmr_multiplet", "plot_nmr",
+    "plot_rietveld", "plot_spectrum", "plot_tauc", "plot_xps", "plot_xrd",
 ]
 
 # Re-exported public NMR & XPS plotting/calculation API.
@@ -103,13 +97,10 @@ def plot_spectrum(
 ) -> maxes.Axes:
     """Plots a broadened 1D spectrum (IR, Raman, UV-Vis, NMR, or XVG curve)."""
     series = palettes.get_palette(palette)
-    preset_obj = theme.get_preset(preset)
-    ink_col = preset_obj.ink_color
-    bg_col = preset_obj.axes_facecolor
-    line_col = (
-        mat_tern.theme_series_color(series[5 % len(series)], bg_col, ink_col)
-        if color is None
-        else color
+    ink_col = theme.get_preset(preset).ink_color
+    bg_col = theme.get_preset(preset).axes_facecolor
+    line_col = color or mat_tern.theme_series_color(
+        series[5 % len(series)], bg_col, ink_col
     )
     stick_col = mat_tern.theme_series_color(
         series[6 % len(series)], bg_col, ink_col
@@ -119,8 +110,7 @@ def plot_spectrum(
         spectrum.kind.lower() in ("ir", "nmr") if invert_x is None else invert_x
     )
     scale = spec_peaks.resolve_stick_scale(spectrum)
-    x_arr = np.asarray(spectrum.x, dtype=np.float64)
-    y_arr = np.asarray(spectrum.y, dtype=np.float64)
+    x_arr, y_arr = np.asarray(spectrum.x, float), np.asarray(spectrum.y, float)
     with theme.xkcd_style(preset=preset):
         if ax is None:
             _, ax = plt.subplots(figsize=(6.4, 4.0))
@@ -355,6 +345,7 @@ def plot_rietveld(
     chi2: float | None = None,
     wavelength: float | None = 1.5406,
     figsize: tuple[float, float] = (8.4, 5.8),
+    axes: tuple[maxes.Axes, maxes.Axes] | None = None,
     preset: str | theme.ThemePreset | None = None,
     title: str | None = None,
 ) -> tuple[mfigure.Figure, tuple[maxes.Axes, maxes.Axes]]:
@@ -395,6 +386,7 @@ def plot_rietveld(
       wavelength: Optional X-ray/neutron wavelength in Angstrom (default Cu
         :math:`\mathrm{K\alpha_1} = 1.5406` A).
       figsize: Figure dimensions ``(width, height)`` in inches.
+      axes: Optional ``(ax_profile, ax_residual)`` pair for sub-GridSpec panels.
       preset: Optional theme preset name or ``ThemePreset``.
       title: Optional plot heading.
 
@@ -404,17 +396,22 @@ def plot_rietveld(
     tt, obs, calc, diff, r_wp_val = _prepare_rietveld_arrays(
         two_theta, y_obs, y_calc, r_wp
     )
-    resolved: str | theme.ThemePreset = "classic" if preset is None else preset
-    ink_col = theme.get_preset(resolved).ink_color
-    bg_col = theme.get_preset(resolved).axes_facecolor
-    sw = theme.stroke_weights(resolved)
-    series = palettes.get_palette("okabe_ito")
+    resolved = theme.get_preset(preset)
+    ink_col, bg_col = resolved.ink_color, resolved.axes_facecolor
+    sw, series = theme.stroke_weights(resolved), palettes.get_palette(
+        "okabe_ito"
+    )
 
     with theme.xkcd_style(preset=resolved):
-        fig, (ax_top, ax_diff) = plt.subplots(
-            2, 1, figsize=figsize, sharex=True,
-            gridspec_kw={"height_ratios": [3.2, 1.1], "hspace": 0.08},
-        )
+        if axes is None:
+            fig, (ax_top, ax_diff) = plt.subplots(
+                2, 1, figsize=figsize, sharex=True,
+                gridspec_kw={"height_ratios": [3.2, 1.1], "hspace": 0.08},
+            )
+            fig.subplots_adjust(bottom=0.14, left=0.13)
+        else:
+            ax_top, ax_diff = axes
+            fig = ax_top.get_figure()  # type: ignore[assignment]
         theme.style_existing_axes(ax_top, preset=resolved)
         theme.style_existing_axes(ax_diff, preset=resolved)
         ax_top.scatter(
@@ -428,13 +425,18 @@ def plot_rietveld(
             color=mat_tern.theme_series_color("#D55E00", bg_col, ink_col),
             lw=sw.overlay, label=r"$I_{\mathrm{calc}}$", zorder=4.1,
         )
-        y_min = min(0.0, float(np.min(obs)), float(np.min(calc)))
         y_max = max(1.0, float(np.max(obs)), float(np.max(calc)))
-        y_span = max(y_max - y_min, 1.0)
-        low_y = _draw_rietveld_bragg_bars(
-            ax_top, _normalize_bragg_ticks(bragg_ticks),
-            (float(tt[0]), float(tt[-1])), y_min, y_span,
-            series, (ink_col, bg_col, theme.guide_color(resolved)), sw,
+        y_span = max(
+            y_max - min(0.0, float(np.min(obs)), float(np.min(calc))), 1.0
+        )
+        ax_top.set_ylim(
+            _draw_rietveld_bragg_bars(
+                ax_top, _normalize_bragg_ticks(bragg_ticks),
+                (float(tt[0]), float(tt[-1])),
+                min(0.0, float(np.min(obs)), float(np.min(calc))), y_span,
+                series, (ink_col, bg_col, theme.guide_color(resolved)), sw,
+            ),
+            y_max + 0.25 * y_span,
         )
         s_txt = ax_top.text(
             0.97, 0.95,
@@ -450,8 +452,6 @@ def plot_rietveld(
         )
         if s_txt.get_bbox_patch() is not None:
             s_txt.get_bbox_patch().set_sketch_params(0.0, 0.0, 0.0)  # type: ignore[union-attr]
-
-        ax_top.set_ylim(low_y, y_max + 0.25 * y_span)
         if min(float(np.min(obs)), float(np.min(calc))) >= 0.0:
             ax_top.set_yticks(
                 [v for v in ax_top.get_yticks() if 0.0 <= v <= y_max * 1.25]
@@ -529,15 +529,15 @@ def plot_tauc(
     res = spec_peaks.fit_tauc_onset(
         photon_energy_ev, absorption, transition, fit_window
     )
-    resolved: str | theme.ThemePreset = "classic" if preset is None else preset
-    p_obj = theme.get_preset(resolved)
-    ink_col, bg_col = p_obj.ink_color, p_obj.axes_facecolor
+    resolved = theme.get_preset(preset)
+    ink_col, bg_col = resolved.ink_color, resolved.axes_facecolor
     sw = theme.stroke_weights(resolved)
     fit_col = mat_tern.theme_series_color("#D55E00", bg_col, ink_col)
 
     with theme.xkcd_style(preset=resolved):
         if ax is None:
             fig, ax = plt.subplots(figsize=(6.4, 4.4))
+            fig.subplots_adjust(bottom=0.17, left=0.14)
         else:
             if not isinstance(ax.get_figure(), mfigure.Figure):
                 raise exceptions.StyleError(

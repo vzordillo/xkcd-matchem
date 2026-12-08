@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from xkcd_matchem.io.native import phonopy
     from xkcd_matchem.io.native import vasp
 
+    ArrheniusFitResult = core.ArrheniusFitResult
     AtomsData = core.AtomsData
     BACKGROUND_STYLES = style.BACKGROUND_STYLES
     Badge = layout.Badge
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
     ExplainerStep = layout.ExplainerStep
     ExportFidelityReport = io.ExportFidelityReport
     ExportWarning = io.ExportWarning
+    EyringFitResult = core.EyringFitResult
     GraphicalAbstractLayout = layout.GraphicalAbstractLayout
     GuiOnlyTransform = io.GuiOnlyTransform
     HydrogenBond = core.HydrogenBond
@@ -72,6 +74,7 @@ if TYPE_CHECKING:
     InterstitialCandidate = core.InterstitialCandidate
     IsosurfaceMesh = core.IsosurfaceMesh
     IsotropicCharacterTransform = render.IsotropicCharacterTransform
+    KineticsODEResult = core.KineticsODEResult
     LayoutAuditReport = style.LayoutAuditReport
     MatchemError = core.MatchemError
     MechanismComicLayout = layout.MechanismComicLayout
@@ -83,10 +86,14 @@ if TYPE_CHECKING:
     ParseError = core.ParseError
     Peak = core.Peak
     PhononBandStructure = core.PhononBandStructure
+    PhononThermoResult = core.PhononThermoResult
+    PourbaixDiagramResult = core.PourbaixDiagramResult
+    PourbaixSpecies = core.PourbaixSpecies
     ProjectMetadata = io.ProjectMetadata
     ProjectReproducibilityWarning = io.ProjectReproducibilityWarning
     ProjectScene = io.ProjectScene
     ProjectTheme = io.ProjectTheme
+    RandlesFitResult = core.RandlesFitResult
     RasterImportAsset = io.RasterImportAsset
     RelaxationReport = core.RelaxationReport
     RenderedCharacterMPL = render.RenderedCharacterMPL
@@ -140,7 +147,11 @@ if TYPE_CHECKING:
     clear_background_grid = style.clear_background_grid
     compute_background_grid_coords = style.compute_background_grid_coords
     compute_brillouin_zone = core.compute_brillouin_zone
+    compute_phonon_thermodynamics = core.compute_phonon_thermodynamics
+    compute_pourbaix_diagram = core.compute_pourbaix_diagram
+    compute_randles_eis = core.compute_randles_eis
     compute_scroll_max_chars = layout.compute_scroll_max_chars
+    compute_shirley_background = core.compute_shirley_background
     compute_tetrahedral_order = core.compute_tetrahedral_order
     compute_wulff_shape = core.compute_wulff_shape
     compute_xrd = core.compute_xrd
@@ -163,6 +174,7 @@ if TYPE_CHECKING:
     create_talk_slide = layout.create_talk_slide
     create_vacancy = core.create_vacancy
     create_vertical_explainer = layout.create_vertical_explainer
+    crystal_field_levels = core.crystal_field_levels
     dope_sublattice = core.dope_sublattice
     draw_callout = render.draw_callout
     draw_crystal_axes = render.draw_crystal_axes
@@ -176,15 +188,20 @@ if TYPE_CHECKING:
     draw_vector_arrow_2d = render.draw_vector_arrow_2d
     ensure_readable_text_color = render.ensure_readable_text_color
     enumerate_slab_terminations = core.enumerate_slab_terminations
+    expand_nmr_multiplet = core.expand_nmr_multiplet
     export_character_svg = render.export_character_svg
     export_interactive_html = render.export_interactive_html
     extract_isosurface = core.extract_isosurface
     fetch_xkcd_script = style.fetch_xkcd_script
     figure_visual_fingerprint = style.figure_visual_fingerprint
+    fill_crystal_field_orbitals = core.fill_crystal_field_orbitals
     find_coordination_polyhedra = core.find_coordination_polyhedra
     find_interstitial_sites = core.find_interstitial_sites
     find_periodic_neighbors = core.find_periodic_neighbors
     find_primitive_cell = core.find_primitive_cell
+    fit_arrhenius = core.fit_arrhenius
+    fit_eyring = core.fit_eyring
+    fit_randles_eis = core.fit_randles_eis
     from_ase = io.from_ase
     from_cclib = io.from_cclib
     from_mdanalysis = io.from_mdanalysis
@@ -226,11 +243,13 @@ if TYPE_CHECKING:
     make_supercell = core.make_supercell
     muted_surface_color = render.muted_surface_color
     niggli_reduce = core.niggli_reduce
+    plot_arrhenius = plots.plot_arrhenius
     plot_bands = plots.plot_bands
     plot_bands_dos = plots.plot_bands_dos
     plot_bar_comparison = plots.plot_bar_comparison
     plot_battery_profile = plots.plot_battery_profile
     plot_brillouin_zone = plots.plot_brillouin_zone
+    plot_catalytic_cycle = plots.plot_catalytic_cycle
     plot_character_atlas = render.plot_character_atlas
     plot_cohp = plots.plot_cohp
     plot_comic_strip = layout.plot_comic_strip
@@ -241,25 +260,32 @@ if TYPE_CHECKING:
     plot_defect_formation = plots.plot_defect_formation
     plot_dos = plots.plot_dos
     plot_dqdv = plots.plot_dqdv
+    plot_eis = plots.plot_eis
     plot_eos = plots.plot_eos
+    plot_eyring = plots.plot_eyring
     plot_graph_network = plots.plot_graph_network
     plot_histogram = plots.plot_histogram
     plot_icon_sheet = render.plot_icon_sheet
     plot_isosurface = plots.plot_isosurface
+    plot_kinetics_ode = plots.plot_kinetics_ode
     plot_md_timeseries = plots.plot_md_timeseries
     plot_mo_diagram = plots.plot_mo_diagram
     plot_molecule = plots.plot_molecule
+    plot_msd = plots.plot_msd
     plot_neb = plots.plot_neb
     plot_nmr = plots.plot_nmr
     plot_parity = plots.plot_parity
     plot_periodic_table = plots.plot_periodic_table
     plot_phase_diagram_2d = plots.plot_phase_diagram_2d
     plot_phonon_bands = plots.plot_phonon_bands
+    plot_phonon_bands_dos = plots.plot_phonon_bands_dos
+    plot_phonon_thermo = plots.plot_phonon_thermo
     plot_pipeline_diagram = plots.plot_pipeline_diagram
     plot_pourbaix = plots.plot_pourbaix
     plot_rdf = plots.plot_rdf
     plot_reaction_profile = plots.plot_reaction_profile
     plot_reaction_scheme = plots.plot_reaction_scheme
+    plot_rietveld = plots.plot_rietveld
     plot_rmsd = plots.plot_rmsd
     plot_scroll_card = layout.plot_scroll_card
     plot_slab = plots.plot_slab
@@ -267,6 +293,7 @@ if TYPE_CHECKING:
     plot_spectrum = plots.plot_spectrum
     plot_structure_graph = plots.plot_structure_graph
     plot_tafel = plots.plot_tafel
+    plot_tauc = plots.plot_tauc
     plot_ternary_phase_diagram = plots.plot_ternary_phase_diagram
     plot_volcano = plots.plot_volcano
     plot_volumetric_slice = plots.plot_volumetric_slice
@@ -276,6 +303,7 @@ if TYPE_CHECKING:
     project_to_python = io.project_to_python
     read_cif_all = cif.read_cif_all
     read_cohpcar = lobster.read_cohpcar
+    read_doscar = vasp.read_doscar
     read_phonopy_bands = phonopy.read_phonopy_bands
     read_procar = vasp.read_procar
     realize_disordered_supercell = core.realize_disordered_supercell
@@ -302,6 +330,7 @@ if TYPE_CHECKING:
     set_selective_dynamics = core.set_selective_dynamics
     shade_between = style.shade_between
     solve_character_kinematics = render.solve_character_kinematics
+    solve_kinetics_ode = core.solve_kinetics_ode
     space_group_operations = data.space_group_operations
     spacegroup_to_crystal_system = plots.spacegroup_to_crystal_system
     standardize_cell = core.standardize_cell
@@ -324,6 +353,7 @@ if TYPE_CHECKING:
 __version__ = _version.__version__
 
 __all__ = [
+    "ArrheniusFitResult",
     "AtomsData",
     "BACKGROUND_STYLES",
     "Badge",
@@ -354,6 +384,7 @@ __all__ = [
     "ExplainerStep",
     "ExportFidelityReport",
     "ExportWarning",
+    "EyringFitResult",
     "GraphicalAbstractLayout",
     "GuiOnlyTransform",
     "HydrogenBond",
@@ -362,6 +393,7 @@ __all__ = [
     "InterstitialCandidate",
     "IsosurfaceMesh",
     "IsotropicCharacterTransform",
+    "KineticsODEResult",
     "LayoutAuditReport",
     "MatchemError",
     "MechanismComicLayout",
@@ -373,10 +405,14 @@ __all__ = [
     "ParseError",
     "Peak",
     "PhononBandStructure",
+    "PhononThermoResult",
+    "PourbaixDiagramResult",
+    "PourbaixSpecies",
     "ProjectMetadata",
     "ProjectReproducibilityWarning",
     "ProjectScene",
     "ProjectTheme",
+    "RandlesFitResult",
     "RasterImportAsset",
     "RelaxationReport",
     "RenderedCharacterMPL",
@@ -431,7 +467,11 @@ __all__ = [
     "clear_background_grid",
     "compute_background_grid_coords",
     "compute_brillouin_zone",
+    "compute_phonon_thermodynamics",
+    "compute_pourbaix_diagram",
+    "compute_randles_eis",
     "compute_scroll_max_chars",
+    "compute_shirley_background",
     "compute_tetrahedral_order",
     "compute_wulff_shape",
     "compute_xrd",
@@ -453,6 +493,7 @@ __all__ = [
     "create_talk_slide",
     "create_vacancy",
     "create_vertical_explainer",
+    "crystal_field_levels",
     "data",
     "dope_sublattice",
     "draw_callout",
@@ -467,15 +508,20 @@ __all__ = [
     "draw_vector_arrow_2d",
     "ensure_readable_text_color",
     "enumerate_slab_terminations",
+    "expand_nmr_multiplet",
     "export_character_svg",
     "export_interactive_html",
     "extract_isosurface",
     "fetch_xkcd_script",
     "figure_visual_fingerprint",
+    "fill_crystal_field_orbitals",
     "find_coordination_polyhedra",
     "find_interstitial_sites",
     "find_periodic_neighbors",
     "find_primitive_cell",
+    "fit_arrhenius",
+    "fit_eyring",
+    "fit_randles_eis",
     "from_ase",
     "from_cclib",
     "from_mdanalysis",
@@ -519,11 +565,13 @@ __all__ = [
     "make_supercell",
     "muted_surface_color",
     "niggli_reduce",
+    "plot_arrhenius",
     "plot_bands",
     "plot_bands_dos",
     "plot_bar_comparison",
     "plot_battery_profile",
     "plot_brillouin_zone",
+    "plot_catalytic_cycle",
     "plot_character_atlas",
     "plot_cohp",
     "plot_comic_strip",
@@ -534,25 +582,32 @@ __all__ = [
     "plot_defect_formation",
     "plot_dos",
     "plot_dqdv",
+    "plot_eis",
     "plot_eos",
+    "plot_eyring",
     "plot_graph_network",
     "plot_histogram",
     "plot_icon_sheet",
     "plot_isosurface",
+    "plot_kinetics_ode",
     "plot_md_timeseries",
     "plot_mo_diagram",
     "plot_molecule",
+    "plot_msd",
     "plot_neb",
     "plot_nmr",
     "plot_parity",
     "plot_periodic_table",
     "plot_phase_diagram_2d",
     "plot_phonon_bands",
+    "plot_phonon_bands_dos",
+    "plot_phonon_thermo",
     "plot_pipeline_diagram",
     "plot_pourbaix",
     "plot_rdf",
     "plot_reaction_profile",
     "plot_reaction_scheme",
+    "plot_rietveld",
     "plot_rmsd",
     "plot_scroll_card",
     "plot_slab",
@@ -560,6 +615,7 @@ __all__ = [
     "plot_spectrum",
     "plot_structure_graph",
     "plot_tafel",
+    "plot_tauc",
     "plot_ternary_phase_diagram",
     "plot_volcano",
     "plot_volumetric_slice",
@@ -570,6 +626,7 @@ __all__ = [
     "project_to_python",
     "read_cif_all",
     "read_cohpcar",
+    "read_doscar",
     "read_phonopy_bands",
     "read_procar",
     "realize_disordered_supercell",
@@ -597,6 +654,7 @@ __all__ = [
     "set_selective_dynamics",
     "shade_between",
     "solve_character_kinematics",
+    "solve_kinetics_ode",
     "space_group_operations",
     "spacegroup_to_crystal_system",
     "standardize_cell",
@@ -635,6 +693,7 @@ _NATIVE_PHONOPY = "xkcd_matchem.io.native.phonopy"
 _NATIVE_VASP = "xkcd_matchem.io.native.vasp"
 
 _LAZY_MAP: dict[str, tuple[str, str]] = {
+    "ArrheniusFitResult": (_CORE, "ArrheniusFitResult"),
     "AtomsData": (_CORE, "AtomsData"),
     "BACKGROUND_STYLES": (_STYLE, "BACKGROUND_STYLES"),
     "Badge": (_LAYOUT, "Badge"),
@@ -665,6 +724,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "ExplainerStep": (_LAYOUT, "ExplainerStep"),
     "ExportFidelityReport": (_IO, "ExportFidelityReport"),
     "ExportWarning": (_IO, "ExportWarning"),
+    "EyringFitResult": (_CORE, "EyringFitResult"),
     "GraphicalAbstractLayout": (_LAYOUT, "GraphicalAbstractLayout"),
     "GuiOnlyTransform": (_IO, "GuiOnlyTransform"),
     "HydrogenBond": (_CORE, "HydrogenBond"),
@@ -673,6 +733,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "InterstitialCandidate": (_CORE, "InterstitialCandidate"),
     "IsosurfaceMesh": (_CORE, "IsosurfaceMesh"),
     "IsotropicCharacterTransform": (_RENDER, "IsotropicCharacterTransform"),
+    "KineticsODEResult": (_CORE, "KineticsODEResult"),
     "LayoutAuditReport": (_STYLE, "LayoutAuditReport"),
     "MatchemError": (_CORE, "MatchemError"),
     "MechanismComicLayout": (_LAYOUT, "MechanismComicLayout"),
@@ -684,10 +745,14 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "ParseError": (_CORE, "ParseError"),
     "Peak": (_CORE, "Peak"),
     "PhononBandStructure": (_CORE, "PhononBandStructure"),
+    "PhononThermoResult": (_CORE, "PhononThermoResult"),
+    "PourbaixDiagramResult": (_CORE, "PourbaixDiagramResult"),
+    "PourbaixSpecies": (_CORE, "PourbaixSpecies"),
     "ProjectMetadata": (_IO, "ProjectMetadata"),
     "ProjectReproducibilityWarning": (_IO, "ProjectReproducibilityWarning"),
     "ProjectScene": (_IO, "ProjectScene"),
     "ProjectTheme": (_IO, "ProjectTheme"),
+    "RandlesFitResult": (_CORE, "RandlesFitResult"),
     "RasterImportAsset": (_IO, "RasterImportAsset"),
     "RelaxationReport": (_CORE, "RelaxationReport"),
     "RenderedCharacterMPL": (_RENDER, "RenderedCharacterMPL"),
@@ -744,7 +809,14 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
         "compute_background_grid_coords",
     ),
     "compute_brillouin_zone": (_CORE, "compute_brillouin_zone"),
+    "compute_phonon_thermodynamics": (
+        _CORE,
+        "compute_phonon_thermodynamics",
+    ),
+    "compute_pourbaix_diagram": (_CORE, "compute_pourbaix_diagram"),
+    "compute_randles_eis": (_CORE, "compute_randles_eis"),
     "compute_scroll_max_chars": (_LAYOUT, "compute_scroll_max_chars"),
+    "compute_shirley_background": (_CORE, "compute_shirley_background"),
     "compute_tetrahedral_order": (_CORE, "compute_tetrahedral_order"),
     "compute_wulff_shape": (_CORE, "compute_wulff_shape"),
     "compute_xrd": (_CORE, "compute_xrd"),
@@ -771,6 +843,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "create_talk_slide": (_LAYOUT, "create_talk_slide"),
     "create_vacancy": (_CORE, "create_vacancy"),
     "create_vertical_explainer": (_LAYOUT, "create_vertical_explainer"),
+    "crystal_field_levels": (_CORE, "crystal_field_levels"),
     "dope_sublattice": (_CORE, "dope_sublattice"),
     "draw_callout": (_RENDER, "draw_callout"),
     "draw_crystal_axes": (_RENDER, "draw_crystal_axes"),
@@ -784,15 +857,20 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "draw_vector_arrow_2d": (_RENDER, "draw_vector_arrow_2d"),
     "ensure_readable_text_color": (_RENDER, "ensure_readable_text_color"),
     "enumerate_slab_terminations": (_CORE, "enumerate_slab_terminations"),
+    "expand_nmr_multiplet": (_CORE, "expand_nmr_multiplet"),
     "export_character_svg": (_RENDER, "export_character_svg"),
     "export_interactive_html": (_RENDER, "export_interactive_html"),
     "extract_isosurface": (_CORE, "extract_isosurface"),
     "fetch_xkcd_script": (_STYLE, "fetch_xkcd_script"),
     "figure_visual_fingerprint": (_STYLE, "figure_visual_fingerprint"),
+    "fill_crystal_field_orbitals": (_CORE, "fill_crystal_field_orbitals"),
     "find_coordination_polyhedra": (_CORE, "find_coordination_polyhedra"),
     "find_interstitial_sites": (_CORE, "find_interstitial_sites"),
     "find_periodic_neighbors": (_CORE, "find_periodic_neighbors"),
     "find_primitive_cell": (_CORE, "find_primitive_cell"),
+    "fit_arrhenius": (_CORE, "fit_arrhenius"),
+    "fit_eyring": (_CORE, "fit_eyring"),
+    "fit_randles_eis": (_CORE, "fit_randles_eis"),
     "from_ase": (_IO, "from_ase"),
     "from_cclib": (_IO, "from_cclib"),
     "from_mdanalysis": (_IO, "from_mdanalysis"),
@@ -834,11 +912,13 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "make_supercell": (_CORE, "make_supercell"),
     "muted_surface_color": (_RENDER, "muted_surface_color"),
     "niggli_reduce": (_CORE, "niggli_reduce"),
+    "plot_arrhenius": (_PLOTS, "plot_arrhenius"),
     "plot_bands": (_PLOTS, "plot_bands"),
     "plot_bands_dos": (_PLOTS, "plot_bands_dos"),
     "plot_bar_comparison": (_PLOTS, "plot_bar_comparison"),
     "plot_battery_profile": (_PLOTS, "plot_battery_profile"),
     "plot_brillouin_zone": (_PLOTS, "plot_brillouin_zone"),
+    "plot_catalytic_cycle": (_PLOTS, "plot_catalytic_cycle"),
     "plot_character_atlas": (_RENDER, "plot_character_atlas"),
     "plot_cohp": (_PLOTS, "plot_cohp"),
     "plot_comic_strip": (_LAYOUT, "plot_comic_strip"),
@@ -849,25 +929,32 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "plot_defect_formation": (_PLOTS, "plot_defect_formation"),
     "plot_dos": (_PLOTS, "plot_dos"),
     "plot_dqdv": (_PLOTS, "plot_dqdv"),
+    "plot_eis": (_PLOTS, "plot_eis"),
     "plot_eos": (_PLOTS, "plot_eos"),
+    "plot_eyring": (_PLOTS, "plot_eyring"),
     "plot_graph_network": (_PLOTS, "plot_graph_network"),
     "plot_histogram": (_PLOTS, "plot_histogram"),
     "plot_icon_sheet": (_RENDER, "plot_icon_sheet"),
     "plot_isosurface": (_PLOTS, "plot_isosurface"),
+    "plot_kinetics_ode": (_PLOTS, "plot_kinetics_ode"),
     "plot_md_timeseries": (_PLOTS, "plot_md_timeseries"),
     "plot_mo_diagram": (_PLOTS, "plot_mo_diagram"),
     "plot_molecule": (_PLOTS, "plot_molecule"),
+    "plot_msd": (_PLOTS, "plot_msd"),
     "plot_neb": (_PLOTS, "plot_neb"),
     "plot_nmr": (_PLOTS, "plot_nmr"),
     "plot_parity": (_PLOTS, "plot_parity"),
     "plot_periodic_table": (_PLOTS, "plot_periodic_table"),
     "plot_phase_diagram_2d": (_PLOTS, "plot_phase_diagram_2d"),
     "plot_phonon_bands": (_PLOTS, "plot_phonon_bands"),
+    "plot_phonon_bands_dos": (_PLOTS, "plot_phonon_bands_dos"),
+    "plot_phonon_thermo": (_PLOTS, "plot_phonon_thermo"),
     "plot_pipeline_diagram": (_PLOTS, "plot_pipeline_diagram"),
     "plot_pourbaix": (_PLOTS, "plot_pourbaix"),
     "plot_rdf": (_PLOTS, "plot_rdf"),
     "plot_reaction_profile": (_PLOTS, "plot_reaction_profile"),
     "plot_reaction_scheme": (_PLOTS, "plot_reaction_scheme"),
+    "plot_rietveld": (_PLOTS, "plot_rietveld"),
     "plot_rmsd": (_PLOTS, "plot_rmsd"),
     "plot_scroll_card": (_LAYOUT, "plot_scroll_card"),
     "plot_slab": (_PLOTS, "plot_slab"),
@@ -875,6 +962,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "plot_spectrum": (_PLOTS, "plot_spectrum"),
     "plot_structure_graph": (_PLOTS, "plot_structure_graph"),
     "plot_tafel": (_PLOTS, "plot_tafel"),
+    "plot_tauc": (_PLOTS, "plot_tauc"),
     "plot_ternary_phase_diagram": (_PLOTS, "plot_ternary_phase_diagram"),
     "plot_volcano": (_PLOTS, "plot_volcano"),
     "plot_volumetric_slice": (_PLOTS, "plot_volumetric_slice"),
@@ -884,6 +972,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "project_to_python": (_IO, "project_to_python"),
     "read_cif_all": (_NATIVE_CIF, "read_cif_all"),
     "read_cohpcar": (_NATIVE_LOBSTER, "read_cohpcar"),
+    "read_doscar": (_NATIVE_VASP, "read_doscar"),
     "read_phonopy_bands": (_NATIVE_PHONOPY, "read_phonopy_bands"),
     "read_procar": (_NATIVE_VASP, "read_procar"),
     "realize_disordered_supercell": (_CORE, "realize_disordered_supercell"),
@@ -910,6 +999,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "set_selective_dynamics": (_CORE, "set_selective_dynamics"),
     "shade_between": (_STYLE, "shade_between"),
     "solve_character_kinematics": (_RENDER, "solve_character_kinematics"),
+    "solve_kinetics_ode": (_CORE, "solve_kinetics_ode"),
     "space_group_operations": (_DATA, "space_group_operations"),
     "spacegroup_to_crystal_system": (
         _PLOTS,

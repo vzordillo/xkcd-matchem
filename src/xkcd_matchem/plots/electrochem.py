@@ -1346,18 +1346,27 @@ def _annotate_nyquist_decades(
         nx = px - cx
         ny = max(py, 0.15 * max(float(np.ptp(zr)), 1.0))
         norm = max(math.hypot(nx, ny), 1e-6)
-        dx_pt = int(round(13.0 * nx / norm))
-        dy_pt = int(round(13.0 * ny / norm))
+        ux = nx / norm
+        uy = ny / norm
+        if ux < -0.45:
+            ha_val, va_val = "right", "center"
+            off_xy = (-9, int(round(5.0 * uy)))
+        elif ux > 0.45:
+            ha_val, va_val = "left", "center"
+            off_xy = (9, int(round(5.0 * uy)))
+        else:
+            ha_val, va_val = "center", "bottom"
+            off_xy = (int(round(12.0 * ux)), max(int(round(12.0 * uy)), 10))
         ann = ax.annotate(
             _format_decade_hz(exp_k),
             xy=(px, py),
-            xytext=(dx_pt, max(dy_pt, 8)),
+            xytext=off_xy,
             textcoords="offset points",
-            ha="center",
-            va="bottom",
+            ha=ha_val,
+            va=va_val,
             fontsize=8.0,
             color=ink_col,
-            bbox=theme.label_halo_bbox(bg_col, pad=0.07, alpha=0.88),
+            bbox=theme.label_halo_bbox(bg_col, pad=0.08, alpha=0.90),
             zorder=6.4,
         )
         patch = ann.get_bbox_patch()
@@ -1488,7 +1497,7 @@ def _draw_nyquist_panel(
         )
         ax.legend(loc="upper right", frameon=True, fontsize=8.4)
 
-    ax.margins(x=0.10, y=0.22)
+    ax.margins(x=0.16, y=0.22)
     ax.set_aspect("equal", adjustable="datalim")
     ax.set_xlabel("$Z'$ ($\\Omega$)")
     ax.set_ylabel("$-Z''$ ($\\Omega$)")
@@ -1718,9 +1727,7 @@ def plot_eis(
             "plot_eis(mode='both') creates 2 panels; pass ax=None."
         )
 
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     preset_obj = theme.get_preset(eff_preset)
     series = palettes.get_palette(palette)
     fit_pack = (
@@ -1731,6 +1738,7 @@ def plot_eis(
         if mode_key == "nyquist":
             if ax is None:
                 fig, ax = plt.subplots(figsize=(5.8, 4.6))
+                fig.subplots_adjust(bottom=0.17, left=0.14)
             else:
                 theme.style_existing_axes(ax, preset=eff_preset)
                 fig_raw = ax.get_figure()
@@ -1762,6 +1770,7 @@ def plot_eis(
         if mode_key == "bode":
             if ax is None:
                 fig, ax = plt.subplots(figsize=(6.2, 4.4))
+                fig.subplots_adjust(bottom=0.17, left=0.14, right=0.87)
             else:
                 theme.style_existing_axes(ax, preset=eff_preset)
                 fig_raw = ax.get_figure()
@@ -1779,6 +1788,7 @@ def plot_eis(
             return fig, ax
 
         fig, (ax_nyq, ax_bode) = plt.subplots(1, 2, figsize=(11.4, 4.6))
+        fig.subplots_adjust(bottom=0.17, left=0.08, right=0.92, wspace=0.28)
         _draw_nyquist_panel(
             ax_nyq,
             zr,

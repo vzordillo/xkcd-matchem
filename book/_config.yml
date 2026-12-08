@@ -59,6 +59,8 @@ sphinx:
     html_theme: sphinx_book_theme
     html_copy_source: false
     html_show_sourcelink: false
+    html_theme_options:
+      use_download_button: false
     html_context:
       default_mode: light
     mathjax_path: custom.js

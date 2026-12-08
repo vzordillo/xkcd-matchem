@@ -34,6 +34,7 @@ from xkcd_matchem.io import loader
 from xkcd_matchem.plots import _materials_ternary as mat_tern
 from xkcd_matchem.plots import _materials_wulff as mat_wulff
 from xkcd_matchem.render import primitives
+from xkcd_matchem.style import layout
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
 
@@ -203,6 +204,7 @@ def draw_bz_kpath_and_axes(
             alpha=0.82,
             zorder=8.5,
         )
+    layout.avoid_text_overlaps(ax, clamp_to_axes=True)
 
 
 def project_bz_facets(

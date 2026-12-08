@@ -154,13 +154,17 @@ assert "StructureSession" in script_src or "dope_sublattice" in script_src
 
 ## Part II: Scientific Models & Recipes Across All 15 Domains
 
+<figure class="xm-gallery-figure">
+  <img src="_static/gallery/m7_scientific_expansion.png" loading="lazy" decoding="async" alt="Six-panel scientific expansion showcase: Suzuki-Miyaura catalytic cycle, 3-column fragment MO diagram, Nyquist EIS Randles semicircle, NaCl Rietveld refinement, direct-gap Tauc optical onset, and Arrhenius Student-t regression" />
+</figure>
+
 ### Domain 1 — Molecular & Biomolecular Chemistry (3D & 2D Skeletal Depiction)
 
 <figure class="xm-gallery-figure">
   <img src="_static/gallery/molecules_3d_2d.png" loading="lazy" decoding="async" alt="3D ball-and-stick and 2D skeletal molecular depictions with condensed heteroatom groups and stereobonds" />
 </figure>
 
-- **Mathematical Definition:** When explicit topology (`SDF`, `MOL2`, PDB `CONECT`) is absent, covalent bonds are perceived between sites $(i, j)$ satisfying $d_{\min} \le \|\mathbf{r}_j - \mathbf{r}_i\|_2 \le f_{\mathrm{tol}}(r_{\mathrm{cov}, i} + r_{\mathrm{cov}, j})$ (`f_tol = 1.20`), and integer/aromatic bond orders $b_{ij} \in \{1, 1.5, 2, 3\}$ are assigned fromBODR covalent radii ratios and formal valence deficits.
+- **Mathematical Definition:** When explicit topology (`SDF`, `MOL2`, PDB `CONECT`) is absent, covalent bonds are perceived between sites $(i, j)$ satisfying $d_{\min} \le \|\mathbf{r}_j - \mathbf{r}_i\|_2 \le f_{\mathrm{tol}}(r_{\mathrm{cov}, i} + r_{\mathrm{cov}, j})$ (`f_tol = 1.20`), and integer/aromatic bond orders $b_{ij} \in \{1, 1.5, 2, 3\}$ are assigned from BODR covalent radii ratios and formal valence deficits.
 - **Physical Interpretation:** Preserves true 3D Cartesian geometry (`mode="3d"`) or projects planar/conformational skeletons (`mode="2d"`) onto unified Angstrom coordinates while condensing polar heteroatom protons (`-OH`, `-NH2`, `-SH`) in `show_hydrogens="polar"` mode.
 - **Required Inputs, Units & Conventions:** Cartesian coordinates in $\text{\AA}$ (`AtomsData` or `.xyz`/`.sdf`/`.mol2`/`.pdb`); dummy biomolecular PDB `CRYST1` boxes without periodic covalent percolation automatically normalize to `pbc=(False, False, False)`.
 - **Assumptions & Validity Range:** Heuristic covalent-radius bond perception targets neutral main-group and standard coordination complexes near equilibrium bond lengths.

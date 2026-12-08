@@ -1478,9 +1478,7 @@ def plot_catalytic_cycle(
     if not math.isfinite(rad) or rad <= 0.0:
         raise exceptions.StructureError("Catalytic cycle radius must be > 0.")
     step_specs = _parse_catalytic_cycle_steps(steps, transfers)
-    resolved_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    resolved_preset: str | theme.ThemePreset = theme.get_preset(preset)
     preset_obj = theme.get_preset(resolved_preset)
     ink_col = preset_obj.ink_color
     bg_col = preset_obj.axes_facecolor

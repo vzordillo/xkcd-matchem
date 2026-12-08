@@ -540,3 +540,53 @@ def test_m6_storytelling_layout_and_root_reexports() -> None:
         assert name in xm.__all__
         assert name in xm_layout.__all__
         assert getattr(xm, name) is getattr(xm_layout, name)
+
+
+def test_m7_solvers_plotters_and_root_reexports() -> None:
+    """Milestone 7 core solvers and domain plotters resolve on xm facades."""
+    import xkcd_matchem as xm  # noqa: PLC0415
+    from xkcd_matchem import core as xm_core  # noqa: PLC0415
+    from xkcd_matchem import plots as xm_plots  # noqa: PLC0415
+
+    core_expected = (
+        "ArrheniusFitResult",
+        "EyringFitResult",
+        "KineticsODEResult",
+        "PhononThermoResult",
+        "PourbaixDiagramResult",
+        "PourbaixSpecies",
+        "RandlesFitResult",
+        "compute_phonon_thermodynamics",
+        "compute_pourbaix_diagram",
+        "compute_randles_eis",
+        "compute_shirley_background",
+        "crystal_field_levels",
+        "expand_nmr_multiplet",
+        "fill_crystal_field_orbitals",
+        "fit_arrhenius",
+        "fit_eyring",
+        "fit_randles_eis",
+        "solve_kinetics_ode",
+    )
+    for name in core_expected:
+        assert name in xm.__all__
+        assert name in xm_core.__all__
+        assert getattr(xm, name) is getattr(xm_core, name)
+
+    plots_expected = (
+        "plot_arrhenius",
+        "plot_catalytic_cycle",
+        "plot_eis",
+        "plot_eyring",
+        "plot_kinetics_ode",
+        "plot_msd",
+        "plot_phonon_bands_dos",
+        "plot_phonon_thermo",
+        "plot_rietveld",
+        "plot_tauc",
+    )
+    for name in plots_expected:
+        assert name in xm.__all__
+        assert name in xm_plots.__all__
+        assert getattr(xm, name) is getattr(xm_plots, name)
+    assert "read_doscar" in xm.__all__

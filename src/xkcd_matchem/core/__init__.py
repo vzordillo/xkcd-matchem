@@ -15,15 +15,18 @@
 
 from __future__ import annotations
 
+from xkcd_matchem.core import _solvers_relocated
 from xkcd_matchem.core import bonding
 from xkcd_matchem.core import brillouin
 from xkcd_matchem.core import builders
 from xkcd_matchem.core import defects
 from xkcd_matchem.core import editor
+from xkcd_matchem.core import electrochem_thermo
 from xkcd_matchem.core import electronic
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
 from xkcd_matchem.core import isosurface
+from xkcd_matchem.core import kinetics
 from xkcd_matchem.core import neighbors
 from xkcd_matchem.core import relax
 from xkcd_matchem.core import spectroscopy
@@ -36,6 +39,7 @@ from xkcd_matchem.core import wulff
 
 __all__ = [
     "INTERNAL_UNITS",
+    "ArrheniusFitResult",
     "AtomsData",
     "BandGapResult",
     "BandStructure",
@@ -50,9 +54,11 @@ __all__ = [
     "DopingReport",
     "EOSFitResult",
     "EditOperation",
+    "EyringFitResult",
     "HydrogenBond",
     "InterstitialCandidate",
     "IsosurfaceMesh",
+    "KineticsODEResult",
     "MatchemError",
     "MolecularOrbitals",
     "NeighborHit",
@@ -60,6 +66,10 @@ __all__ = [
     "ParseError",
     "Peak",
     "PhononBandStructure",
+    "PhononThermoResult",
+    "PourbaixDiagramResult",
+    "PourbaixSpecies",
+    "RandlesFitResult",
     "RelaxationReport",
     "ScientificProvenance",
     "SessionDiffSummary",
@@ -90,6 +100,10 @@ __all__ = [
     "build_slab",
     "cell_vectors_from_parameters",
     "compute_brillouin_zone",
+    "compute_phonon_thermodynamics",
+    "compute_pourbaix_diagram",
+    "compute_randles_eis",
+    "compute_shirley_background",
     "compute_tetrahedral_order",
     "compute_wulff_shape",
     "compute_xrd",
@@ -101,14 +115,20 @@ __all__ = [
     "create_interstitial",
     "create_stacking_fault",
     "create_vacancy",
+    "crystal_field_levels",
     "dope_sublattice",
     "enumerate_slab_terminations",
+    "expand_nmr_multiplet",
     "extract_isosurface",
+    "fill_crystal_field_orbitals",
     "find_coordination_polyhedra",
     "find_interstitial_sites",
     "find_periodic_neighbors",
     "find_primitive_cell",
+    "fit_arrhenius",
     "fit_birch_murnaghan",
+    "fit_eyring",
+    "fit_randles_eis",
     "infer_bond_orders",
     "infer_bonds",
     "infer_hbonds",
@@ -124,6 +144,7 @@ __all__ = [
     "set_cell",
     "set_positions",
     "set_selective_dynamics",
+    "solve_kinetics_ode",
     "standardize_cell",
     "substitute_sites",
     "transform_sites",
@@ -132,6 +153,7 @@ __all__ = [
 ]
 
 INTERNAL_UNITS = units.INTERNAL_UNITS
+ArrheniusFitResult = kinetics.ArrheniusFitResult
 AtomsData = structure.AtomsData
 BandGapResult = electronic.BandGapResult
 BandStructure = electronic.BandStructure
@@ -146,9 +168,11 @@ DisorderRealizationReport = builders.DisorderRealizationReport
 DopingReport = builders.DopingReport
 EOSFitResult = wulff.EOSFitResult
 EditOperation = editor.EditOperation
+EyringFitResult = kinetics.EyringFitResult
 HydrogenBond = bonding.HydrogenBond
 InterstitialCandidate = defects.InterstitialCandidate
 IsosurfaceMesh = isosurface.IsosurfaceMesh
+KineticsODEResult = kinetics.KineticsODEResult
 MatchemError = exceptions.MatchemError
 MolecularOrbitals = electronic.MolecularOrbitals
 NeighborHit = neighbors.NeighborHit
@@ -156,6 +180,10 @@ OptionalDependencyError = exceptions.OptionalDependencyError
 ParseError = exceptions.ParseError
 Peak = spectroscopy.Peak
 PhononBandStructure = electronic.PhononBandStructure
+PhononThermoResult = electrochem_thermo.PhononThermoResult
+PourbaixDiagramResult = electrochem_thermo.PourbaixDiagramResult
+PourbaixSpecies = electrochem_thermo.PourbaixSpecies
+RandlesFitResult = electrochem_thermo.RandlesFitResult
 RelaxationReport = relax.RelaxationReport
 ScientificProvenance = units.ScientificProvenance
 SessionDiffSummary = editor.SessionDiffSummary
@@ -186,6 +214,10 @@ build_mirror_twin_boundary = defects.build_mirror_twin_boundary
 build_slab = builders.build_slab
 cell_vectors_from_parameters = geometry.cell_vectors_from_parameters
 compute_brillouin_zone = brillouin.compute_brillouin_zone
+compute_phonon_thermodynamics = electrochem_thermo.compute_phonon_thermodynamics
+compute_pourbaix_diagram = electrochem_thermo.compute_pourbaix_diagram
+compute_randles_eis = electrochem_thermo.compute_randles_eis
+compute_shirley_background = _solvers_relocated.compute_shirley_background
 compute_tetrahedral_order = trajectory.compute_tetrahedral_order
 compute_wulff_shape = wulff.compute_wulff_shape
 compute_xrd = spectroscopy.compute_xrd
@@ -197,14 +229,20 @@ create_defect_complex = defects.create_defect_complex
 create_interstitial = defects.create_interstitial
 create_stacking_fault = defects.create_stacking_fault
 create_vacancy = defects.create_vacancy
+crystal_field_levels = _solvers_relocated.crystal_field_levels
 dope_sublattice = builders.dope_sublattice
 enumerate_slab_terminations = builders.enumerate_slab_terminations
+expand_nmr_multiplet = _solvers_relocated.expand_nmr_multiplet
 extract_isosurface = isosurface.extract_isosurface
+fill_crystal_field_orbitals = _solvers_relocated.fill_crystal_field_orbitals
 find_coordination_polyhedra = bonding.find_coordination_polyhedra
 find_interstitial_sites = defects.find_interstitial_sites
 find_periodic_neighbors = neighbors.find_periodic_neighbors
 find_primitive_cell = symmetry.find_primitive_cell
+fit_arrhenius = kinetics.fit_arrhenius
 fit_birch_murnaghan = wulff.fit_birch_murnaghan
+fit_eyring = kinetics.fit_eyring
+fit_randles_eis = electrochem_thermo.fit_randles_eis
 infer_bond_orders = bonding.infer_bond_orders
 infer_bonds = bonding.infer_bonds
 infer_hbonds = bonding.infer_hbonds
@@ -220,6 +258,7 @@ rotation_matrix = geometry.rotation_matrix
 set_cell = builders.set_cell
 set_positions = editor.set_positions
 set_selective_dynamics = editor.set_selective_dynamics
+solve_kinetics_ode = kinetics.solve_kinetics_ode
 standardize_cell = symmetry.standardize_cell
 substitute_sites = builders.substitute_sites
 transform_sites = builders.transform_sites

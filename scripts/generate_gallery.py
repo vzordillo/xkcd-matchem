@@ -24,6 +24,7 @@ import io
 import pathlib
 
 import matplotlib
+from matplotlib import gridspec
 from matplotlib import pyplot as plt
 import numpy as np
 from PIL import Image
@@ -2249,6 +2250,184 @@ def _make_electrochem_crystalfield_nmr_gallery(out_dir: pathlib.Path) -> None:
         plt.close(fig)
 
 
+def _build_m7_showcase_rietveld_arrays() -> tuple[
+    np.ndarray, np.ndarray, np.ndarray, list[float]
+]:
+    """Synthesizes Cu Ka1 NaCl Rietveld profile & Poisson counts from CIF."""
+    xrd_pat = xm.compute_xrd(xm.load("nacl.cif"), two_theta_range=(21.0, 78.0))
+    tt_grid = np.linspace(21.0, 78.0, 420)
+    bg_curve = 35.0 + 18.0 * np.exp(-(tt_grid - 21.0) / 26.0)
+    peak_pos = [float(pk.position) for pk in xrd_pat.peaks]
+    peak_int = [float(pk.intensity) * 9.2 for pk in xrd_pat.peaks]
+    y_calc = bg_curve + xm.broaden_peaks(
+        peak_pos,
+        peak_int,
+        tt_grid,
+        fwhm=0.52,
+        profile="pseudo_voigt",
+        normalize="height",
+    )
+    rng = np.random.default_rng(42)
+    sigma = np.sqrt(np.maximum(y_calc, 12.0)) * 0.65
+    y_obs = np.maximum(0.0, y_calc + rng.normal(0.0, sigma))
+    return tt_grid, y_obs, y_calc, peak_pos
+
+
+def _make_m7_scientific_expansion_gallery(out_dir: pathlib.Path) -> None:
+    """Generates 2x3 M7 scientific expansion showcase figure."""
+    cycle_steps = [
+        {"formula": r"$\mathrm{Pd^0L_2}$", "step_label": "Ox. Add."},
+        {"formula": r"$\mathrm{Ar\!-\!Pd^{II}\!-\!Br}$", "step_label": "Base"},
+        {
+            "formula": r"$\mathrm{Ar\!-\!Pd^{II}\!-\!OH}$",
+            "step_label": "Transm.",
+        },
+        {
+            "formula": r"$\mathrm{Ar\!-\!Pd^{II}\!-\!Ar'}$",
+            "step_label": "Red. Elim.",
+        },
+    ]
+    cycle_transfers = [
+        {"step": 0, "in": "Ar-Br"},
+        {"step": 2, "in": "Ar'-B(OH)2", "out": "B(OH)3"},
+        {"step": 3, "out": "Ar-Ar'"},
+    ]
+
+    frag_c = xm.MolecularOrbitals(
+        energies=np.array([-10.6, -10.6], dtype=np.float64),
+        occupations=np.array([1.0, 1.0], dtype=np.float64),
+    )
+    frag_o = xm.MolecularOrbitals(
+        energies=np.array([-13.6, -13.6], dtype=np.float64),
+        occupations=np.array([2.0, 1.0], dtype=np.float64),
+    )
+    mo_co = xm.MolecularOrbitals(
+        energies=np.array([-15.4, -14.1, -11.5, -6.8, -5.1], dtype=np.float64),
+        occupations=np.array([2.0, 2.0, 2.0, 0.0, 0.0], dtype=np.float64),
+    )
+
+    freqs_hz = np.logspace(-0.5, 4.8, 44)
+    z_clean = xm.compute_randles_eis(
+        freqs_hz, r_s=14.0, r_ct=82.0, c_dl=2.4e-5, sigma_warburg=0.0
+    )
+    rng = np.random.default_rng(19)
+    z_meas = z_clean + rng.normal(0.0, 0.65, freqs_hz.size) - 1j * rng.normal(
+        0.0, 0.65, freqs_hz.size
+    )
+
+    tt_grid, y_obs, y_calc, bragg_pos = _build_m7_showcase_rietveld_arrays()
+
+    hv_grid = np.linspace(2.65, 4.05, 140)
+    edge = np.maximum(hv_grid - 3.20, 0.0)
+    urbach = 0.035 * np.exp((hv_grid - 3.20) / 0.14) * (hv_grid < 3.24)
+    alpha_uv = np.maximum(
+        0.0,
+        (4.2 * np.sqrt(edge) + urbach + rng.normal(0.0, 0.025, hv_grid.size))
+        / hv_grid,
+    )
+
+    temps_k = np.array(
+        [320.0, 350.0, 380.0, 415.0, 450.0, 490.0, 530.0], dtype=np.float64
+    )
+    kb_ev = xm.CODATA2022.boltzmann_ev_k
+    ln_k_true = 17.4 - 0.68 / (kb_ev * temps_k)
+    rates_k = np.exp(ln_k_true + rng.normal(0.0, 0.11, temps_k.size))
+
+    with xm.xkcd_style("classic"):
+        fig = plt.figure(figsize=(16.5, 10.4), dpi=160)
+        fig.patch.set_facecolor(xm.style.PAPER)
+        gs = gridspec.GridSpec(
+            2,
+            3,
+            figure=fig,
+            left=0.055,
+            right=0.985,
+            bottom=0.07,
+            top=0.90,
+            wspace=0.27,
+            hspace=0.33,
+        )
+        ax_cyc = fig.add_subplot(gs[0, 0])
+        ax_mo = fig.add_subplot(gs[0, 1])
+        ax_eis = fig.add_subplot(gs[0, 2])
+        gs_riet = gridspec.GridSpecFromSubplotSpec(
+            2, 1, subplot_spec=gs[1, 0], height_ratios=[3.1, 1.1], hspace=0.10
+        )
+        ax_r_top = fig.add_subplot(gs_riet[0])
+        ax_r_diff = fig.add_subplot(gs_riet[1], sharex=ax_r_top)
+        ax_tauc = fig.add_subplot(gs[1, 1])
+        ax_arr = fig.add_subplot(gs[1, 2])
+
+        xm.plot_catalytic_cycle(
+            cycle_steps,
+            transfers=cycle_transfers,
+            catalyst_center_label="Suzuki-Miyaura\nPd(0)/Pd(II)",
+            ax=ax_cyc,
+            title="Suzuki-Miyaura Catalytic Cycle",
+        )
+        xm.plot_mo_diagram(
+            mo_co,
+            left_fragment=frag_c,
+            right_fragment=frag_o,
+            fragment_labels=("C 2p", "CO MOs", "O 2p"),
+            correlations="auto",
+            window=(-17.2, -3.4),
+            ax=ax_mo,
+            title="3-Column Fragment MO Diagram",
+        )
+        xm.plot_eis(
+            z_complex=z_meas,
+            freq_hz=freqs_hz,
+            mode="nyquist",
+            fit_randles=True,
+            decade_tags=True,
+            ax=ax_eis,
+            title="Nyquist EIS & Randles Circuit Fit",
+        )
+        xm.plot_rietveld(
+            tt_grid,
+            y_obs,
+            y_calc,
+            bragg_ticks={"NaCl": bragg_pos},
+            chi2=1.18,
+            axes=(ax_r_top, ax_r_diff),
+            title="NaCl Powder Rietveld & Residual",
+        )
+        xm.plot_tauc(
+            hv_grid,
+            alpha_uv,
+            transition="direct",
+            fit_window=(3.28, 3.92),
+            ax=ax_tauc,
+            title="Direct-Gap Tauc Optical Onset",
+        )
+        xm.plot_arrhenius(
+            temps_k,
+            rates_k,
+            confidence=0.95,
+            energy_unit="eV",
+            ax=ax_arr,
+            title="Arrhenius Fit & 95% Student-t CI",
+        )
+        fig.suptitle(
+            "Quantitative Catalysis, Fragment MOs, Impedance, Rietveld, "
+            "Tauc & Kinetics",
+            fontsize=15.5,
+            y=0.965,
+        )
+        xm.save_figure(
+            fig, out_dir / "m7_scientific_expansion.png", dpi=160
+        )
+        plt.close(fig)
+
+
+def _optimize_gallery_pngs(out_dir: pathlib.Path) -> None:
+    """Applies lossless ZLIB level-9 optimization to gallery PNG assets."""
+    for png_path in sorted(out_dir.glob("*.png")):
+        with Image.open(png_path) as img:
+            img.save(png_path, format="PNG", optimize=True)
+
+
 def _parse_cli_args(
     argv: Sequence[str] | None = None,
 ) -> argparse.Namespace:
@@ -2309,8 +2488,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         generate_character_atlas(out_dir)
         _make_xkcd_comics_gallery(out_dir)
         _make_electrochem_crystalfield_nmr_gallery(out_dir)
+        _make_m7_scientific_expansion_gallery(out_dir)
         _make_scicomm_templates_gallery(out_dir)
         _make_readme_gifs(out_dir)
+        _optimize_gallery_pngs(out_dir)
     finally:
         xm.set_default_font(None)
     if not args.skip_docs_assets:

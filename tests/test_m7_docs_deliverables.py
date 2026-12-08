@@ -287,6 +287,7 @@ def test_deliverable_fenced_python_blocks_80_cols_and_runnable(
         BOOK_DIR / "reference" / "architecture.md",
         BOOK_DIR / "reference" / "capabilities.md",
         BOOK_DIR / "intro.md",
+        BOOK_DIR / "installation.md",
         BOOK_DIR / "character_atlas.md",
         BOOK_DIR / "playground.md",
     )
@@ -303,7 +304,7 @@ def test_deliverable_fenced_python_blocks_80_cols_and_runnable(
                 )
             ast.parse(block, filename=f"{page.name}#block{idx}")
 
-    # Execute ready blocks from cookbook.md & architecture.md in isolated cwd
+    # Execute every block across key Markdown pages in isolated cwd
     executed_count = 0
     prev_cwd = pathlib.Path.cwd()
     try:
@@ -311,11 +312,14 @@ def test_deliverable_fenced_python_blocks_80_cols_and_runnable(
         for page in (
             BOOK_DIR / "cookbook.md",
             BOOK_DIR / "reference" / "architecture.md",
+            BOOK_DIR / "character_atlas.md",
+            BOOK_DIR / "installation.md",
         ):
             for idx, block in enumerate(_extract_python_blocks(page), start=1):
                 tree = ast.parse(block, filename=f"{page.name}#block{idx}")
-                if not _block_ready_for_exec(tree):
-                    continue
+                assert _block_ready_for_exec(tree), (
+                    f"{page.name} block #{idx} references missing xm.* API"
+                )
                 ns: dict[str, Any] = {"__name__": "__cookbook_test__"}
                 exec(  # noqa: S102  # pylint: disable=exec-used
                     compile(tree, f"{page.name}#block{idx}", "exec"),
@@ -327,4 +331,4 @@ def test_deliverable_fenced_python_blocks_80_cols_and_runnable(
         plt.close("all")
         os.chdir(prev_cwd)
 
-    assert executed_count >= 10
+    assert executed_count >= 23

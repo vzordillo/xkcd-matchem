@@ -20,6 +20,8 @@ import pathlib
 import shutil
 from typing import Any
 
+from PIL import Image
+
 
 def _prune_unused_sourcemaps(app: Any, exception: Exception | None) -> None:
     """Remove unused theme sourcemaps, caches, and non-English locale packs.
@@ -47,6 +49,21 @@ def _prune_unused_sourcemaps(app: Any, exception: Exception | None) -> None:
     copied_self = static_dir / "_xm_docs_ext.py"
     if copied_self.is_file():
         copied_self.unlink()
+    _optimize_built_pngs(outdir)
+
+
+def _optimize_built_pngs(outdir: pathlib.Path) -> None:
+    """Compresses built HTML PNG copies without altering source assets."""
+    for folder in (outdir / "_images", outdir / "_static" / "gallery"):
+        if not folder.is_dir():
+            continue
+        for png_path in sorted(folder.glob("*.png")):
+            with Image.open(png_path) as img:
+                if img.mode == "P":
+                    continue
+                rgb = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+                pal = rgb.quantize(colors=256, dither=Image.Dither.NONE)
+                pal.save(png_path, format="PNG", optimize=True)
 
 
 def setup(app: Any) -> dict[str, Any]:

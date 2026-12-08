@@ -59,27 +59,56 @@
     leq: "\u2264",
     ge: "\u2265",
     geq: "\u2265",
+    ll: "\u226a",
+    gg: "\u226b",
+    lesssim: "\u2272",
+    gtrsim: "\u2273",
     neq: "\u2260",
     ne: "\u2260",
     approx: "\u2248",
     equiv: "\u2261",
     sim: "\u223c",
+    mid: "\u2223",
+    setminus: "\u2216",
+    subset: "\u2282",
+    subseteq: "\u2286",
+    supset: "\u2283",
+    supseteq: "\u2287",
     to: "\u2192",
     rightarrow: "\u2192",
+    longrightarrow: "\u27f6",
     leftarrow: "\u2190",
     leftrightarrow: "\u2194",
+    leftrightarrows: "\u21c4",
+    rightleftharpoons: "\u21cc",
     Rightarrow: "\u21d2",
+    mapsto: "\u21a6",
     propto: "\u221d",
-    in: "\u2208"
+    in: "\u2208",
+    notin: "\u2209"
   };
 
   var MISC_SYMS = {
     sum: "\u2211",
     prod: "\u220f",
     int: "\u222b",
+    oint: "\u222e",
     partial: "\u2202",
     nabla: "\u2207",
     infty: "\u221e",
+    forall: "\u2200",
+    exists: "\u2203",
+    ddagger: "\u2021",
+    dagger: "\u2020",
+    dots: "\u2026",
+    ldots: "\u2026",
+    cdots: "\u22ef",
+    uparrow: "\u2191",
+    downarrow: "\u2193",
+    Vert: "\u2016",
+    vert: "|",
+    emptyset: "\u2205",
+    varnothing: "\u2205",
     top: "\u22a4",
     perp: "\u22a5",
     langle: "\u27e8",
@@ -89,6 +118,37 @@
     degree: "\u00b0",
     hbar: "\u210f",
     ell: "\u2113"
+  };
+
+  var BLACKBOARD_MAP = {
+    C: "\u2102",
+    H: "\u210d",
+    N: "\u2115",
+    P: "\u2119",
+    Q: "\u211a",
+    R: "\u211d",
+    Z: "\u2124"
+  };
+
+  var CALLIGRAPHIC_MAP = {
+    E: "\u2130",
+    F: "\u2131",
+    H: "\u210b",
+    L: "\u2112",
+    M: "\u2133",
+    S: "\ud835\udcae"
+  };
+
+  var ACCENT_MARKS = {
+    hat: "\u0302",
+    widehat: "\u0302",
+    bar: "\u0304",
+    overline: "\u0304",
+    tilde: "\u0303",
+    widetilde: "\u0303",
+    vec: "\u20d7",
+    dot: "\u0307",
+    ddot: "\u0308"
   };
 
   var NAMED_OPS = {
@@ -134,10 +194,44 @@
       var c = src.charAt(idx);
       if (c === "\\" && idx + 1 < src.length) {
         var nxt = src.charAt(idx + 1);
-        if (nxt === "{" || nxt === "}" || nxt === "%" || nxt === "_") {
+        if (
+          nxt === "{" ||
+          nxt === "}" ||
+          nxt === "%" ||
+          nxt === "_" ||
+          nxt === "&" ||
+          nxt === " "
+        ) {
           out += nxt;
           idx += 2;
           continue;
+        }
+        if (/[A-Za-z]/.test(nxt)) {
+          var mEnd = idx + 1;
+          while (mEnd < src.length && /[A-Za-z]/.test(src.charAt(mEnd))) {
+            mEnd += 1;
+          }
+          var mName = src.slice(idx + 1, mEnd);
+          if (mName === "AA") {
+            out += "\u00c5";
+            idx = mEnd;
+            continue;
+          }
+          if (Object.prototype.hasOwnProperty.call(MISC_SYMS, mName)) {
+            out += MISC_SYMS[mName];
+            idx = mEnd;
+            continue;
+          }
+          if (Object.prototype.hasOwnProperty.call(GREEK_LOWER, mName)) {
+            out += GREEK_LOWER[mName];
+            idx = mEnd;
+            continue;
+          }
+          if (Object.prototype.hasOwnProperty.call(GREEK_UPPER, mName)) {
+            out += GREEK_UPPER[mName];
+            idx = mEnd;
+            continue;
+          }
         }
         if (nxt === ",") {
           out += "\u2009";
@@ -175,8 +269,9 @@
       var j = idx + 1;
       if (j < src.length && !/[A-Za-z]/.test(src.charAt(j))) {
         var esc = src.charAt(j);
+        var dSym = esc === "|" ? "\u2016" : esc;
         return {
-          html: '<span class="xm-m-delim">' + escapeHtml(esc) + "</span>",
+          html: '<span class="xm-m-delim">' + escapeHtml(dSym) + "</span>",
           next: j + 1
         };
       }
@@ -241,6 +336,8 @@
           spaceHtml = "";
         } else if (first === "\\") {
           spaceHtml = "<br />";
+        } else if (first === "|") {
+          spaceHtml = '<span class="xm-m-delim">\u2016</span>';
         } else {
           spaceHtml = '<span class="xm-m-punc">' + escapeHtml(first) + "</span>";
         }
@@ -252,7 +349,15 @@
       }
       var cmd = src.slice(idx + 1, j);
 
-      if (cmd === "left" || cmd === "right") {
+      if (
+        cmd === "left" ||
+        cmd === "right" ||
+        cmd === "middle" ||
+        cmd === "bigl" ||
+        cmd === "bigr" ||
+        cmd === "Bigl" ||
+        cmd === "Bigr"
+      ) {
         return readDelimiter(src, j);
       }
       if (cmd === "quad") {
@@ -260,6 +365,104 @@
       }
       if (cmd === "qquad") {
         return { html: "&emsp;&emsp;", next: j };
+      }
+      if (cmd === "sqrt") {
+        var sqPos = skipSpaces(src, j);
+        var rootIdxHtml = "";
+        if (src.charAt(sqPos) === "[") {
+          var rb = src.indexOf("]", sqPos + 1);
+          if (rb > sqPos) {
+            rootIdxHtml =
+              '<sup class="xm-m-sup">' +
+              parseSequence(src.slice(sqPos + 1, rb), 0, false, "math").html +
+              "</sup>";
+            sqPos = rb + 1;
+          }
+        }
+        var rad = readGroupOrAtom(src, sqPos, "math");
+        return {
+          html:
+            '<span class="xm-m-sqrt">' +
+            rootIdxHtml +
+            '&radic;<span class="xm-m-radicand">' +
+            rad.html +
+            "</span></span>",
+          next: rad.next
+        };
+      }
+      if (cmd === "mathbb") {
+        var bbLit = readBracedLiteral(src, j);
+        var bbOut = "";
+        for (var bi = 0; bi < bbLit.text.length; bi += 1) {
+          var bc = bbLit.text.charAt(bi);
+          bbOut += BLACKBOARD_MAP[bc] || escapeHtml(bc);
+        }
+        return {
+          html: '<span class="xm-m-rm">' + bbOut + "</span>",
+          next: bbLit.next
+        };
+      }
+      if (cmd === "mathcal") {
+        var calLit = readBracedLiteral(src, j);
+        var calOut = "";
+        var allMapped = true;
+        for (var ci = 0; ci < calLit.text.length; ci += 1) {
+          var cc = calLit.text.charAt(ci);
+          if (CALLIGRAPHIC_MAP[cc]) {
+            calOut += CALLIGRAPHIC_MAP[cc];
+          } else {
+            allMapped = false;
+            calOut += escapeHtml(cc);
+          }
+        }
+        return {
+          html:
+            '<span class="' +
+            (allMapped ? "xm-m-rm" : "xm-m-cal") +
+            '">' +
+            calOut +
+            "</span>",
+          next: calLit.next
+        };
+      }
+      if (Object.prototype.hasOwnProperty.call(ACCENT_MARKS, cmd)) {
+        var accArg = readGroupOrAtom(src, j, mode);
+        var mark = ACCENT_MARKS[cmd];
+        var accented = accArg.html.replace(
+          /([^>])((?:<\/[^>]+>)+)$/,
+          "$1" + mark + "$2"
+        );
+        if (accented === accArg.html) {
+          accented = accArg.html + mark;
+        }
+        return { html: accented, next: accArg.next };
+      }
+      if (cmd === "xrightarrow") {
+        var xaPos = skipSpaces(src, j);
+        if (src.charAt(xaPos) === "[") {
+          var xrb = src.indexOf("]", xaPos + 1);
+          if (xrb > xaPos) {
+            xaPos = xrb + 1;
+          }
+        }
+        var xaTop = readGroupOrAtom(src, xaPos, "math");
+        return {
+          html:
+            '<span class="xm-m-xarrow"><span class="xm-m-xarrow-top">' +
+            xaTop.html +
+            '</span><span class="xm-m-xarrow-line">&longrightarrow;</span></span>',
+          next: xaTop.next
+        };
+      }
+      if (cmd === "pmod") {
+        var modArg = readGroupOrAtom(src, j, "math");
+        return {
+          html:
+            '<span class="xm-m-rm">&nbsp;(mod&nbsp;' +
+            modArg.html +
+            ")</span>",
+          next: modArg.next
+        };
       }
       if (cmd === "frac" || cmd === "tfrac" || cmd === "dfrac") {
         var num = readGroupOrAtom(src, j, "math");
@@ -473,7 +676,8 @@
         .trim();
       node.setAttribute("aria-label", cleanLabel);
       node.setAttribute("data-xm-math", "rendered");
-      node.innerHTML = renderTexToHtml(raw);
+      node.innerHTML =
+        '<span class="xm-math-expr">' + renderTexToHtml(raw) + "</span>";
     }
   }
 

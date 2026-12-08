@@ -218,6 +218,7 @@ PRESETS: dict[str, ThemePreset] = {
 }
 
 _CUSTOM_PRESETS: dict[str, ThemePreset] = {}
+_ACTIVE_PRESET_STACK: list[ThemePreset] = []
 _ACTIVE_FONT_STACK: list[str] = []
 _ACTIVE_PRECISE_STACK: list[bool] = []
 
@@ -282,13 +283,14 @@ def list_presets() -> tuple[str, ...]:
     return tuple(sorted(set(PRESETS) | set(_CUSTOM_PRESETS)))
 
 
-def get_preset(name: str | ThemePreset = "classic") -> ThemePreset:
-    """Resolves a ``ThemePreset`` from a preset name or existing instance.
+def get_preset(name: str | ThemePreset | None = None) -> ThemePreset:
+    """Resolves a ``ThemePreset`` from a name, instance, or active context.
 
     Args:
       name: Preset key (``"classic"``, ``"notebook"``, ``"poster"``,
-        ``"minimal"``, ``"dark_chalk"``, or custom registered name) or an
-        explicit ``ThemePreset``.
+        ``"minimal"``, ``"dark_chalk"``, or custom registered name), an
+        explicit ``ThemePreset``, or ``None`` (which inherits the innermost
+        active ``xkcd_style`` preset, defaulting to ``"classic"``).
 
     Returns:
       Matching ``ThemePreset`` instance.
@@ -296,6 +298,12 @@ def get_preset(name: str | ThemePreset = "classic") -> ThemePreset:
     Raises:
       StyleError: If ``name`` is not a registered preset.
     """
+    if name is None:
+        return (
+            _ACTIVE_PRESET_STACK[-1]
+            if _ACTIVE_PRESET_STACK
+            else PRESETS["classic"]
+        )
     if isinstance(name, ThemePreset):
         return name
     key = name.lower()
@@ -468,13 +476,13 @@ def style_legend(
     return leg
 
 
-def guide_color(preset: str | ThemePreset = "classic") -> str:
+def guide_color(preset: str | ThemePreset | None = None) -> str:
     """Returns a theme-adapted muted reference-line color."""
     return theme_muted_guide(get_preset(preset).axes_facecolor)
 
 
 def accent_color(
-    preset: str | ThemePreset = "classic",
+    preset: str | ThemePreset | None = None,
     *,
     light: str = "#0072B2",
     dark: str = "#56B4E9",
@@ -486,7 +494,7 @@ def accent_color(
 
 def prepare_figure_canvas(
     ax: maxes.Axes,
-    preset: str | ThemePreset = "classic",
+    preset: str | ThemePreset | None = None,
 ) -> None:
     """Aligns figure/axes background face/edge colors and disables sketch."""
     resolved = get_preset(preset)
@@ -499,7 +507,7 @@ def prepare_figure_canvas(
 
 
 def build_rc_params(
-    preset: str | ThemePreset = "classic",
+    preset: str | ThemePreset | None = None,
     font: str | None = None,
     scale: float | None = None,
     length: float | None = None,
@@ -631,7 +639,7 @@ def build_rc_params(
 
 @contextlib.contextmanager
 def xkcd_style(
-    preset: str | ThemePreset = "classic",
+    preset: str | ThemePreset | None = None,
     font: str | None = None,
     scale: float | None = None,
     length: float | None = None,
@@ -646,7 +654,8 @@ def xkcd_style(
     """Context manager applying non-leaking xkcd-matchem styling.
 
     Args:
-      preset: Base preset name or custom ``ThemePreset``.
+      preset: Base preset name, custom ``ThemePreset``, or ``None`` (inherits
+        active outer preset or defaults to ``"classic"``).
       font: Optional font family override.
       scale: Optional sketch wiggle amplitude.
       length: Optional sketch wiggle wavelength.
@@ -662,8 +671,24 @@ def xkcd_style(
     Yields:
       None while the styled ``matplotlib.rc_context`` is active.
     """
+    resolved_preset = get_preset(preset)
+    if background is not None or ink is not None:
+        resolved_preset = dataclasses.replace(
+            resolved_preset,
+            figure_facecolor=(
+                resolved_preset.figure_facecolor
+                if background is None
+                else background
+            ),
+            axes_facecolor=(
+                resolved_preset.axes_facecolor
+                if background is None
+                else background
+            ),
+            ink_color=(resolved_preset.ink_color if ink is None else ink),
+        )
     rc = build_rc_params(
-        preset=preset,
+        preset=resolved_preset,
         font=font,
         scale=scale,
         length=length,
@@ -674,6 +699,7 @@ def xkcd_style(
         overrides=overrides,
         precise=precise,
     )
+    _ACTIVE_PRESET_STACK.append(resolved_preset)
     if font is not None:
         _ACTIVE_FONT_STACK.append(font)
     if precise is not None:
@@ -686,6 +712,7 @@ def xkcd_style(
             _ACTIVE_PRECISE_STACK.pop()
         if font is not None:
             _ACTIVE_FONT_STACK.pop()
+        _ACTIVE_PRESET_STACK.pop()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -710,7 +737,7 @@ class StrokeHierarchy:
 
 
 def stroke_weights(
-    preset: str | ThemePreset = "classic",
+    preset: str | ThemePreset | None = None,
 ) -> StrokeHierarchy:
     """Returns proportional 4-tier stroke weights for ``preset``."""
     base = float(get_preset(preset).linewidth)
@@ -852,7 +879,7 @@ def _style_attached_colorbars(
 
 def style_existing_axes(
     ax: maxes.Axes,
-    preset: str | ThemePreset = "classic",
+    preset: str | ThemePreset | None = None,
     *,
     precise: bool | None = None,
 ) -> maxes.Axes:

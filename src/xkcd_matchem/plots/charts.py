@@ -394,9 +394,7 @@ def plot_parity(
     else:
         lo, hi = 0.0, 1.0
     pad = 0.08 * max(hi - lo, 1.0)
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     preset_obj = theme.get_preset(eff_preset)
     sw = theme.stroke_weights(eff_preset)
     pt_col = (
@@ -408,7 +406,8 @@ def plot_parity(
     )
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(5.0, 4.8))
+            fig_p, ax = plt.subplots(figsize=(5.0, 4.8))
+            fig_p.subplots_adjust(bottom=0.16, left=0.15)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
         p_line = ax.plot(

@@ -241,6 +241,15 @@ See [Tutorial 14: Crystal-Field Splitting, Electrochemistry, NMR/XPS & SciComm T
   <img src="_static/gallery/electrochem_crystalfield_nmr.png" loading="lazy" decoding="async" alt="Crystal-field splitting, cyclic voltammetry, battery dQ/dV, 1H NMR, and XPS deconvolution" />
 </figure>
 
+## Quantitative Catalysis, Fragment MOs, Impedance, Rietveld, Tauc & Kinetics
+
+Combine isotropic radial Tolman catalytic cycles (`plot_catalytic_cycle()`), 3-column fragment orbital correlation diagrams (`plot_mo_diagram()`), equal-aspect Nyquist impedance spectra with nonlinear Randles equivalent-circuit fits (`plot_eis()`), two-panel powder XRD Rietveld refinements with difference residuals (`plot_rietveld()`), Tauc optical-gap extrapolations (`plot_tauc()`), and Arrhenius rate regressions with two-sided Student-$t$ confidence bands (`plot_arrhenius()`).
+See [Scientific Visualization & Communication Cookbook](cookbook.md).
+
+<figure class="xm-gallery-figure">
+  <img src="_static/gallery/m7_scientific_expansion.png" loading="lazy" decoding="async" alt="Suzuki-Miyaura catalytic cycle, 3-column fragment MO diagram, Nyquist EIS Randles semicircle, NaCl Rietveld refinement, Tauc optical onset, and Arrhenius kinetics" />
+</figure>
+
 ## Turnkey SciComm Templates: Graphical Abstracts, Talk Slides & Mechanism Comics
 
 Assemble polished science-communication layouts in one call: journal TOC graphical abstracts (`create_graphical_abstract()`), 16:9 widescreen talk slides with stick-scientist presenters (`create_talk_slide()`), multi-card conference posters (`create_conference_poster()`), and multi-panel mechanism comic strips (`create_mechanism_comic()`).

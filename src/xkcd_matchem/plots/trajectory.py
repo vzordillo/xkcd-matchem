@@ -124,9 +124,7 @@ def plot_md_timeseries(
     """
     if len(traj) == 0:
         raise exceptions.StructureError("Trajectory has zero frames.")
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     raw_qty = quantity if metric is None else metric
     xs, x_label = _resolve_timeseries_xaxis(traj)
     q_key = raw_qty.strip().lower()
@@ -176,7 +174,8 @@ def plot_md_timeseries(
     has_smooth = 1 < running_window <= len(ys)
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.4, 3.8))
+            fig_ts, ax = plt.subplots(figsize=(6.4, 3.8))
+            fig_ts.subplots_adjust(bottom=0.18, left=0.14)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
         ax.plot(
@@ -425,7 +424,7 @@ def plot_msd(
         below the Wigner-Seitz minimum-image inradius.
 
     References:
-      - Einstein, A. (1905). *Ann. Phys.* **322**(8), 549-560.
+      - Einstein, A. (1905). *Ann. Phys.* **322**, 549-560.
       - Allen, M. P., & Tildesley, D. J. (2017). *Computer Simulation of
         Liquids* (2nd ed.). Oxford University Press.
 
@@ -493,12 +492,11 @@ def plot_msd(
             stacklevel=2,
         )
 
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.2, 4.3))
+            fig_m, ax = plt.subplots(figsize=(6.2, 4.3))
+            fig_m.subplots_adjust(bottom=0.17, left=0.14)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
         return _render_msd_axes(

@@ -379,9 +379,7 @@ def plot_phonon_bands_dos(
         raise exceptions.StructureError(
             f"Expected PhononBandStructure, got {type(pbs).__name__}."
         )
-    resolved_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    resolved_preset: str | theme.ThemePreset = theme.get_preset(preset)
     freqs = pbs.frequencies_in(unit)
     f_grid, g_vals = elec_cp.resolve_phonon_dos_arrays(
         freqs, dos_frequencies, dos_values, sigma, freq_range
@@ -401,6 +399,7 @@ def plot_phonon_bands_dos(
             gridspec_kw={"width_ratios": [2.2, 1.0], "wspace": 0.08},
             sharey=True,
         )
+        fig.subplots_adjust(bottom=0.16, left=0.10)
         plot_phonon_bands(
             pbs,
             ax=ax_b,

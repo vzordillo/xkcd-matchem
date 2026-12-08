@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from collections.abc import Sequence
-import importlib
 import math
 from typing import Any
 
@@ -25,10 +24,9 @@ from matplotlib import axes as maxes
 from matplotlib import figure as mfigure
 from matplotlib import pyplot as plt
 import numpy as np
-from scipy import stats
-import scipy.integrate as sp_integrate
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.core import kinetics as kin_core
 from xkcd_matchem.data import elements
 from xkcd_matchem.style import layout
 from xkcd_matchem.style import palettes
@@ -92,44 +90,6 @@ def _validate_temp_rate_arrays(
     return temps, rates
 
 
-def _ols_student_t_band(
-    xs: np.ndarray,
-    ys: np.ndarray,
-    confidence: float,
-    n_grid: int = 120,
-) -> tuple[float, float, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Computes OLS ``(slope, intercept, R^2, x_grid, y_fit, ci_lo, ci_hi)``."""
-    x_mean = float(np.mean(xs))
-    y_mean = float(np.mean(ys))
-    dx = xs - x_mean
-    dy = ys - y_mean
-    s_xx = float(np.sum(dx * dx))
-    if s_xx <= 1e-18:
-        raise exceptions.StructureError("Predictor array has zero variance.")
-    slope = float(np.sum(dx * dy)) / s_xx
-    intercept = y_mean - slope * x_mean
-    y_pred = slope * xs + intercept
-    ss_res = float(np.sum((ys - y_pred) ** 2))
-    ss_tot = float(np.sum(dy * dy))
-    r_sq = 1.0 if ss_tot <= 1e-18 else 1.0 - ss_res / ss_tot
-
-    x_grid = np.linspace(float(np.min(xs)), float(np.max(xs)), n_grid)
-    y_fit = slope * x_grid + intercept
-    if xs.size >= 3:
-        dof = xs.size - 2
-        s_err = math.sqrt(max(ss_res / float(dof), 0.0))
-        t_crit = float(stats.t.ppf(0.5 + 0.5 * confidence, df=dof))
-        se_line = s_err * np.sqrt(
-            1.0 / float(xs.size) + ((x_grid - x_mean) ** 2) / s_xx
-        )
-        ci_low = y_fit - t_crit * se_line
-        ci_high = y_fit + t_crit * se_line
-    else:
-        ci_low = y_fit.copy()
-        ci_high = y_fit.copy()
-    return slope, intercept, r_sq, x_grid, y_fit, ci_low, ci_high
-
-
 def _normalize_inv_t_1000_grid(
     raw_grid: np.ndarray,
     temps_k: np.ndarray,
@@ -152,38 +112,19 @@ def _resolve_arrhenius_fit(
     float, float, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray
 ]:
     """Resolves ``(ea_ev, ln_a, r2, x_1000_t, ln_k_fit, ci_lo, ci_hi)``."""
-    try:
-        kin_mod = importlib.import_module("xkcd_matchem.core.kinetics")
-    except ImportError:
-        kin_mod = None
-    if kin_mod is not None and hasattr(kin_mod, "fit_arrhenius"):
-        res = kin_mod.fit_arrhenius(temps_k, rates, confidence=confidence)
-        x_grid = _normalize_inv_t_1000_grid(
-            np.asarray(res.inv_t_grid, dtype=np.float64), temps_k
-        )
-        y_fit = np.asarray(
-            getattr(res, "ln_k_fit", getattr(res, "y_fit", None)),
-            dtype=np.float64,
-        )
-        ci_lo = np.asarray(res.ci_low, dtype=np.float64)
-        ci_hi = np.asarray(res.ci_high, dtype=np.float64)
-        return (
-            float(res.ea_ev),
-            float(res.ln_a),
-            float(res.r_squared),
-            x_grid,
-            y_fit,
-            ci_lo,
-            ci_hi,
-        )
-
-    inv_t_1000 = 1000.0 / temps_k
-    ln_k = np.log(rates)
-    slope, intercept, r_sq, x_grid, y_fit, ci_lo, ci_hi = _ols_student_t_band(
-        inv_t_1000, ln_k, confidence
+    res = kin_core.fit_arrhenius(temps_k, rates, confidence=confidence)
+    x_grid = _normalize_inv_t_1000_grid(
+        np.asarray(res.inv_t_grid, dtype=np.float64), temps_k
     )
-    ea_ev = -1000.0 * slope * elements.CODATA2022.boltzmann_ev_k
-    return ea_ev, intercept, r_sq, x_grid, y_fit, ci_lo, ci_hi
+    return (
+        float(res.ea_ev),
+        float(res.ln_a),
+        float(res.r_squared),
+        x_grid,
+        np.asarray(res.ln_k_fit, dtype=np.float64),
+        np.asarray(res.ci_low, dtype=np.float64),
+        np.asarray(res.ci_high, dtype=np.float64),
+    )
 
 
 def _resolve_eyring_fit(
@@ -196,53 +137,26 @@ def _resolve_eyring_fit(
     float, float, float, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray
 ]:
     """Resolves ``(dH_kJ, dS_J_K, dG_ref_kJ, r2, x_1000_t, y_fit, lo, hi)``."""
-    try:
-        kin_mod = importlib.import_module("xkcd_matchem.core.kinetics")
-    except ImportError:
-        kin_mod = None
-    if kin_mod is not None and hasattr(kin_mod, "fit_eyring"):
-        res = kin_mod.fit_eyring(
-            temps_k,
-            rates,
-            transmission_coeff=transmission_coeff,
-            ref_temp_k=ref_temp_k,
-            confidence=confidence,
-        )
-        raw_g = getattr(res, "inv_t_grid", None)
-        raw_y = getattr(
-            res,
-            "ln_k_over_t_fit",
-            getattr(res, "y_fit", getattr(res, "ln_kt_fit", None)),
-        )
-        if raw_g is not None and raw_y is not None:
-            x_grid = _normalize_inv_t_1000_grid(
-                np.asarray(raw_g, dtype=np.float64), temps_k
-            )
-            return (
-                float(res.delta_h_kj_mol),
-                float(res.delta_s_j_mol_k),
-                float(res.delta_g_ref_kj_mol),
-                float(res.r_squared),
-                x_grid,
-                np.asarray(raw_y, dtype=np.float64),
-                np.asarray(res.ci_low, dtype=np.float64),
-                np.asarray(res.ci_high, dtype=np.float64),
-            )
-
-    inv_t_1000 = 1000.0 / temps_k
-    ln_k_over_t = np.log(rates / temps_k)
-    slope, intercept, r_sq, x_grid, y_fit, ci_lo, ci_hi = _ols_student_t_band(
-        inv_t_1000, ln_k_over_t, confidence
+    res = kin_core.fit_eyring(
+        temps_k,
+        rates,
+        transmission_coeff=transmission_coeff,
+        ref_temp_k=ref_temp_k,
+        confidence=confidence,
     )
-    kb_ev = elements.CODATA2022.boltzmann_ev_k
-    h_ev_s = elements.CODATA2022.thz_to_mev * 1e-15
-    r_gas = kb_ev * elements.CODATA2022.ev_to_kj_mol * 1000.0
-    dh_ev = -1000.0 * slope * kb_ev
-    dh_kj = dh_ev * elements.CODATA2022.ev_to_kj_mol
-    ln_prefac = math.log(transmission_coeff * kb_ev / h_ev_s)
-    ds_j_mol_k = r_gas * (intercept - ln_prefac)
-    dg_ref_kj = dh_kj - ref_temp_k * (ds_j_mol_k / 1000.0)
-    return dh_kj, ds_j_mol_k, dg_ref_kj, r_sq, x_grid, y_fit, ci_lo, ci_hi
+    x_grid = _normalize_inv_t_1000_grid(
+        np.asarray(res.inv_t_grid, dtype=np.float64), temps_k
+    )
+    return (
+        float(res.delta_h_kj_mol),
+        float(res.delta_s_j_mol_k),
+        float(res.delta_g_ref_kj_mol),
+        float(res.r_squared),
+        x_grid,
+        np.asarray(res.ln_k_over_t_fit, dtype=np.float64),
+        np.asarray(res.ci_low, dtype=np.float64),
+        np.asarray(res.ci_high, dtype=np.float64),
+    )
 
 
 def _format_arrhenius_ea(ea_ev: float, energy_unit: str) -> tuple[float, str]:
@@ -424,12 +338,11 @@ def plot_arrhenius(
         f"$\\ln A$ = {ln_a:.2f}\n"
         f"$R^2$ = {r_sq:.4f}"
     )
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.1, 4.4))
+            fig_a, ax = plt.subplots(figsize=(6.1, 4.4))
+            fig_a.subplots_adjust(bottom=0.17, left=0.14)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
         return _render_linear_kinetics_axes(
@@ -536,12 +449,11 @@ def plot_eyring(
         f"$\\Delta G^\\ddagger$({t_tag} K) = {dg_kj:.2f} kJ/mol\n"
         f"$R^2$ = {r_sq:.4f}"
     )
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.2, 4.5))
+            fig_e, ax = plt.subplots(figsize=(6.2, 4.5))
+            fig_e.subplots_adjust(bottom=0.17, left=0.14)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
         return _render_linear_kinetics_axes(
@@ -556,119 +468,6 @@ def plot_eyring(
         )
 
 
-def _coerce_initial_conc(
-    names: list[str],
-    initial_conc: Mapping[str, float] | Sequence[float],
-) -> np.ndarray:
-    """Normalizes mapping or sequence ``initial_conc`` to a 1D vector."""
-    if isinstance(initial_conc, Mapping):
-        c0 = np.array(
-            [float(initial_conc.get(sp, 0.0)) for sp in names],
-            dtype=np.float64,
-        )
-    else:
-        c0 = np.asarray(initial_conc, dtype=np.float64)
-        if c0.shape != (len(names),):
-            raise exceptions.StructureError(
-                f"initial_conc length {c0.shape} must match species_names "
-                f"({len(names)},)."
-            )
-    if not np.all(np.isfinite(c0)) or np.any(c0 < 0.0):
-        raise exceptions.StructureError(
-            "initial_conc values must be finite and non-negative."
-        )
-    return c0
-
-
-def _solve_kinetics_ode_fallback(
-    names: list[str],
-    reactions: Sequence[Mapping[str, Any]],
-    c0: np.ndarray,
-    t_span: tuple[float, float],
-    n_points: int,
-    method: str,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Integrates coupled mass-action ODEs via ``scipy.integrate.solve_ivp``."""
-    idx_map = {sp: i for i, sp in enumerate(names)}
-    n_sp = len(names)
-    n_rxn = len(reactions)
-    nu_react = np.zeros((n_rxn, n_sp), dtype=np.float64)
-    nu_prod = np.zeros((n_rxn, n_sp), dtype=np.float64)
-    k_fwd = np.zeros(n_rxn, dtype=np.float64)
-    k_rev = np.zeros(n_rxn, dtype=np.float64)
-
-    for r_idx, rxn in enumerate(reactions):
-        reacts = rxn.get("reactants", {})
-        prods = rxn.get("products", {})
-        if not isinstance(reacts, Mapping) or not isinstance(prods, Mapping):
-            raise exceptions.StructureError(
-                "Each reaction entry requires 'reactants' and 'products' maps."
-            )
-        for sp, coeff in reacts.items():
-            if sp not in idx_map:
-                raise exceptions.StructureError(
-                    f"Unknown reactant species {sp!r} not in species_names."
-                )
-            nu_react[r_idx, idx_map[sp]] = float(coeff)
-        for sp, coeff in prods.items():
-            if sp not in idx_map:
-                raise exceptions.StructureError(
-                    f"Unknown product species {sp!r} not in species_names."
-                )
-            nu_prod[r_idx, idx_map[sp]] = float(coeff)
-        kf = float(rxn.get("k", rxn.get("k_fwd", 0.0)))
-        kr = float(rxn.get("k_rev", 0.0))
-        if (
-            not (math.isfinite(kf) and math.isfinite(kr))
-            or kf < 0.0
-            or kr < 0.0
-        ):
-            raise exceptions.StructureError(
-                "Reaction rate constants 'k' and 'k_rev' must be >= 0."
-            )
-        k_fwd[r_idx] = kf
-        k_rev[r_idx] = kr
-
-    net_stoich = (nu_prod - nu_react).T
-
-    def _rhs(_t: float, y_vec: np.ndarray) -> np.ndarray:
-        c_pos = np.maximum(y_vec, 0.0)
-        rates_net = np.zeros(n_rxn, dtype=np.float64)
-        for r_i in range(n_rxn):
-            v_f = k_fwd[r_i]
-            if v_f > 0.0:
-                for s_i in range(n_sp):
-                    pwr = nu_react[r_i, s_i]
-                    if pwr != 0.0:
-                        v_f *= float(c_pos[s_i] ** pwr)
-            v_r = k_rev[r_i]
-            if v_r > 0.0:
-                for s_i in range(n_sp):
-                    pwr = nu_prod[r_i, s_i]
-                    if pwr != 0.0:
-                        v_r *= float(c_pos[s_i] ** pwr)
-            rates_net[r_i] = v_f - v_r
-        return np.asarray(net_stoich @ rates_net, dtype=np.float64)
-
-    t_eval = np.linspace(float(t_span[0]), float(t_span[1]), n_points)
-    sol = sp_integrate.solve_ivp(
-        _rhs,
-        (float(t_span[0]), float(t_span[1])),
-        c0,
-        method=method,
-        t_eval=t_eval,
-        rtol=1e-8,
-        atol=1e-10,
-    )
-    if not sol.success:
-        raise exceptions.StructureError(
-            f"Kinetics ODE integration failed: {sol.message}"
-        )
-    return np.asarray(sol.t, dtype=np.float64), np.asarray(
-        sol.y, dtype=np.float64
-    )
-
-
 def _resolve_kinetics_trajectories(
     names: list[str],
     reactions: Sequence[Mapping[str, Any]],
@@ -677,38 +476,27 @@ def _resolve_kinetics_trajectories(
     n_points: int,
     method: str,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Resolves ``(times, conc_matrix)`` via core solver or fallback."""
-    c0 = _coerce_initial_conc(names, initial_conc)
-    try:
-        kin_mod = importlib.import_module("xkcd_matchem.core.kinetics")
-    except ImportError:
-        kin_mod = None
-    if kin_mod is not None and hasattr(kin_mod, "solve_kinetics_ode"):
-        res = kin_mod.solve_kinetics_ode(
-            names,
-            reactions,
-            initial_conc,
-            t_span,
-            n_points=n_points,
-            method=method,
-        )
-        t_arr = np.asarray(
-            getattr(res, "times", getattr(res, "t", None)), dtype=np.float64
-        )
-        raw_c = getattr(res, "concentrations", getattr(res, "y", None))
-        if isinstance(raw_c, Mapping):
-            c_mat = np.vstack(
-                [np.asarray(raw_c[sp], dtype=np.float64) for sp in names]
+    """Resolves ``(times, conc_matrix)`` via ``core.kinetics`` ODE solver."""
+    if not isinstance(initial_conc, Mapping):
+        c0 = np.asarray(initial_conc, dtype=np.float64)
+        if c0.shape != (len(names),):
+            raise exceptions.StructureError(
+                f"initial_conc length {c0.shape} must match species_names "
+                f"({len(names)},)."
             )
-            return t_arr, c_mat
-        c_arr = np.asarray(raw_c, dtype=np.float64)
-        if c_arr.shape == (len(names), t_arr.size):
-            return t_arr, c_arr
-        if c_arr.shape == (t_arr.size, len(names)):
-            return t_arr, c_arr.T
-    return _solve_kinetics_ode_fallback(
-        names, reactions, c0, t_span, n_points, method
+    res = kin_core.solve_kinetics_ode(
+        names,
+        reactions,
+        initial_conc,
+        t_span,
+        n_points=n_points,
+        method=method,
     )
+    t_arr = np.asarray(res.times, dtype=np.float64)
+    c_arr = np.asarray(res.concentrations, dtype=np.float64)
+    if c_arr.shape == (t_arr.size, len(names)):
+        return t_arr, c_arr.T
+    return t_arr, c_arr
 
 
 def _find_prominent_intermediate(
@@ -861,9 +649,7 @@ def plot_kinetics_ode(
     times, conc_mat = _resolve_kinetics_trajectories(
         names, reactions, initial_conc, (t0, t1), int(n_points), method
     )
-    eff_preset: str | theme.ThemePreset = (
-        "classic" if preset is None else preset
-    )
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
     p_obj = theme.get_preset(eff_preset)
     sw = theme.stroke_weights(eff_preset)
     series = palettes.get_palette(palette)
@@ -877,6 +663,7 @@ def plot_kinetics_ode(
     with theme.xkcd_style(preset=eff_preset):
         if ax is None:
             fig, ax = plt.subplots(figsize=(6.4, 4.4))
+            fig.subplots_adjust(bottom=0.17, left=0.14)
         else:
             theme.style_existing_axes(ax, preset=eff_preset)
             fig_raw = ax.get_figure()
