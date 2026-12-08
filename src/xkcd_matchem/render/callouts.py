@@ -21,6 +21,7 @@ from typing import Any
 from typing import cast
 
 from matplotlib import axes as maxes
+from matplotlib import colors as mcolors
 from matplotlib import patches
 from matplotlib import pyplot as plt
 import matplotlib.transforms
@@ -29,6 +30,35 @@ import numpy as np
 from xkcd_matchem.core import geometry
 from xkcd_matchem.core import structure
 from xkcd_matchem.style import palettes
+from xkcd_matchem.style import theme
+
+
+def _resolve_callout_style(
+    ax: maxes.Axes,
+    preset: str | theme.ThemePreset | None = None,
+) -> tuple[str, str, theme.StrokeHierarchy]:
+    """Resolves ``(bg_hex, ink_hex, stroke_weights)`` from preset or Axes."""
+    if preset is not None:
+        p_obj = theme.get_preset(preset)
+        return (
+            p_obj.axes_facecolor,
+            p_obj.ink_color,
+            theme.stroke_weights(p_obj),
+        )
+    try:
+        bg = mcolors.to_hex(ax.get_facecolor())
+    except ValueError:
+        bg = str(plt.rcParams.get("axes.facecolor", palettes.PAPER))
+    ink = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
+    base = float(plt.rcParams.get("lines.linewidth", 1.8))
+    sw = theme.StrokeHierarchy(
+        primary=round(base, 2),
+        frame=round(max(base, base * 1.06), 2),
+        overlay=round(max(1.05, base * 0.70), 2),
+        guide=round(max(0.75, base * 0.52), 2),
+        leader=round(max(0.90, base * 0.60), 2),
+    )
+    return bg, ink, sw
 
 
 def draw_curved_arrow(
@@ -37,12 +67,15 @@ def draw_curved_arrow(
     end: tuple[float, float],
     rad: float = 0.25,
     color: str | None = None,
-    linewidth: float = 1.8,
+    linewidth: float | None = None,
     label: str | None = None,
+    *,
+    preset: str | theme.ThemePreset | None = None,
 ) -> None:
     """Draws an xkcd-style curved reaction or mechanism arrow."""
-    ink = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
-    col = ink if color is None else color
+    bg, ink, sw = _resolve_callout_style(ax, preset=preset)
+    col = ink if color is None else theme.ensure_wcag_color(color, bg)
+    lw_eff = sw.primary if linewidth is None else linewidth
     ax.annotate(
         "",
         xy=end,
@@ -51,7 +84,7 @@ def draw_curved_arrow(
             "arrowstyle": "->,head_width=0.32,head_length=0.45",
             "connectionstyle": f"arc3,rad={rad}",
             "color": col,
-            "lw": linewidth,
+            "lw": lw_eff,
         },
         zorder=18.0,
     )
@@ -60,14 +93,14 @@ def draw_curved_arrow(
         dy = end[1] - start[1]
         mid_x = 0.5 * (start[0] + end[0]) + 0.65 * rad * dy
         mid_y = 0.5 * (start[1] + end[1]) - 0.65 * rad * dx
-        ax.text(
+        theme.place_halo_text(
+            ax,
             mid_x,
             mid_y,
             label,
-            ha="center",
-            va="center",
-            fontsize=10.0,
             color=ink,
+            bg_color=bg,
+            fontsize=10.0,
             zorder=19.0,
         )
 
@@ -79,10 +112,12 @@ def draw_callout(
     xytext: tuple[float, float],
     color: str = "#D55E00",
     fontsize: float = 10.0,
+    *,
+    preset: str | theme.ThemePreset | None = None,
 ) -> None:
     """Draws an xkcd-style boxed callout pointing to an annotated coordinate."""
-    bg = str(plt.rcParams.get("figure.facecolor", palettes.PAPER))
-    ink = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
+    bg, ink, sw = _resolve_callout_style(ax, preset=preset)
+    eff_col = theme.ensure_wcag_color(color, bg, min_ratio=3.5)
     ann = ax.annotate(
         text,
         xy=xy,
@@ -94,13 +129,13 @@ def draw_callout(
         bbox={
             "boxstyle": "round,pad=0.28",
             "facecolor": bg,
-            "edgecolor": color,
-            "lw": 1.10,
+            "edgecolor": eff_col,
+            "lw": sw.leader,
         },
         arrowprops={
             "arrowstyle": "->",
-            "color": color,
-            "lw": 1.15,
+            "color": eff_col,
+            "lw": sw.leader,
             "connectionstyle": "arc3,rad=-0.15",
         },
         zorder=20.0,
@@ -144,17 +179,17 @@ def annotate_distance(
     span = p2 - p1
     norm = max(float(np.linalg.norm(span)), 1e-6)
     perp = np.array([-span[1], span[0]], dtype=np.float64) / norm * offset
+    bg, ink, sw = _resolve_callout_style(ax)
+    eff_col = theme.ensure_wcag_color(color, bg, min_ratio=3.5)
     ax.plot(
         [p1[0] + perp[0], p2[0] + perp[0]],
         [p1[1] + perp[1], p2[1] + perp[1]],
-        color=color,
+        color=eff_col,
         linestyle=":",
-        lw=1.15,
+        lw=sw.leader,
         zorder=19.0,
     )
     mid = 0.5 * (p1 + p2) + perp * 1.4
-    bg = str(plt.rcParams.get("figure.facecolor", palettes.PAPER))
-    ink = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
     txt = ax.text(
         float(mid[0]),
         float(mid[1]),
@@ -166,8 +201,8 @@ def annotate_distance(
         bbox={
             "boxstyle": "round,pad=0.18",
             "facecolor": bg,
-            "edgecolor": color,
-            "lw": 1.05,
+            "edgecolor": eff_col,
+            "lw": sw.leader,
         },
         zorder=19.5,
     )
@@ -229,8 +264,7 @@ def annotate_angle(
         dir_avg = np.array([-u1[1], u1[0]], dtype=np.float64)
         norm = max(float(np.linalg.norm(dir_avg)), 1e-6)
     pos = pts_2d[0] + 0.55 * (dir_avg / norm)
-    bg = str(plt.rcParams.get("figure.facecolor", palettes.PAPER))
-    ink = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
+    bg, ink, sw = _resolve_callout_style(ax)
     txt = ax.text(
         float(pos[0]),
         float(pos[1]),
@@ -242,8 +276,8 @@ def annotate_angle(
         bbox={
             "boxstyle": "round,pad=0.18",
             "facecolor": bg,
-            "edgecolor": color,
-            "lw": 1.05,
+            "edgecolor": theme.ensure_wcag_color(color, bg, min_ratio=3.5),
+            "lw": sw.leader,
         },
         zorder=19.5,
     )
@@ -259,6 +293,8 @@ def draw_element_legend(
     scheme: str | Mapping[str, str] = "xkcd",
     loc: str = "lower center",
     style: str = "inline",
+    *,
+    preset: str | theme.ThemePreset | None = None,
 ) -> None:
     """Adds a clean inline circular legend or an optional boxed legend."""
     seen: list[str] = []
@@ -267,27 +303,34 @@ def draw_element_legend(
             seen.append(sym)
     if not seen:
         return
+    bg, ink, sw = _resolve_callout_style(ax, preset=preset)
     if style == "box":
         handles = [
             patches.Patch(
                 facecolor=palettes.get_element_color(sym, scheme=scheme),
-                edgecolor=palettes.INK,
-                linewidth=1.2,
+                edgecolor=ink,
+                linewidth=sw.leader,
                 label=sym,
             )
             for sym in seen
         ]
-        ax.legend(
+        leg = ax.legend(
             handles=handles,
             loc=cast(Any, loc),
             frameon=True,
             ncol=min(len(handles), 4),
             fontsize=9.0,
-            framealpha=0.9,
+            framealpha=0.92,
         )
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_facecolor(bg)
+            frame.set_edgecolor(ink)
+            frame.set_linewidth(sw.leader)
+            frame.set_sketch_params(0.0, 0.0, 0.0)
+        for txt in leg.get_texts():
+            txt.set_color(ink)
         return
-
-    ink = str(plt.rcParams.get("axes.edgecolor", palettes.INK))
     y_ax = 0.945 if "upper" in loc.lower() else 0.055
     n_el = len(seen)
     step = min(0.18, 0.78 / max(n_el, 1))
@@ -356,6 +399,7 @@ def draw_defect_site(
     camera: geometry.Camera | str | None = None,
     color: str = "#D55E00",
     label_offset: tuple[float, float] = (1.1, 1.1),
+    preset: str | theme.ThemePreset | None = None,
 ) -> None:
     """Marks a 3D vacancy, interstitial, or dopant site on a structure plot.
 
@@ -370,6 +414,7 @@ def draw_defect_site(
       camera: Camera matching the underlying structure render.
       color: Accent color for the defect marker and callout badge.
       label_offset: 2D offset ``(dx, dy)`` in projected coordinates for label.
+      preset: Optional theme preset for stroke hierarchy and ink contrast.
     """
     site_arr: np.ndarray = np.asarray(site, dtype=np.float64).reshape(1, 3)
     if fractional:
@@ -389,26 +434,29 @@ def draw_defect_site(
         site_arr, cam, center=pivot, span=proj_span
     )
     cx, cy = float(pts_2d[0, 0]), float(pts_2d[0, 1])
+    bg, ink, sw = _resolve_callout_style(ax, preset=preset)
+    eff_col = theme.ensure_wcag_color(color, bg, min_ratio=3.5)
+    unit_r = max(0.14, 0.055 * float(proj_span))
     mode = kind.strip().lower()
     if mode == "interstitial":
         ax.scatter(
             [cx],
             [cy],
-            s=190.0,
+            s=max(95.0, min(280.0, 4.5 * float(proj_span) ** 2)),
             marker="*",
-            facecolor=color,
-            edgecolor=palettes.INK,
-            linewidth=1.1,
+            facecolor=eff_col,
+            edgecolor=ink,
+            linewidth=sw.leader,
             zorder=22.0,
         )
     elif mode == "dopant":
         ax.add_patch(
             patches.Circle(
                 (cx, cy),
-                radius=0.42,
+                radius=1.18 * unit_r,
                 facecolor="none",
-                edgecolor=color,
-                linewidth=2.0,
+                edgecolor=eff_col,
+                linewidth=sw.primary,
                 linestyle="-",
                 zorder=22.0,
             )
@@ -416,24 +464,27 @@ def draw_defect_site(
         ax.add_patch(
             patches.Circle(
                 (cx, cy),
-                radius=0.54,
+                radius=1.52 * unit_r,
                 facecolor="none",
-                edgecolor=color,
-                linewidth=1.3,
+                edgecolor=eff_col,
+                linewidth=sw.overlay,
                 linestyle="--",
                 zorder=22.0,
             )
         )
     else:
+        half_box = 0.95 * unit_r
+        pad_r = 0.16 * unit_r
+        rnd_r = 0.38 * unit_r
         ax.add_patch(
             patches.FancyBboxPatch(
-                (cx - 0.34, cy - 0.34),
-                0.68,
-                0.68,
-                boxstyle="round,pad=0.06,rounding_size=0.14",
+                (cx - half_box, cy - half_box),
+                2.0 * half_box,
+                2.0 * half_box,
+                boxstyle=f"round,pad={pad_r:.3f},rounding_size={rnd_r:.3f}",
                 facecolor="none",
-                edgecolor=color,
-                linewidth=1.9,
+                edgecolor=eff_col,
+                linewidth=sw.primary,
                 linestyle="--",
                 zorder=22.0,
             )
@@ -444,6 +495,7 @@ def draw_defect_site(
             label,
             xy=(cx, cy),
             xytext=(cx + label_offset[0], cy + label_offset[1]),
-            color=color,
+            color=eff_col,
             fontsize=9.5,
+            preset=preset,
         )

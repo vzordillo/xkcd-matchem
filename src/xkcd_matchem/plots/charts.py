@@ -55,6 +55,13 @@ def plot_parity(
     pad = 0.08 * max(hi - lo, 1.0)
     preset_obj = theme.get_preset(preset)
     sw = theme.stroke_weights(preset)
+    pt_col = (
+        theme.ensure_wcag_color(
+            color, preset_obj.axes_facecolor, min_ratio=3.5
+        )
+        if theme.is_dark_background(preset_obj.axes_facecolor)
+        else color
+    )
     with theme.xkcd_style(preset=preset):
         if ax is None:
             _, ax = plt.subplots(figsize=(5.0, 4.8))
@@ -75,7 +82,7 @@ def plot_parity(
             yt,
             yp,
             s=52,
-            facecolor=color,
+            facecolor=pt_col,
             edgecolor=preset_obj.ink_color,
             linewidth=1.1,
             alpha=0.82,
@@ -108,7 +115,7 @@ def plot_parity(
                 bbox={
                     "boxstyle": "round,pad=0.3",
                     "facecolor": preset_obj.axes_facecolor,
-                    "edgecolor": palettes.MUTED_GRAY,
+                    "edgecolor": theme.guide_color(preset),
                     "linewidth": 1.05,
                 },
             )
@@ -122,7 +129,7 @@ def plot_parity(
         ax.set_aspect("equal")
         theme.apply_xkcd_spines(ax, preset=preset)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -271,7 +278,7 @@ def plot_bar_comparison(
         ax.set_ylabel(ylabel)
         theme.apply_xkcd_spines(ax, preset=preset)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=ink_col)
         if annotate_values:
             layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
@@ -297,8 +304,11 @@ def _draw_pipeline_step(
         )
     )
     head_col = layout.ensure_wcag_contrast(ink_col, box_bg, min_contrast=4.5)
+    base_detail = (
+        "#94A3B8" if theme.is_dark_background(box_bg) else palettes.MUTED_GRAY
+    )
     detail_col = layout.ensure_wcag_contrast(
-        palettes.MUTED_GRAY, box_bg, min_contrast=4.5
+        base_detail, box_bg, min_contrast=4.5
     )
     box = patches.FancyBboxPatch(
         (cx - w * 0.5, cy - h * 0.5),
@@ -435,6 +445,6 @@ def plot_pipeline_diagram(
             ax.set_ylim(min(-0.65, -(n_steps - 1) * 1.25 - 0.65), 0.65)
         ax.set_axis_off()
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=ink_col)
         layout.avoid_text_overlaps(ax, clamp_to_axes=False)
     return ax

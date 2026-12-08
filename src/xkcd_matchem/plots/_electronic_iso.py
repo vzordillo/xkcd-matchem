@@ -77,6 +77,108 @@ def draw_slice_atoms(
             )
 
 
+def _prepare_slice_grid(
+    grid: electronic.VolumetricGrid,
+    axis: str,
+    slice_index: int | None,
+) -> tuple[electronic.VolumetricGrid, int | None]:
+    """Cubic-upsamples coarse grids while preserving physical slice index."""
+    ax_key = axis.lower()
+    if ax_key not in ("x", "y", "z"):
+        return grid, slice_index
+    ax_idx = {"x": 0, "y": 1, "z": 2}[ax_key]
+    raw_n = grid.data.shape[ax_idx]
+    norm_idx: int | None = None
+    if slice_index is not None:
+        raw_i = int(slice_index)
+        norm_idx = raw_i if raw_i >= 0 else raw_n + raw_i
+        if not 0 <= norm_idx < raw_n:
+            return grid, slice_index
+    fine_grid = isosurface.upsample_coarse_grid(grid, min_dim=55)
+    fine_n = fine_grid.data.shape[ax_idx]
+    if norm_idx is None or fine_n == raw_n:
+        return fine_grid, norm_idx
+    mapped = int(round(norm_idx * (fine_n - 1) / max(raw_n - 1, 1)))
+    return fine_grid, mapped
+
+
+def _draw_slice_contours(
+    ax: maxes.Axes,
+    u: np.ndarray,
+    v: np.ndarray,
+    plane: np.ndarray,
+    *,
+    levels: int,
+    cmap: str,
+    preset_obj: theme.ThemePreset,
+    guide_lw: float,
+) -> None:
+    """Draws zero-skipping signed or positive volumetric slice contours."""
+    p_min, p_max = float(np.min(plane)), float(np.max(plane))
+    vmax = max(float(np.max(np.abs(plane))), 1e-6)
+    is_flat = abs(p_max - p_min) < 1e-12
+    is_signed = p_min < -1e-9 * vmax
+    if is_flat:
+        lo_lvl, hi_lvl = (-vmax, vmax) if is_signed else (0.0, vmax)
+        lvl_arr = np.array([p_min - 1e-6, p_max + 1e-6], dtype=np.float64)
+        ax.contourf(
+            u,
+            v,
+            plane,
+            levels=lvl_arr,
+            cmap=cmap,
+            vmin=lo_lvl,
+            vmax=hi_lvl,
+            alpha=0.82,
+        )
+        return
+
+    if is_signed:
+        n_half = max((int(levels) + 1) // 2, 3)
+        pos_lvls = np.linspace(0.10 * vmax, vmax, n_half)
+        sym_lvls = np.concatenate([-pos_lvls[::-1], pos_lvls])
+        mids = 0.5 * (sym_lvls[:-1] + sym_lvls[1:])
+        cmap_obj = plt.get_cmap(cmap)
+        band_rgba = np.asarray(
+            cmap_obj((mids + vmax) / (2.0 * vmax)), dtype=np.float64
+        )
+        band_rgba[:, 3] = 0.82
+        band_rgba[n_half - 1] = np.array([0.0, 0.0, 0.0, 0.0])
+        ax.contourf(
+            u,
+            v,
+            plane,
+            levels=sym_lvls,
+            colors=band_rgba,
+            extend="both",
+        )
+        c_lvls = sym_lvls[np.abs(sym_lvls) < 0.995 * vmax]
+    else:
+        lvl_arr = np.linspace(0.0, vmax, max(int(levels), 2))
+        ax.contourf(
+            u,
+            v,
+            plane,
+            levels=lvl_arr,
+            cmap=cmap,
+            vmin=0.0,
+            vmax=vmax,
+            alpha=0.82,
+        )
+        c_lvls = lvl_arr[lvl_arr > 0.08 * vmax]
+
+    if c_lvls.size >= 1:
+        ax.contour(
+            u,
+            v,
+            plane,
+            levels=c_lvls,
+            colors=preset_obj.ink_color,
+            linewidths=round(0.85 * guide_lw, 2),
+            alpha=0.58,
+        )
+
+
 def plot_volumetric_slice(
     grid: electronic.VolumetricGrid,
     ax: maxes.Axes | None = None,
@@ -89,16 +191,8 @@ def plot_volumetric_slice(
     title: str | None = None,
 ) -> maxes.Axes:
     """Plots a 2D filled-plus-inked slice across a ``VolumetricGrid``."""
-    u, v, plane, basis = grid.slice_mesh(axis=axis, index=slice_index)
-    p_min, p_max = float(np.min(plane)), float(np.max(plane))
-    vmax = max(float(np.max(np.abs(plane))), 1e-6)
-    lo_lvl, hi_lvl = (-vmax, vmax) if p_min < -1e-9 * vmax else (0.0, vmax)
-    is_flat = abs(p_max - p_min) < 1e-12
-    lvl_arr = (
-        np.array([p_min - 1e-6, p_max + 1e-6], dtype=np.float64)
-        if is_flat
-        else np.linspace(lo_lvl, hi_lvl, max(int(levels), 2))
-    )
+    fine_grid, fine_idx = _prepare_slice_grid(grid, axis, slice_index)
+    u, v, plane, basis = fine_grid.slice_mesh(axis=axis, index=fine_idx)
     preset_obj = theme.get_preset(preset)
     sw = theme.stroke_weights(preset)
     with theme.xkcd_style(preset=preset):
@@ -106,30 +200,20 @@ def plot_volumetric_slice(
             _, ax = plt.subplots(figsize=(5.4, 4.6))
         else:
             theme.style_existing_axes(ax, preset=preset)
-        ax.contourf(
+        _draw_slice_contours(
+            ax,
             u,
             v,
             plane,
-            levels=lvl_arr,
+            levels=levels,
             cmap=cmap,
-            vmin=lo_lvl,
-            vmax=hi_lvl,
-            alpha=0.82,
+            preset_obj=preset_obj,
+            guide_lw=sw.guide,
         )
-        if not is_flat:
-            c_lvls = lvl_arr[np.abs(lvl_arr) > 0.08 * vmax]
-            if c_lvls.size >= 1:
-                ax.contour(
-                    u,
-                    v,
-                    plane,
-                    levels=c_lvls,
-                    colors=preset_obj.ink_color,
-                    linewidths=round(0.85 * sw.guide, 2),
-                    alpha=0.58,
-                )
         if show_atoms:
-            draw_slice_atoms(ax, grid, axis, slice_index, basis, preset_obj)
+            draw_slice_atoms(
+                ax, fine_grid, axis, fine_idx, basis, preset_obj
+            )
         ax.set_aspect("equal")
         axis_labels = {
             "x": ("y (A)", "z (A)"),
@@ -254,6 +338,22 @@ def draw_iso_art_batches(
                 ln.set_sketch_params(sk[0] * sketch_scale, sk[1], sk[2])
 
 
+def resolve_iso_colors(
+    colors: tuple[str, str],
+    preset_obj: theme.ThemePreset,
+) -> tuple[str, str]:
+    """Adapts default orbital lobe blue for readability on dark themes."""
+    if (
+        primitives.is_dark_color(preset_obj.axes_facecolor)
+        and colors[0].strip().lower() == "#0072b2"
+    ):
+        return ("#56B4E9", colors[1])
+    return colors
+
+
+render_iso_atoms_partitioned = structure3d.render_iso_atoms_partitioned
+
+
 def plot_isosurface(
     source: electronic.VolumetricGrid | str | pathlib.Path,
     level: float | None = None,
@@ -293,14 +393,7 @@ def plot_isosurface(
       Matplotlib ``Axes`` containing the rendered 3D isosurface.
     """
     preset_obj = theme.get_preset(preset)
-    eff_colors = (
-        ("#56B4E9", colors[1])
-        if (
-            primitives.is_dark_color(preset_obj.axes_facecolor)
-            and colors[0].strip().lower() == "#0072b2"
-        )
-        else colors
-    )
+    eff_colors = resolve_iso_colors(colors, preset_obj)
     grid, meshes = extract_isosurface_meshes(
         source, level, symmetric, eff_colors
     )
@@ -333,15 +426,12 @@ def plot_isosurface(
                 zorder=1.4,
             )
         if has_atoms and grid.atoms is not None:
-            structure3d.render_structure_3d(
+            render_iso_atoms_partitioned(
+                ax,
                 grid.atoms,
-                ax=ax,
-                camera=cam,
-                style="ball_and_stick",
+                cam,
+                art,
                 palette=palette,
-                show_cell=False,
-                crystal_axes=False,
-                show_bonds=True,
                 radius_scale=1.08,
             )
         draw_iso_art_batches(ax, art, preset_obj.sketch_scale)

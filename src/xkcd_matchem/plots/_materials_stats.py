@@ -148,7 +148,9 @@ def draw_sunburst_rings(
                 sys_name[:5] if span < 42.0 else sys_name,
                 color=ink_col,
                 bg_color=bg_color,
-                fontsize=8.0,
+                fontsize=(
+                    7.0 if (span >= 42.0 and len(sys_name) >= 11) else 8.0
+                ),
                 pad=0.14,
                 alpha=0.85,
                 zorder=5.0,
@@ -311,6 +313,17 @@ def plot_spacegroup_distribution(
     return ax
 
 
+def _resolve_kde_color(ax: maxes.Axes, col: str, multi: bool) -> str:
+    """Resolves contrasting KDE curve color for single-series histograms."""
+    if multi or col.strip().lower() == "#0072b2":
+        return col
+    try:
+        bg_hex = mcolors.to_hex(ax.get_facecolor())
+    except ValueError:
+        bg_hex = palettes.PAPER
+    return "#56B4E9" if primitives.is_dark_color(bg_hex) else "#0072B2"
+
+
 def draw_hist_series(
     ax: maxes.Axes,
     lbl: str,
@@ -349,8 +362,8 @@ def draw_hist_series(
         ax.plot(
             x_grid,
             kde(x_grid) * clean.size * bin_w,
-            color=col,
-            linewidth=weights.overlay + 0.25,
+            color=_resolve_kde_color(ax, col, multi),
+            linewidth=weights.overlay + 0.35,
             zorder=4.5,
         )
     if show_mean:

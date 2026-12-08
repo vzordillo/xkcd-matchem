@@ -44,6 +44,7 @@ __all__ = [
     "SceneGeometry3D",
     "TrianglePayload",
     "VectorPayload",
+    "render_iso_atoms_partitioned",
     "render_structure_3d",
 ]
 
@@ -89,6 +90,7 @@ _draw_queue_item = s3d.draw_queue_item
 _draw_miller_labels = s3d.draw_miller_labels
 _finalize_3d_viewport = s3d.finalize_3d_viewport
 _render_prepared_3d = s3d.render_prepared_3d
+render_iso_atoms_partitioned = s3d.render_iso_atoms_partitioned
 
 
 def render_structure_3d(

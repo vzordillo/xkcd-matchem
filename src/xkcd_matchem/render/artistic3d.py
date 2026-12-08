@@ -89,6 +89,8 @@ class ShadeArtData:
     line_batches: list[LineBatch]
     dot_batches: list[tuple[np.ndarray, np.ndarray, np.ndarray, float]]
     all_xy: np.ndarray | None
+    lobe_z_max: np.ndarray | None = None
+    grid_spec: raster.GridSpec | None = None
 
 
 def normalize_iso_shade(shade: str) -> str:
@@ -366,6 +368,18 @@ def build_isosurface_art(
             line_batches,
             dot_batches,
         )
+    lobe_z_max = (
+        np.maximum.reduce(lobe_z_bufs)
+        if lobe_z_bufs and lobe_z_bufs[0].size > 0
+        else None
+    )
     return ShadeArtData(
-        back_rgba, front_rgba, wash_extent, line_batches, dot_batches, all_xy
+        back_rgba,
+        front_rgba,
+        wash_extent,
+        line_batches,
+        dot_batches,
+        all_xy,
+        lobe_z_max=lobe_z_max,
+        grid_spec=grid_spec,
     )

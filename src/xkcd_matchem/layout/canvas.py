@@ -140,7 +140,7 @@ class Board:
                     18.5,
                     subtitle,
                     fontsize=10.5,
-                    color=palettes.MUTED_GRAY,
+                    color=theme.guide_color(self.preset),
                     va="top",
                     ha="left",
                     zorder=5,
@@ -166,11 +166,18 @@ class Board:
             if solid_header
             else (self.theme.ink_color if edgecolor is None else edgecolor)
         )
-        fill = (
-            "#FFFFFF"
-            if solid_header and facecolor == palettes.PASTEL_BG
-            else facecolor
-        )
+        dark_board = theme.is_dark_background(self.theme.figure_facecolor)
+        if facecolor == palettes.PASTEL_BG:
+            if dark_board:
+                fill = theme.blend_colors(
+                    self.theme.axes_facecolor, "#FFFFFF", 0.07
+                )
+            elif solid_header:
+                fill = "#FFFFFF"
+            else:
+                fill = facecolor
+        else:
+            fill = facecolor
         with theme.xkcd_style(preset=self.preset):
             box = patches.FancyBboxPatch(
                 (x_mm, y_mm),
@@ -201,7 +208,7 @@ class Board:
                     y_mm + 4.7,
                     title,
                     fontsize=12.0,
-                    color="#FFFFFF",
+                    color=theme.best_contrast_text(header_color),
                     va="center",
                     ha="center",
                     zorder=3,
@@ -322,7 +329,7 @@ class Board:
                     y_mm + 10.2,
                     subtitle,
                     fontsize=9.2,
-                    color=palettes.MUTED_GRAY,
+                    color=theme.guide_color(card_preset),
                     va="center",
                     ha="center",
                     zorder=4,
@@ -401,13 +408,14 @@ class Board:
     ) -> Badge:
         """Places a rounded annotation badge anywhere on the canvas."""
         edge = self.theme.ink_color if edgecolor is None else edgecolor
+        text_col = theme.best_contrast_text(facecolor)
         with theme.xkcd_style(preset=self.preset):
-            self.overlay.text(
+            artist = self.overlay.text(
                 x_mm,
                 y_mm,
                 text,
                 fontsize=fontsize,
-                color=edge,
+                color=text_col,
                 va="center",
                 ha="center",
                 bbox={
@@ -415,17 +423,20 @@ class Board:
                     "facecolor": facecolor,
                     "edgecolor": edge,
                     "lw": 1.3,
-                    "alpha": 0.9,
+                    "alpha": 0.94,
                 },
                 zorder=10,
             )
+            patch = artist.get_bbox_patch()
+            if patch is not None:
+                patch.set_sketch_params(0.0, 0.0, 0.0)
         return Badge(
             text=text,
             x_mm=x_mm,
             y_mm=y_mm,
             facecolor=facecolor,
             edgecolor=edge,
-            textcolor=edge,
+            textcolor=text_col,
         )
 
     def save(

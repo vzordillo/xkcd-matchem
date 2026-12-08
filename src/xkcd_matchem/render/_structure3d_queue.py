@@ -422,22 +422,50 @@ def add_miller_queue_items(
     return labels_meta
 
 
+def _atom_has_visible_label(
+    atoms: structure.AtomsData,
+    show_labels: bool | str,
+) -> bool:
+    """Returns True when 3D atom spheres render centered text labels."""
+    if not show_labels:
+        return False
+    if isinstance(show_labels, str) and show_labels.strip().lower() in (
+        "none",
+        "off",
+        "false",
+    ):
+        return False
+    return len(atoms) > 0
+
+
 def add_front_cell_edges(
     items: list[s3g.PainterItem],
     atoms: structure.AtomsData,
     cam: geometry.Camera,
     scene: s3g.SceneGeometry3D,
+    *,
+    show_labels: bool | str = False,
 ) -> None:
-    """Adds depth-sorted front cell edges so corner/edge atoms sit cleanly."""
+    """Adds depth-clipped front cell edges so spheres & labels stay clean."""
     if atoms.cell is None:
         return
     corners_2d, c_depth, farthest_idx = geometry.cell_corners_projected(
         atoms.cell, cam, center=scene.pivot, span=scene.proj_span
     )
+    protect_lbl = _atom_has_visible_label(atoms, show_labels)
     for i_idx, j_idx in s3g.FRONT_CELL_EDGES:
         if farthest_idx in (i_idx, j_idx):
             continue
-        edge_depth = 0.5 * float(c_depth[i_idx] + c_depth[j_idx]) - 0.05
+        d0, d1 = float(c_depth[i_idx]), float(c_depth[j_idx])
+        pts_2d, clipped = s3g.clip_edge_against_atoms(
+            corners_2d[i_idx],
+            corners_2d[j_idx],
+            d0,
+            d1,
+            scene,
+            protect_labels=protect_lbl,
+        )
+        edge_depth = max(d0, d1) + 0.05
         items.append(
             s3g.PainterItem(
                 depth=edge_depth,
@@ -446,6 +474,8 @@ def add_front_cell_edges(
                     p0=corners_2d[i_idx],
                     p1=corners_2d[j_idx],
                     linewidth=scene.cell_lw,
+                    pts_2d=pts_2d,
+                    clipped=clipped,
                 ),
             )
         )

@@ -25,6 +25,7 @@ import pytest
 from xkcd_matchem.core import spectroscopy as spec_core
 from xkcd_matchem.core import structure
 from xkcd_matchem.core import trajectory as traj_core
+from xkcd_matchem.core import wulff
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import loader
 from xkcd_matchem.plots import charts
@@ -238,20 +239,20 @@ def test_birch_murnaghan_exact_parameter_recovery_and_invariants() -> None:
     for e0_true, v0_true, b0_gpa_true, bp_true in regimes:
         b0_ev_true = b0_gpa_true / ev_per_a3_to_gpa
         vols = np.linspace(0.86 * v0_true, 1.16 * v0_true, 11)
-        es = thermo._birch_murnaghan(
+        es = wulff.birch_murnaghan_energy(
             vols, e0_true, v0_true, b0_ev_true, bp_true
         )
 
         # Analytical invariant at V = V0: E(V0) == E0, dE/dV == 0,
         # and V0 * d2E/dV2 == B0.
         assert float(
-            thermo._birch_murnaghan(
+            wulff.birch_murnaghan_energy(
                 np.array([v0_true]), e0_true, v0_true, b0_ev_true, bp_true
             )[0]
         ) == pytest.approx(e0_true, rel=1e-12)
         dv = 1e-4 * v0_true
         v_probe = np.array([v0_true - dv, v0_true, v0_true + dv])
-        e_probe = thermo._birch_murnaghan(
+        e_probe = wulff.birch_murnaghan_energy(
             v_probe, e0_true, v0_true, b0_ev_true, bp_true
         )
         p_v0 = -(e_probe[2] - e_probe[0]) / (2.0 * dv)
@@ -260,13 +261,11 @@ def test_birch_murnaghan_exact_parameter_recovery_and_invariants() -> None:
         assert b_v0 * ev_per_a3_to_gpa == pytest.approx(b0_gpa_true, rel=1e-5)
 
         # Nonlinear least-squares recovery of (E0, V0, B0, B0').
-        popt = thermo._fit_birch_murnaghan(vols, es)
-        assert popt[0] == pytest.approx(e0_true, rel=1e-5)
-        assert popt[1] == pytest.approx(v0_true, rel=1e-5)
-        assert popt[2] * ev_per_a3_to_gpa == pytest.approx(
-            b0_gpa_true, rel=1e-4
-        )
-        assert popt[3] == pytest.approx(bp_true, rel=1e-4)
+        fit_res = wulff.fit_birch_murnaghan(vols, es)
+        assert fit_res.e0 == pytest.approx(e0_true, rel=1e-5)
+        assert fit_res.v0 == pytest.approx(v0_true, rel=1e-5)
+        assert fit_res.b0_gpa == pytest.approx(b0_gpa_true, rel=1e-4)
+        assert fit_res.b0_prime == pytest.approx(bp_true, rel=1e-4)
 
         ax = thermo.plot_eos(vols, es)
         summary = ax.texts[0].get_text()

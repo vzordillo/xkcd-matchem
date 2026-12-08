@@ -22,9 +22,7 @@ from importlib import util
 import io
 import pathlib
 from typing import Any
-from typing import cast
 
-from matplotlib import axes as maxes
 from matplotlib import figure as mfigure
 from matplotlib import pyplot as plt
 import numpy as np
@@ -34,7 +32,6 @@ from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
 from xkcd_matchem.core import isosurface
 from xkcd_matchem.core import structure
-from xkcd_matchem.io import loader
 from xkcd_matchem.render import artistic3d
 from xkcd_matchem.render import callouts
 from xkcd_matchem.render import structure3d
@@ -99,72 +96,14 @@ def _save_gif_frames(
     return out
 
 
-def _coerce_atoms(
-    source: structure.AtomsData | str | pathlib.Path,
-) -> structure.AtomsData:
-    """Coerces a path, sample name, or ``AtomsData`` into ``AtomsData``."""
-    if isinstance(source, structure.AtomsData):
-        return source
-    loaded = loader.load(source)
-    if hasattr(loaded, "atoms") and isinstance(
-        loaded.atoms, structure.AtomsData
-    ):
-        return loaded.atoms
-    if not isinstance(loaded, structure.AtomsData):
-        raise exceptions.StructureError(
-            f"Expected AtomsData from {source!r}, got {type(loaded).__name__}."
-        )
-    return loaded
-
-
-def _coerce_volumetric_grid(
-    source: electronic.VolumetricGrid | str | pathlib.Path,
-) -> electronic.VolumetricGrid:
-    """Coerces a path, sample name, or ``VolumetricGrid`` into grid data."""
-    if isinstance(source, electronic.VolumetricGrid):
-        return source
-    loaded = loader.load(source)
-    if not isinstance(loaded, electronic.VolumetricGrid):
-        raise exceptions.StructureError(
-            f"Expected VolumetricGrid, got {type(loaded).__name__}."
-        )
-    return loaded
-
-
-def _trim_slab_vacuum(
-    atoms: structure.AtomsData,
-    vacuum_margin: float,
-) -> structure.AtomsData:
-    """Symmetrically trims tall c-axis slab vacuum for tight orbit framing."""
-    if atoms.cell is None or len(atoms) == 0:
-        return atoms
-    cell = atoms.cell
-    ez = np.cross(cell[0], cell[1])
-    ez_norm = max(float(np.linalg.norm(ez)), 1e-12)
-    ez = ez / ez_norm
-    if ez[2] < 0.0:
-        ez = -ez
-    z_proj = atoms.positions @ ez
-    z_min, z_max = float(np.min(z_proj)), float(np.max(z_proj))
-    c_len = float(np.linalg.norm(cell[2]))
-    true_vac = max(0.0, c_len - (z_max - z_min))
-    if true_vac <= 2.0 * vacuum_margin + 0.5:
-        return atoms
-    trimmed = atoms.copy()
-    trimmed.positions = trimmed.positions + (vacuum_margin - z_min) * ez
-    new_cell = cell.copy()
-    new_cell[2] = ez * ((z_max - z_min) + 2.0 * vacuum_margin)
-    trimmed.cell = new_cell
-    return trimmed
-
-
 def _prepare_orbit_atoms(
     source: structure.AtomsData | str | pathlib.Path,
     supercell: tuple[int, int, int] | None,
     polyhedra: tuple[str, str | None] | None,
 ) -> structure.AtomsData:
     """Wraps, optionally tiles, and centers atoms for smooth 360-deg orbits."""
-    atoms = _coerce_atoms(source)
+    struct_plots = importlib.import_module("xkcd_matchem.plots.structure")
+    atoms: structure.AtomsData = struct_plots.coerce_atoms(source)
     if len(atoms) == 0:
         raise exceptions.StructureError("Cannot animate an empty structure.")
     if atoms.cell is not None:
@@ -172,7 +111,7 @@ def _prepare_orbit_atoms(
         if supercell is not None and supercell != (1, 1, 1):
             atoms = atoms.repeat(supercell)
         if polyhedra is not None:
-            atoms = _trim_slab_vacuum(atoms, vacuum_margin=2.2)
+            atoms, _ = struct_plots.trim_slab_vacuum(atoms, vacuum_margin=2.2)
             atoms = atoms.center_in_cell(axes=(0, 1))
     return atoms
 
@@ -386,37 +325,6 @@ def animate_orbit(
     return _save_gif_frames(frames, out_path=out_path, fps=fps)
 
 
-def _extract_iso_meshes(
-    source: electronic.VolumetricGrid | str | pathlib.Path,
-    level: float | None,
-    symmetric: bool | None,
-    colors: tuple[str, str],
-) -> tuple[
-    electronic.VolumetricGrid,
-    list[tuple[isosurface.IsosurfaceMesh, str]],
-]:
-    """Upsamples a volumetric grid once and extracts orbital lobes."""
-    raw_grid = _coerce_volumetric_grid(source)
-    grid = isosurface.upsample_coarse_grid(raw_grid, min_dim=36)
-    max_abs = max(float(np.max(np.abs(grid.data))), 1e-12)
-    iso_level = 0.35 * max_abs if level is None else float(level)
-    if abs(iso_level) < 1e-15:
-        raise exceptions.StructureError("Isosurface level must be non-zero.")
-    sym_flag = (
-        bool(float(np.min(grid.data)) < -0.05 * max_abs)
-        if symmetric is None
-        else bool(symmetric)
-    )
-    meshes: list[tuple[isosurface.IsosurfaceMesh, str]] = [
-        (isosurface.extract_isosurface(grid, iso_level), colors[0])
-    ]
-    if sym_flag:
-        meshes.append(
-            (isosurface.extract_isosurface(grid, -abs(iso_level)), colors[1])
-        )
-    return grid, meshes
-
-
 def _iso_orbit_viewport(
     grid: electronic.VolumetricGrid,
     meshes: Sequence[tuple[isosurface.IsosurfaceMesh, str]],
@@ -443,44 +351,6 @@ def _iso_orbit_viewport(
     return (x_min - pad, x_max + pad, y_min - pad, y_max + pad)
 
 
-def _draw_iso_batches(
-    ax: maxes.Axes,
-    art: artistic3d.ShadeArtData,
-    sketch_scale: float,
-) -> None:
-    """Draws front wash, stipple dots, comic hatching, and silhouettes."""
-    if art.front_rgba is not None and art.wash_extent is not None:
-        ax.imshow(
-            art.front_rgba,
-            extent=art.wash_extent,
-            origin="lower",
-            interpolation="bicubic",
-            zorder=40.0,
-        )
-    for pts, sz, rgba_s, z_s in art.dot_batches:
-        ax.scatter(
-            pts[:, 0],
-            pts[:, 1],
-            s=sz,
-            c=cast(Any, rgba_s),
-            edgecolors="none",
-            zorder=z_s,
-        )
-    for segs, col_l, lw_l, al_l, z_l, sk in art.line_batches:
-        for poly in segs:
-            ln = ax.plot(
-                poly[:, 0],
-                poly[:, 1],
-                color=col_l,
-                linewidth=lw_l,
-                alpha=al_l,
-                solid_capstyle="round",
-                zorder=z_l,
-            )[0]
-            if sk is not None and sketch_scale > 0.0:
-                ln.set_sketch_params(sk[0] * sketch_scale, sk[1], sk[2])
-
-
 def _render_iso_frame(
     grid: electronic.VolumetricGrid,
     meshes: Sequence[tuple[isosurface.IsosurfaceMesh, str]],
@@ -499,6 +369,7 @@ def _render_iso_frame(
 ) -> Any:
     """Renders one locked-viewport 3D isosurface frame into an RGB PIL image."""
     preset_obj = theme.get_preset(preset)
+    elec_iso = importlib.import_module("xkcd_matchem.plots._electronic_iso")
     x_lo, x_hi, y_lo, y_hi = viewport
     has_atoms = bool(
         show_atoms and grid.atoms is not None and len(grid.atoms) > 0
@@ -523,18 +394,15 @@ def _render_iso_frame(
                     zorder=1.4,
                 )
             if has_atoms and grid.atoms is not None:
-                structure3d.render_structure_3d(
+                elec_iso.render_iso_atoms_partitioned(
+                    ax,
                     grid.atoms,
-                    ax=ax,
-                    camera=cam,
-                    style="ball_and_stick",
+                    cam,
+                    art,
                     palette=palette,
-                    show_cell=False,
-                    crystal_axes=False,
-                    show_bonds=True,
                     radius_scale=1.08,
                 )
-            _draw_iso_batches(ax, art, preset_obj.sketch_scale)
+            elec_iso.draw_iso_art_batches(ax, art, preset_obj.sketch_scale)
             ax.set_xlim(x_lo, x_hi)
             ax.set_ylim(y_lo, y_hi)
             ax.set_aspect("equal", adjustable="box")
@@ -605,7 +473,11 @@ def animate_isosurface(
     if n_frames < 2:
         raise exceptions.StructureError("n_frames must be at least 2.")
     shade_key = artistic3d.normalize_iso_shade(shade)
-    grid, meshes = _extract_iso_meshes(source, level, symmetric, colors)
+    elec_iso = importlib.import_module("xkcd_matchem.plots._electronic_iso")
+    eff_colors = elec_iso.resolve_iso_colors(colors, theme.get_preset(preset))
+    grid, meshes = elec_iso.extract_isosurface_meshes(
+        source, level, symmetric, eff_colors
+    )
     cameras = _orbit_cameras(start_azimuth, n_frames, elevation, perspective)
     viewport = _iso_orbit_viewport(grid, meshes, cameras)
     frames = [

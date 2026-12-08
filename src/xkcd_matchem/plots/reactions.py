@@ -266,7 +266,7 @@ def plot_reaction_profile(
         ax.set_ylabel(f"Relative Energy ({unit})")
         theme.apply_xkcd_spines(ax, preset=preset)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -368,7 +368,7 @@ def plot_neb(
             if patch is not None:
                 patch.set_sketch_params(0.0, 0.0, 0.0)
         z_line = ax.axhline(
-            0.0, color=palettes.MUTED_GRAY, linestyle="--", lw=sw.guide
+            0.0, color=theme.guide_color(preset), linestyle="--", lw=sw.guide
         )
         z_line.set_sketch_params(0.0, 0.0, 0.0)
         span = max(float(np.ptp(energies)), 0.4)
@@ -380,7 +380,7 @@ def plot_neb(
         ax.set_ylabel(f"Relative Energy ({unit})")
         theme.apply_xkcd_spines(ax, preset=preset)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=ink_col)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -733,6 +733,6 @@ def plot_reaction_scheme(
                 )
             )
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=False)
     return ax

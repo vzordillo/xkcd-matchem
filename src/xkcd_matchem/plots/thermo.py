@@ -23,33 +23,22 @@ from matplotlib import axes as maxes
 from matplotlib import patches
 from matplotlib import pyplot as plt
 import numpy as np
-from scipy import optimize
 
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import wulff
-from xkcd_matchem.data import elements
 from xkcd_matchem.style import layout
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import patterns
 from xkcd_matchem.style import theme
 
 
-_EV_PER_A3_TO_GPA = elements.CODATA2022.ev_to_joule * 1e21
-
-
-def _birch_murnaghan(
-    vol: np.ndarray,
-    e0: float,
-    v0: float,
-    b0_ev_a3: float,
-    b0_prime: float,
-) -> np.ndarray:
-    """Evaluates third-order Birch-Murnaghan isothermal equation of state."""
-    eta = (v0 / vol) ** (2.0 / 3.0)
-    f = eta - 1.0
-    return e0 + (9.0 * v0 * b0_ev_a3 / 16.0) * (
-        (f**3) * b0_prime + (f**2) * (6.0 - 4.0 * eta)
-    )
+def _unsketch_legend(ax: maxes.Axes) -> None:
+    """Disables sketch wobble on an Axes legend frame if present."""
+    leg = ax.get_legend()
+    if leg is not None:
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def _lower_hull_indices(xs: np.ndarray, ys: np.ndarray) -> set[int]:
@@ -108,7 +97,7 @@ def _annotate_phase_labels(
     if stable_idx:
         _, dy_s = layout.resolve_1d_label_positions(
             xs[stable_idx],
-            np.full(len(stable_idx), -12.0, dtype=np.float64),
+            np.full(len(stable_idx), -14.5, dtype=np.float64),
             min_dx=0.14 * x_span,
             y_step=-12.5,
             max_tiers=4,
@@ -130,7 +119,7 @@ def _annotate_phase_labels(
         if not str(lbl).strip():
             continue
         if k in lower_indices:
-            dx, dy, ha = 0.0, dy_map.get(k, -12.0), "center"
+            dx, dy, ha = 0.0, dy_map.get(k, -14.5), "center"
         elif -0.18 * y_span <= ys[k] < 0.02 * y_span and len(unstable_idx) <= 4:
             dx, dy, ha = 8.0, -2.0, "left"
         else:
@@ -232,7 +221,7 @@ def plot_phase_diagram_2d(
                 preset_obj.axes_facecolor,
             )
         z_line = ax.axhline(
-            0.0, color=palettes.MUTED_GRAY, linestyle="--", lw=sw.guide
+            0.0, color=theme.guide_color(preset), linestyle="--", lw=sw.guide
         )
         z_line.set_sketch_params(0.0, 0.0, 0.0)
         y_span = max(float(np.ptp(ys)), 0.25)
@@ -244,15 +233,16 @@ def plot_phase_diagram_2d(
             ax.set_xlim(x_lo - x_pad, x_hi + x_pad)
         ax.set_ylim(
             float(np.min(ys))
-            - (0.34 if (labels and len(labels) >= 6) else 0.18) * y_span,
+            - (0.36 if (labels and len(labels) >= 6) else 0.24) * y_span,
             float(np.max(ys)) + 0.46 * y_span,
         )
         ax.set_xlabel(xlabel)
         ax.set_ylabel("Formation Energy (eV/atom)")
         ax.legend(loc="upper center", ncol=2, frameon=True, fontsize=8.5)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         if labels:
             layout.avoid_text_overlaps(
                 ax,
@@ -262,39 +252,6 @@ def plot_phase_diagram_2d(
                 leader_lw=sw.leader * 0.85,
             )
     return ax
-
-
-def _fit_birch_murnaghan(vs: np.ndarray, es: np.ndarray) -> np.ndarray:
-    """Fits 3rd-order Birch-Murnaghan EOS with quadratic initialization."""
-    v_min, v_max = float(np.min(vs)), float(np.max(vs))
-    min_idx = int(np.argmin(es))
-    v0_init = float(vs[min_idx])
-    e0_init = float(es[min_idx])
-    b0_init = 0.6
-    if len(vs) >= 3:
-        coeffs = np.polyfit(vs, es, 2)
-        if coeffs[0] > 1e-12:
-            v_q = -coeffs[1] / (2.0 * coeffs[0])
-            v0_init = float(np.clip(v_q, 0.8 * v_min, 1.2 * v_max))
-            b0_init = float(np.clip(2.0 * coeffs[0] * v0_init, 1e-3, 10.0))
-            e0_init = float(np.polyval(coeffs, v0_init))
-    lower = [-np.inf, 0.5 * v_min, 1e-5, -5.0]
-    upper = [np.inf, 2.0 * v_max, 50.0, 25.0]
-    p0 = [
-        e0_init,
-        float(np.clip(v0_init, 0.55 * v_min, 1.9 * v_max)),
-        float(np.clip(b0_init, 1e-4, 20.0)),
-        4.0,
-    ]
-    popt, _ = optimize.curve_fit(
-        _birch_murnaghan,
-        vs,
-        es,
-        p0=p0,
-        bounds=(lower, upper),
-        maxfev=10000,
-    )
-    return np.asarray(popt, dtype=np.float64)
 
 
 _EOS_YLABELS: dict[str, str] = {
@@ -400,7 +357,7 @@ def plot_eos(
                 bbox={
                     "boxstyle": "round,pad=0.3",
                     "facecolor": preset_obj.axes_facecolor,
-                    "edgecolor": palettes.MUTED_GRAY,
+                    "edgecolor": theme.guide_color(preset),
                     "linewidth": 1.1,
                 },
             )
@@ -416,8 +373,9 @@ def plot_eos(
         ax.set_ylabel(_EOS_YLABELS[canon_basis])
         ax.legend(loc="upper center", ncol=2, frameon=True, fontsize=8.5)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -437,6 +395,17 @@ def _polygon_centroid(pts: np.ndarray) -> np.ndarray:
     return np.array([cx, cy], dtype=np.float64)
 
 
+def _pourbaix_style_tokens(
+    preset: str | theme.ThemePreset,
+    background_grid: str | None,
+) -> tuple[str, str, str | theme.ThemePreset]:
+    """Resolves ``(eff_bg, eff_ink, eff_preset)`` for Pourbaix grids."""
+    p_obj = theme.get_preset(preset)
+    if background_grid and background_grid.strip().lower() == "blueprint":
+        return patterns.BLUEPRINT_BG, patterns.BLUEPRINT_INK, "blueprint"
+    return p_obj.axes_facecolor, p_obj.ink_color, preset
+
+
 def plot_pourbaix(
     regions: Sequence[tuple[str, Sequence[tuple[float, float]]]],
     ax: maxes.Axes | None = None,
@@ -451,8 +420,9 @@ def plot_pourbaix(
 ) -> maxes.Axes:
     """Plots a schematic or DFT Pourbaix pH vs E_SHE stability diagram."""
     series = palettes.get_palette(palette)
-    preset_obj = theme.get_preset(preset)
-    ink_col = preset_obj.ink_color
+    eff_bg, eff_ink, eff_preset = _pourbaix_style_tokens(
+        preset, background_grid
+    )
     sw = theme.stroke_weights(preset)
     with theme.xkcd_style(preset=preset):
         if ax is None:
@@ -469,7 +439,7 @@ def plot_pourbaix(
                 pts,
                 closed=True,
                 facecolor=col,
-                edgecolor=ink_col,
+                edgecolor=eff_ink,
                 linewidth=round(0.80 * sw.primary, 2),
                 alpha=0.28,
                 hatch=hatch,
@@ -484,8 +454,8 @@ def plot_pourbaix(
                 float(ctr[0]),
                 float(ctr[1]),
                 label,
-                color=ink_col,
-                bg_color=preset_obj.axes_facecolor,
+                color=eff_ink,
+                bg_color=eff_bg,
                 fontsize=10.5,
                 pad=0.10,
                 alpha=0.68 if hatch else 0.0,
@@ -500,7 +470,9 @@ def plot_pourbaix(
             ax.plot(
                 phs,
                 -0.05916 * phs,
-                color=series[5 % len(series)],
+                color=theme.ensure_wcag_color(
+                    series[5 % len(series)], eff_bg, min_ratio=4.5
+                ),
                 linestyle="--",
                 lw=sw.overlay,
                 label="H2/H+",
@@ -508,7 +480,9 @@ def plot_pourbaix(
             ax.plot(
                 phs,
                 1.229 - 0.05916 * phs,
-                color=series[6 % len(series)],
+                color=theme.ensure_wcag_color(
+                    series[6 % len(series)], eff_bg, min_ratio=4.5
+                ),
                 linestyle="--",
                 lw=sw.overlay,
                 label="O2/H2O",
@@ -518,9 +492,10 @@ def plot_pourbaix(
         ax.set_ylim(potential_range[0], y_hi)
         ax.set_xlabel("pH")
         ax.set_ylabel("Potential vs SHE (V)")
-        theme.apply_xkcd_spines(ax, preset=preset)
+        theme.apply_xkcd_spines(ax, preset=eff_preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=eff_ink)
         if len(regions) > 1:
             layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
@@ -790,8 +765,9 @@ def plot_volcano(
         if l_leg is not None or r_leg is not None:
             ax.legend(loc="best", frameon=True, fontsize=8.5)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         if labels is not None:
             layout.avoid_text_overlaps(
                 ax,
@@ -963,13 +939,14 @@ def _draw_defect_band_guides(
     e_hi: float,
     gap: float,
     ink_col: str,
+    guide_col: str,
     guide_lw: float,
 ) -> None:
     """Draws VBM/CBM straight guides and valence/conduction shading bands."""
     if e_lo < 0.0:
-        ax.axvspan(e_lo, 0.0, color=palettes.MUTED_GRAY, alpha=0.14, zorder=1.0)
+        ax.axvspan(e_lo, 0.0, color=guide_col, alpha=0.14, zorder=1.0)
     if e_hi > gap:
-        ax.axvspan(gap, e_hi, color=palettes.MUTED_GRAY, alpha=0.14, zorder=1.0)
+        ax.axvspan(gap, e_hi, color=guide_col, alpha=0.14, zorder=1.0)
     for edge_x in (0.0, gap):
         b_line = ax.axvline(
             edge_x,
@@ -1049,7 +1026,13 @@ def plot_defect_formation(
         else:
             theme.style_existing_axes(ax, preset=preset)
         _draw_defect_band_guides(
-            ax, e_lo, e_hi, gap, preset_obj.ink_color, sw.guide
+            ax,
+            e_lo,
+            e_hi,
+            gap,
+            preset_obj.ink_color,
+            theme.guide_color(preset),
+            sw.guide,
         )
         for idx, (d_name, (curve, trans)) in enumerate(envelopes):
             _plot_single_defect(
@@ -1068,8 +1051,9 @@ def plot_defect_formation(
         ax.set_ylabel(ylabel)
         ax.legend(loc="best", frameon=True, fontsize=8.8)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         if show_transitions:
             layout.avoid_text_overlaps(
                 ax,

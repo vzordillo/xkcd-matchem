@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import math
 from typing import Any
 
 from matplotlib import axes as maxes
@@ -66,6 +67,7 @@ def style_legend(
         frame.set_facecolor(bg_color)
         frame.set_edgecolor(ink_col)
         frame.set_alpha(0.88)
+        frame.set_sketch_params(0.0, 0.0, 0.0)
         for text in leg.get_texts():
             text.set_color(ink_col)
     return leg
@@ -272,6 +274,115 @@ def draw_ternary_frame(
     )
 
 
+def _pt_to_seg_dist(
+    pt: np.ndarray,
+    seg_a: np.ndarray,
+    seg_b: np.ndarray,
+) -> float:
+    """Computes Euclidean distance from 2D ``pt`` to segment ``[a, b]``."""
+    ab = seg_b - seg_a
+    denom = float(np.dot(ab, ab))
+    if denom <= 1e-12:
+        return float(np.linalg.norm(pt - seg_a))
+    t_proj = float(np.clip(np.dot(pt - seg_a, ab) / denom, 0.0, 1.0))
+    return float(np.linalg.norm(pt - (seg_a + t_proj * ab)))
+
+
+def _boundary_outward_placement(
+    pt: np.ndarray,
+) -> tuple[np.ndarray, str, str] | None:
+    """Returns ``(pos, ha, va)`` along outward Gibbs edge normal on borders."""
+    corners = (
+        np.array([0.0, 0.0], dtype=np.float64),
+        np.array([1.0, 0.0], dtype=np.float64),
+        np.array([0.5, SQRT3_HALF], dtype=np.float64),
+    )
+    if any(float(np.linalg.norm(pt - c_pt)) < 0.045 for c_pt in corners):
+        return None
+    if _pt_to_seg_dist(pt, corners[0], corners[2]) < 0.024:
+        return pt + 0.045 * np.array([-SQRT3_HALF, 0.5]), "right", "center"
+    if _pt_to_seg_dist(pt, corners[1], corners[2]) < 0.024:
+        return pt + 0.045 * np.array([SQRT3_HALF, 0.5]), "left", "center"
+    if _pt_to_seg_dist(pt, corners[0], corners[1]) < 0.024:
+        return pt + np.array([0.0, -0.052]), "center", "top"
+    return None
+
+
+def _inside_gibbs_clearance(pt: np.ndarray) -> float:
+    """Returns signed inward clearance from the 3 outer Gibbs borders."""
+    v0, v1 = np.array([0.0, 0.0]), np.array([1.0, 0.0])
+    v2 = np.array([0.5, SQRT3_HALF])
+    in_tri = (
+        pt[1] >= 0.0
+        and (pt[0] * SQRT3_HALF - 0.5 * pt[1]) >= 0.0
+        and ((1.0 - pt[0]) * SQRT3_HALF - 0.5 * pt[1]) >= 0.0
+    )
+    edge_d = min(
+        _pt_to_seg_dist(pt, v0, v1),
+        _pt_to_seg_dist(pt, v1, v2),
+        _pt_to_seg_dist(pt, v2, v0),
+    )
+    return edge_d if in_tri else -edge_d
+
+
+def _best_interior_label_pos(
+    idx: int,
+    lbl: str,
+    xy: np.ndarray,
+    tie_segs: Sequence[tuple[np.ndarray, np.ndarray]],
+    placed_centers: Sequence[np.ndarray],
+) -> np.ndarray:
+    """Finds interior halo center maximizing clearance from tie-lines."""
+    pt = xy[idx]
+    hw = max(0.032, 0.0085 * float(len(lbl)))
+    best_pos = pt + np.array([0.0, -0.075], dtype=np.float64)
+    best_score = -1e9
+    for radius in (0.088, 0.112):
+        for step in range(28):
+            ang = 2.0 * math.pi * step / 28.0
+            cand = pt + radius * np.array(
+                [math.cos(ang), math.sin(ang)], dtype=np.float64
+            )
+            probes = (
+                cand - np.array([hw, 0.0], dtype=np.float64),
+                cand,
+                cand + np.array([hw, 0.0], dtype=np.float64),
+            )
+            b_clear = min(_inside_gibbs_clearance(pr) for pr in probes)
+            if b_clear < 0.018:
+                continue
+            tie_d = min(
+                (
+                    _pt_to_seg_dist(pr, sa, sb)
+                    for pr in probes
+                    for sa, sb in tie_segs
+                ),
+                default=0.25,
+            )
+            node_d = min(
+                (
+                    float(np.linalg.norm(cand - xy[j]))
+                    for j in range(len(xy))
+                    if j != idx
+                ),
+                default=0.25,
+            )
+            lbl_d = min(
+                (float(np.linalg.norm(cand - pc)) for pc in placed_centers),
+                default=0.25,
+            )
+            score = (
+                min(tie_d, 0.14)
+                + 0.45 * min(b_clear, 0.10)
+                + 0.45 * min(node_d, 0.14)
+                + 0.65 * min(lbl_d, 0.16)
+            )
+            if score > best_score:
+                best_score = score
+                best_pos = cand
+    return np.asarray(best_pos, dtype=np.float64)
+
+
 def annotate_ternary_labels(
     ax: maxes.Axes,
     xy: np.ndarray,
@@ -280,65 +391,74 @@ def annotate_ternary_labels(
     stable_idx: set[int],
     ink_col: str,
     bg_color: str,
+    *,
+    leader_lw: float | None = None,
 ) -> None:
     """Places ink-first ternary labels clear of borders and tie-lines."""
-    ctr = np.array([0.5, SQRT3_HALF / 3.0], dtype=np.float64)
-    adj: dict[int, list[int]] = {i: [] for i in range(len(xy))}
-    for u, v in tie_edges:
-        adj[u].append(v)
-        adj[v].append(u)
+    del stable_idx
+    tie_segs = [(xy[u], xy[v]) for u, v in sorted(tie_edges)]
+    lw_ldr = (
+        theme.stroke_weights("classic").leader * 0.85
+        if leader_lw is None
+        else leader_lw
+    )
+    placed_centers: list[np.ndarray] = []
 
     for idx, lbl in enumerate(labels):
         if not lbl:
             continue
         p = xy[idx]
-        if idx not in stable_idx:
-            out_dir = p - ctr
-            on_edge = (
-                p[1] < 0.04
-                or abs((p[0] - 0.5) * SQRT3_HALF - 0.5 * (p[1] - SQRT3_HALF))
-                < 0.04
-                or abs((p[0] - 0.5) * SQRT3_HALF + 0.5 * (p[1] - SQRT3_HALF))
-                < 0.04
+        b_spec = _boundary_outward_placement(p)
+        if b_spec is not None:
+            pos, ha_val, va_val = b_spec
+            theme.place_halo_text(
+                ax,
+                float(pos[0]),
+                float(pos[1]),
+                lbl,
+                color=ink_col,
+                bg_color=bg_color,
+                fontsize=8.6,
+                ha=ha_val,
+                va=va_val,
+                pad=0.08,
+                alpha=0.92,
+                zorder=7.2,
             )
-            if on_edge and float(np.linalg.norm(out_dir)) > 1e-6:
-                u_out = out_dir / float(np.linalg.norm(out_dir))
-                dx = int(round(16.0 * float(u_out[0])))
-                dy = int(round(12.0 * float(u_out[1])))
-            else:
-                dx, dy = 0, -13
-        elif adj[idx]:
-            rays = [
-                (xy[nb] - p) / max(float(np.linalg.norm(xy[nb] - p)), 1e-9)
-                for nb in adj[idx]
-            ]
-            avg = np.sum(rays, axis=0)
-            avg_n = float(np.linalg.norm(avg))
-            if avg_n > 0.15:
-                push = -avg / avg_n
-            else:
-                out_dir = p - ctr
-                push = out_dir / max(float(np.linalg.norm(out_dir)), 1e-6)
-            dx = int(round(14.0 * float(push[0])))
-            dy = int(round(12.0 * float(push[1])))
-        else:
-            dy = 9 if p[1] > 0.08 else -13
-            dx = 0
-        ann = ax.annotate(
+            placed_centers.append(pos)
+            continue
+
+        pos = _best_interior_label_pos(idx, lbl, xy, tie_segs, placed_centers)
+        placed_centers.append(pos)
+        vec = pos - p
+        dist = float(np.linalg.norm(vec))
+        if dist > 0.04:
+            u_vec = vec / dist
+            p_start = p + 0.026 * u_vec
+            p_end = pos - 0.022 * u_vec
+            (ldr,) = ax.plot(
+                [float(p_start[0]), float(p_end[0])],
+                [float(p_start[1]), float(p_end[1])],
+                color=ink_col,
+                linewidth=lw_ldr,
+                alpha=0.72,
+                zorder=6.6,
+            )
+            ldr.set_sketch_params(0.0, 0.0, 0.0)
+        theme.place_halo_text(
+            ax,
+            float(pos[0]),
+            float(pos[1]),
             lbl,
-            xy=(float(p[0]), float(p[1])),
-            xytext=(dx, dy),
-            textcoords="offset points",
+            color=ink_col,
+            bg_color=bg_color,
+            fontsize=8.6,
             ha="center",
             va="center",
-            fontsize=8.6,
-            color=ink_col,
-            bbox=theme.label_halo_bbox(bg_color, pad=0.08, alpha=0.86),
-            zorder=6.0,
+            pad=0.09,
+            alpha=0.94,
+            zorder=7.5,
         )
-        patch = ann.get_bbox_patch()
-        if patch is not None:
-            patch.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def plot_ternary_phase_diagram(
@@ -456,6 +576,7 @@ def plot_ternary_phase_diagram(
                 stable_idx,
                 ink_col,
                 bg_col,
+                leader_lw=sw.leader * 0.85,
             )
         if energies is not None:
             style_legend(
