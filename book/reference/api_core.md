@@ -4,6 +4,7 @@ Core scientific containers, canonical internal unit contracts, LLL-reduced perio
 
 - **Canonical internal units & provenance (`xm.core.units`):** `INTERNAL_UNITS` (`Å`, `eV`, `eV/Å`, `GPa`, `fs`, `Å⁻¹`, `K`, `V`), zero-dependency converters (`convert_energy()`, `convert_time()`, `convert_pressure()`), and `ScientificProvenance` (`.to_dict()`) — see [Capability & Validation Matrix](capabilities.md).
 - **Electronic band-gap analysis (`xm.core.electronic`):** `BandGapResult` and `BandStructure.analyze_band_gap()` separate occupation-based (`"spin_polarized"`, `"spin_degenerate"`) vs. `"fermi_level"` band-gap conventions, reporting direct, indirect, metallic, and indeterminate states alongside `BandStructure.band_gap()`.
+- **Canonical atomistic editing, symmetry & defect engine (`xm.core.editor`, `xm.core.builders`, `xm.core.defects`, `xm.core.symmetry`, `xm.data.spacegroups`, `xm.core.relax`):** Persistent `AtomsData.site_ids`, `selective_dynamics`, and co-occupied `site_species` disorder tables; all **230 ITA space groups** (Origin Choices 1 & 2) + pure-NumPy symmetry/Niggli/primitive-cell standardization; general $3\times 3$ integer supercells, `(hkl)` slabs, strain, seeded alloy doping, and disordered supercell realization; point and planar defect constructors (`mode="atomistic"` vs. `"schematic"`); nonorthogonal LLL minimum-image `validate_structure()` (strictly geometric/crystallographic sanity, distinct from DFT thermodynamic stability); explicit opt-in `relax_structure()` via ASE/MLIP calculators; and undo/redo `StructureSession` with `< 1e-12 Å` Python script codegen.
 
 ## Units & Provenance (`core.units`)
 
@@ -86,5 +87,48 @@ Core scientific containers, canonical internal unit contracts, LLL-reduced perio
 
 ```{eval-rst}
 .. automodule:: xkcd_matchem.core.exceptions
+   :members:
+```
+
+
+## 230 ITA Space Groups (`data.spacegroups`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.data.spacegroups
+   :members:
+```
+
+## Pure-NumPy Symmetry & Cell Standardization (`core.symmetry`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.symmetry
+   :members:
+```
+
+## Supercell, Slab, Strain, Doping & Disorder Builders (`core.builders`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.builders
+   :members:
+```
+
+## Defect Constructors & Nonorthogonal MIC Validation (`core.defects`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.defects
+   :members:
+```
+
+## Undo/Redo Structure Editing Session & Python Codegen (`core.editor`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.editor
+   :members:
+```
+
+## Explicit Opt-In Structural Relaxation (`core.relax`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.core.relax
    :members:
 ```

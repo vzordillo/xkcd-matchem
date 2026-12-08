@@ -54,13 +54,19 @@ if TYPE_CHECKING:
     Container = layout.Container
     CoordinationPolyhedron = core.CoordinationPolyhedron
     DensityOfStates = core.DensityOfStates
+    DisorderRealizationReport = core.DisorderRealizationReport
+    DopingReport = core.DopingReport
     ELEMENTS_BY_SYMBOL = data.ELEMENTS_BY_SYMBOL
     ELEMENTS_BY_Z = data.ELEMENTS_BY_Z
+    EditOperation = core.EditOperation
     ElementRecord = data.ElementRecord
+    ExportFidelityReport = io.ExportFidelityReport
+    ExportWarning = io.ExportWarning
     GraphicalAbstractLayout = layout.GraphicalAbstractLayout
     HydrogenBond = core.HydrogenBond
     INTERNAL_UNITS = core.INTERNAL_UNITS
     InteractiveView = render.InteractiveView
+    InterstitialCandidate = core.InterstitialCandidate
     IsosurfaceMesh = core.IsosurfaceMesh
     LayoutAuditReport = style.LayoutAuditReport
     MatchemError = core.MatchemError
@@ -73,14 +79,21 @@ if TYPE_CHECKING:
     ParseError = core.ParseError
     Peak = core.Peak
     PhononBandStructure = core.PhononBandStructure
+    RelaxationReport = core.RelaxationReport
     SHADE_STYLES = style.SHADE_STYLES
     ScatteringCoeffs = data.ScatteringCoeffs
     ScientificProvenance = core.ScientificProvenance
     ScrollCard = layout.ScrollCard
+    SessionDiffSummary = core.SessionDiffSummary
+    SlabTermination = core.SlabTermination
+    SpaceGroupInfo = data.SpaceGroupInfo
     Spectrum = core.Spectrum
     StrokeHierarchy = style.StrokeHierarchy
     StructureError = core.StructureError
+    StructureSession = core.StructureSession
+    StructureValidationReport = core.StructureValidationReport
     StyleError = core.StyleError
+    SymmetryDataset = core.SymmetryDataset
     TalkSlideLayout = layout.TalkSlideLayout
     ThemePreset = style.ThemePreset
     Trajectory = core.Trajectory
@@ -89,16 +102,27 @@ if TYPE_CHECKING:
     VolumetricGrid = core.VolumetricGrid
     WulffFacet = core.WulffFacet
     WulffShape = core.WulffShape
+    add_atom = core.add_atom
+    analyze_symmetry = core.analyze_symmetry
     animate_isosurface = plots.animate_isosurface
     animate_orbit = plots.animate_orbit
     animate_trajectory = plots.animate_trajectory
     annotate_angle = render.annotate_angle
     annotate_distance = render.annotate_distance
     apply_background_grid = style.apply_background_grid
+    apply_dislocation_field = core.apply_dislocation_field
+    apply_edit_operation = core.apply_edit_operation
+    apply_strain = core.apply_strain
+    assess_export_fidelity = io.assess_export_fidelity
     atomic_form_factor = data.atomic_form_factor
+    atoms_from_dict = core.atoms_from_dict
+    atoms_to_dict = core.atoms_to_dict
     audit_figure_layout = style.audit_figure_layout
     avoid_text_overlaps = style.avoid_text_overlaps
     broaden_peaks = core.broaden_peaks
+    build_coherent_interface = core.build_coherent_interface
+    build_mirror_twin_boundary = core.build_mirror_twin_boundary
+    build_slab = core.build_slab
     clear_background_grid = style.clear_background_grid
     compute_background_grid_coords = style.compute_background_grid_coords
     compute_brillouin_zone = core.compute_brillouin_zone
@@ -108,10 +132,16 @@ if TYPE_CHECKING:
     convert_energy = core.convert_energy
     convert_pressure = core.convert_pressure
     convert_time = core.convert_time
+    create_antisite = core.create_antisite
     create_conference_poster = layout.create_conference_poster
+    create_defect_complex = core.create_defect_complex
     create_graphical_abstract = layout.create_graphical_abstract
+    create_interstitial = core.create_interstitial
     create_mechanism_comic = layout.create_mechanism_comic
+    create_stacking_fault = core.create_stacking_fault
     create_talk_slide = layout.create_talk_slide
+    create_vacancy = core.create_vacancy
+    dope_sublattice = core.dope_sublattice
     draw_callout = render.draw_callout
     draw_crystal_axes = render.draw_crystal_axes
     draw_curved_arrow = render.draw_curved_arrow
@@ -122,12 +152,15 @@ if TYPE_CHECKING:
     draw_stick_scientist = layout.draw_stick_scientist
     draw_vector_arrow_2d = render.draw_vector_arrow_2d
     ensure_readable_text_color = render.ensure_readable_text_color
+    enumerate_slab_terminations = core.enumerate_slab_terminations
     export_interactive_html = render.export_interactive_html
     extract_isosurface = core.extract_isosurface
     fetch_xkcd_script = style.fetch_xkcd_script
     figure_visual_fingerprint = style.figure_visual_fingerprint
     find_coordination_polyhedra = core.find_coordination_polyhedra
+    find_interstitial_sites = core.find_interstitial_sites
     find_periodic_neighbors = core.find_periodic_neighbors
+    find_primitive_cell = core.find_primitive_cell
     from_ase = io.from_ase
     from_cclib = io.from_cclib
     from_mdanalysis = io.from_mdanalysis
@@ -144,6 +177,7 @@ if TYPE_CHECKING:
     get_jmol_color = data.get_jmol_color
     get_palette = style.get_palette
     get_sample_path = data.get_sample_path
+    get_space_group_info = data.get_space_group_info
     get_vdw_radius = data.get_vdw_radius
     infer_bond_orders = core.infer_bond_orders
     infer_bonds = core.infer_bonds
@@ -159,7 +193,9 @@ if TYPE_CHECKING:
     load = io.load
     load_sample = io.load_sample
     load_trajectory = io.load_trajectory
+    make_supercell = core.make_supercell
     muted_surface_color = render.muted_surface_color
+    niggli_reduce = core.niggli_reduce
     plot_bands = plots.plot_bands
     plot_bands_dos = plots.plot_bands_dos
     plot_bar_comparison = plots.plot_bar_comparison
@@ -210,10 +246,13 @@ if TYPE_CHECKING:
     read_cohpcar = lobster.read_cohpcar
     read_phonopy_bands = phonopy.read_phonopy_bands
     read_procar = vasp.read_procar
+    realize_disordered_supercell = core.realize_disordered_supercell
     register_element_palette = style.register_element_palette
     register_font = style.register_font
     register_palette = style.register_palette
     register_preset = style.register_preset
+    relax_structure = core.relax_structure
+    remove_sites = core.remove_sites
     render_scroll_list = layout.render_scroll_list
     render_structure_2d = render.render_structure_2d
     render_structure_3d = render.render_structure_3d
@@ -221,16 +260,27 @@ if TYPE_CHECKING:
     resolve_ink = render.resolve_ink
     save = io.save
     save_figure = layout.save_figure
+    save_structure = io.save_structure
+    set_cell = core.set_cell
     set_default_font = style.set_default_font
+    set_positions = core.set_positions
     shade_between = style.shade_between
+    space_group_operations = data.space_group_operations
     spacegroup_to_crystal_system = plots.spacegroup_to_crystal_system
+    standardize_cell = core.standardize_cell
     stroke_weights = style.stroke_weights
     style_existing_axes = style.style_existing_axes
+    substitute_sites = core.substitute_sites
     to_ase = io.to_ase
     to_pymatgen = io.to_pymatgen
+    transform_sites = core.transform_sites
     use_xkcd_script = style.use_xkcd_script
+    validate_structure = core.validate_structure
     view_structure = render.view_structure
     visual_similarity = style.visual_similarity
+    write_cif = io.write_cif
+    write_poscar = io.write_poscar
+    write_xyz = io.write_xyz
     xkcd_style = style.xkcd_style
 
 __version__ = _version.__version__
@@ -256,13 +306,19 @@ __all__ = [
     "Container",
     "CoordinationPolyhedron",
     "DensityOfStates",
+    "DisorderRealizationReport",
+    "DopingReport",
     "ELEMENTS_BY_SYMBOL",
     "ELEMENTS_BY_Z",
+    "EditOperation",
     "ElementRecord",
+    "ExportFidelityReport",
+    "ExportWarning",
     "GraphicalAbstractLayout",
     "HydrogenBond",
     "INTERNAL_UNITS",
     "InteractiveView",
+    "InterstitialCandidate",
     "IsosurfaceMesh",
     "LayoutAuditReport",
     "MatchemError",
@@ -275,14 +331,21 @@ __all__ = [
     "ParseError",
     "Peak",
     "PhononBandStructure",
+    "RelaxationReport",
     "SHADE_STYLES",
     "ScatteringCoeffs",
     "ScientificProvenance",
     "ScrollCard",
+    "SessionDiffSummary",
+    "SlabTermination",
+    "SpaceGroupInfo",
     "Spectrum",
     "StrokeHierarchy",
     "StructureError",
+    "StructureSession",
+    "StructureValidationReport",
     "StyleError",
+    "SymmetryDataset",
     "TalkSlideLayout",
     "ThemePreset",
     "Trajectory",
@@ -292,16 +355,27 @@ __all__ = [
     "WulffFacet",
     "WulffShape",
     "__version__",
+    "add_atom",
+    "analyze_symmetry",
     "animate_isosurface",
     "animate_orbit",
     "animate_trajectory",
     "annotate_angle",
     "annotate_distance",
     "apply_background_grid",
+    "apply_dislocation_field",
+    "apply_edit_operation",
+    "apply_strain",
+    "assess_export_fidelity",
     "atomic_form_factor",
+    "atoms_from_dict",
+    "atoms_to_dict",
     "audit_figure_layout",
     "avoid_text_overlaps",
     "broaden_peaks",
+    "build_coherent_interface",
+    "build_mirror_twin_boundary",
+    "build_slab",
     "clear_background_grid",
     "compute_background_grid_coords",
     "compute_brillouin_zone",
@@ -312,11 +386,17 @@ __all__ = [
     "convert_pressure",
     "convert_time",
     "core",
+    "create_antisite",
     "create_conference_poster",
+    "create_defect_complex",
     "create_graphical_abstract",
+    "create_interstitial",
     "create_mechanism_comic",
+    "create_stacking_fault",
     "create_talk_slide",
+    "create_vacancy",
     "data",
+    "dope_sublattice",
     "draw_callout",
     "draw_crystal_axes",
     "draw_curved_arrow",
@@ -327,12 +407,15 @@ __all__ = [
     "draw_stick_scientist",
     "draw_vector_arrow_2d",
     "ensure_readable_text_color",
+    "enumerate_slab_terminations",
     "export_interactive_html",
     "extract_isosurface",
     "fetch_xkcd_script",
     "figure_visual_fingerprint",
     "find_coordination_polyhedra",
+    "find_interstitial_sites",
     "find_periodic_neighbors",
+    "find_primitive_cell",
     "from_ase",
     "from_cclib",
     "from_mdanalysis",
@@ -349,6 +432,7 @@ __all__ = [
     "get_jmol_color",
     "get_palette",
     "get_sample_path",
+    "get_space_group_info",
     "get_vdw_radius",
     "infer_bond_orders",
     "infer_bonds",
@@ -366,7 +450,9 @@ __all__ = [
     "load",
     "load_sample",
     "load_trajectory",
+    "make_supercell",
     "muted_surface_color",
+    "niggli_reduce",
     "plot_bands",
     "plot_bands_dos",
     "plot_bar_comparison",
@@ -418,10 +504,13 @@ __all__ = [
     "read_cohpcar",
     "read_phonopy_bands",
     "read_procar",
+    "realize_disordered_supercell",
     "register_element_palette",
     "register_font",
     "register_palette",
     "register_preset",
+    "relax_structure",
+    "remove_sites",
     "render",
     "render_scroll_list",
     "render_structure_2d",
@@ -430,17 +519,28 @@ __all__ = [
     "resolve_ink",
     "save",
     "save_figure",
+    "save_structure",
+    "set_cell",
     "set_default_font",
+    "set_positions",
     "shade_between",
+    "space_group_operations",
     "spacegroup_to_crystal_system",
+    "standardize_cell",
     "stroke_weights",
     "style",
     "style_existing_axes",
+    "substitute_sites",
     "to_ase",
     "to_pymatgen",
+    "transform_sites",
     "use_xkcd_script",
+    "validate_structure",
     "view_structure",
     "visual_similarity",
+    "write_cif",
+    "write_poscar",
+    "write_xyz",
     "xkcd_style",
 ]
 
@@ -481,13 +581,19 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "Container": (_LAYOUT, "Container"),
     "CoordinationPolyhedron": (_CORE, "CoordinationPolyhedron"),
     "DensityOfStates": (_CORE, "DensityOfStates"),
+    "DisorderRealizationReport": (_CORE, "DisorderRealizationReport"),
+    "DopingReport": (_CORE, "DopingReport"),
     "ELEMENTS_BY_SYMBOL": (_DATA, "ELEMENTS_BY_SYMBOL"),
     "ELEMENTS_BY_Z": (_DATA, "ELEMENTS_BY_Z"),
+    "EditOperation": (_CORE, "EditOperation"),
     "ElementRecord": (_DATA, "ElementRecord"),
+    "ExportFidelityReport": (_IO, "ExportFidelityReport"),
+    "ExportWarning": (_IO, "ExportWarning"),
     "GraphicalAbstractLayout": (_LAYOUT, "GraphicalAbstractLayout"),
     "HydrogenBond": (_CORE, "HydrogenBond"),
     "INTERNAL_UNITS": (_CORE, "INTERNAL_UNITS"),
     "InteractiveView": (_RENDER, "InteractiveView"),
+    "InterstitialCandidate": (_CORE, "InterstitialCandidate"),
     "IsosurfaceMesh": (_CORE, "IsosurfaceMesh"),
     "LayoutAuditReport": (_STYLE, "LayoutAuditReport"),
     "MatchemError": (_CORE, "MatchemError"),
@@ -500,14 +606,21 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "ParseError": (_CORE, "ParseError"),
     "Peak": (_CORE, "Peak"),
     "PhononBandStructure": (_CORE, "PhononBandStructure"),
+    "RelaxationReport": (_CORE, "RelaxationReport"),
     "SHADE_STYLES": (_STYLE, "SHADE_STYLES"),
     "ScatteringCoeffs": (_DATA, "ScatteringCoeffs"),
     "ScientificProvenance": (_CORE, "ScientificProvenance"),
     "ScrollCard": (_LAYOUT, "ScrollCard"),
+    "SessionDiffSummary": (_CORE, "SessionDiffSummary"),
+    "SlabTermination": (_CORE, "SlabTermination"),
+    "SpaceGroupInfo": (_DATA, "SpaceGroupInfo"),
     "Spectrum": (_CORE, "Spectrum"),
     "StrokeHierarchy": (_STYLE, "StrokeHierarchy"),
     "StructureError": (_CORE, "StructureError"),
+    "StructureSession": (_CORE, "StructureSession"),
+    "StructureValidationReport": (_CORE, "StructureValidationReport"),
     "StyleError": (_CORE, "StyleError"),
+    "SymmetryDataset": (_CORE, "SymmetryDataset"),
     "TalkSlideLayout": (_LAYOUT, "TalkSlideLayout"),
     "ThemePreset": (_STYLE, "ThemePreset"),
     "Trajectory": (_CORE, "Trajectory"),
@@ -516,16 +629,27 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "VolumetricGrid": (_CORE, "VolumetricGrid"),
     "WulffFacet": (_CORE, "WulffFacet"),
     "WulffShape": (_CORE, "WulffShape"),
+    "add_atom": (_CORE, "add_atom"),
+    "analyze_symmetry": (_CORE, "analyze_symmetry"),
     "animate_isosurface": (_PLOTS, "animate_isosurface"),
     "animate_orbit": (_PLOTS, "animate_orbit"),
     "animate_trajectory": (_PLOTS, "animate_trajectory"),
     "annotate_angle": (_RENDER, "annotate_angle"),
     "annotate_distance": (_RENDER, "annotate_distance"),
     "apply_background_grid": (_STYLE, "apply_background_grid"),
+    "apply_dislocation_field": (_CORE, "apply_dislocation_field"),
+    "apply_edit_operation": (_CORE, "apply_edit_operation"),
+    "apply_strain": (_CORE, "apply_strain"),
+    "assess_export_fidelity": (_IO, "assess_export_fidelity"),
     "atomic_form_factor": (_DATA, "atomic_form_factor"),
+    "atoms_from_dict": (_CORE, "atoms_from_dict"),
+    "atoms_to_dict": (_CORE, "atoms_to_dict"),
     "audit_figure_layout": (_STYLE, "audit_figure_layout"),
     "avoid_text_overlaps": (_STYLE, "avoid_text_overlaps"),
     "broaden_peaks": (_CORE, "broaden_peaks"),
+    "build_coherent_interface": (_CORE, "build_coherent_interface"),
+    "build_mirror_twin_boundary": (_CORE, "build_mirror_twin_boundary"),
+    "build_slab": (_CORE, "build_slab"),
     "clear_background_grid": (_STYLE, "clear_background_grid"),
     "compute_background_grid_coords": (
         _STYLE,
@@ -538,10 +662,16 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "convert_energy": (_CORE, "convert_energy"),
     "convert_pressure": (_CORE, "convert_pressure"),
     "convert_time": (_CORE, "convert_time"),
+    "create_antisite": (_CORE, "create_antisite"),
     "create_conference_poster": (_LAYOUT, "create_conference_poster"),
+    "create_defect_complex": (_CORE, "create_defect_complex"),
     "create_graphical_abstract": (_LAYOUT, "create_graphical_abstract"),
+    "create_interstitial": (_CORE, "create_interstitial"),
     "create_mechanism_comic": (_LAYOUT, "create_mechanism_comic"),
+    "create_stacking_fault": (_CORE, "create_stacking_fault"),
     "create_talk_slide": (_LAYOUT, "create_talk_slide"),
+    "create_vacancy": (_CORE, "create_vacancy"),
+    "dope_sublattice": (_CORE, "dope_sublattice"),
     "draw_callout": (_RENDER, "draw_callout"),
     "draw_crystal_axes": (_RENDER, "draw_crystal_axes"),
     "draw_curved_arrow": (_RENDER, "draw_curved_arrow"),
@@ -552,12 +682,15 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "draw_stick_scientist": (_LAYOUT, "draw_stick_scientist"),
     "draw_vector_arrow_2d": (_RENDER, "draw_vector_arrow_2d"),
     "ensure_readable_text_color": (_RENDER, "ensure_readable_text_color"),
+    "enumerate_slab_terminations": (_CORE, "enumerate_slab_terminations"),
     "export_interactive_html": (_RENDER, "export_interactive_html"),
     "extract_isosurface": (_CORE, "extract_isosurface"),
     "fetch_xkcd_script": (_STYLE, "fetch_xkcd_script"),
     "figure_visual_fingerprint": (_STYLE, "figure_visual_fingerprint"),
     "find_coordination_polyhedra": (_CORE, "find_coordination_polyhedra"),
+    "find_interstitial_sites": (_CORE, "find_interstitial_sites"),
     "find_periodic_neighbors": (_CORE, "find_periodic_neighbors"),
+    "find_primitive_cell": (_CORE, "find_primitive_cell"),
     "from_ase": (_IO, "from_ase"),
     "from_cclib": (_IO, "from_cclib"),
     "from_mdanalysis": (_IO, "from_mdanalysis"),
@@ -574,6 +707,7 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "get_jmol_color": (_DATA, "get_jmol_color"),
     "get_palette": (_STYLE, "get_palette"),
     "get_sample_path": (_DATA, "get_sample_path"),
+    "get_space_group_info": (_DATA, "get_space_group_info"),
     "get_vdw_radius": (_DATA, "get_vdw_radius"),
     "infer_bond_orders": (_CORE, "infer_bond_orders"),
     "infer_bonds": (_CORE, "infer_bonds"),
@@ -589,7 +723,9 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "load": (_IO, "load"),
     "load_sample": (_IO, "load_sample"),
     "load_trajectory": (_IO, "load_trajectory"),
+    "make_supercell": (_CORE, "make_supercell"),
     "muted_surface_color": (_RENDER, "muted_surface_color"),
+    "niggli_reduce": (_CORE, "niggli_reduce"),
     "plot_bands": (_PLOTS, "plot_bands"),
     "plot_bands_dos": (_PLOTS, "plot_bands_dos"),
     "plot_bar_comparison": (_PLOTS, "plot_bar_comparison"),
@@ -640,10 +776,13 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "read_cohpcar": (_NATIVE_LOBSTER, "read_cohpcar"),
     "read_phonopy_bands": (_NATIVE_PHONOPY, "read_phonopy_bands"),
     "read_procar": (_NATIVE_VASP, "read_procar"),
+    "realize_disordered_supercell": (_CORE, "realize_disordered_supercell"),
     "register_element_palette": (_STYLE, "register_element_palette"),
     "register_font": (_STYLE, "register_font"),
     "register_palette": (_STYLE, "register_palette"),
     "register_preset": (_STYLE, "register_preset"),
+    "relax_structure": (_CORE, "relax_structure"),
+    "remove_sites": (_CORE, "remove_sites"),
     "render_scroll_list": (_LAYOUT, "render_scroll_list"),
     "render_structure_2d": (_RENDER, "render_structure_2d"),
     "render_structure_3d": (_RENDER, "render_structure_3d"),
@@ -651,19 +790,30 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
     "resolve_ink": (_RENDER, "resolve_ink"),
     "save": (_IO, "save"),
     "save_figure": (_LAYOUT, "save_figure"),
+    "save_structure": (_IO, "save_structure"),
+    "set_cell": (_CORE, "set_cell"),
     "set_default_font": (_STYLE, "set_default_font"),
+    "set_positions": (_CORE, "set_positions"),
     "shade_between": (_STYLE, "shade_between"),
+    "space_group_operations": (_DATA, "space_group_operations"),
     "spacegroup_to_crystal_system": (
         _PLOTS,
         "spacegroup_to_crystal_system",
     ),
+    "standardize_cell": (_CORE, "standardize_cell"),
     "stroke_weights": (_STYLE, "stroke_weights"),
     "style_existing_axes": (_STYLE, "style_existing_axes"),
+    "substitute_sites": (_CORE, "substitute_sites"),
     "to_ase": (_IO, "to_ase"),
     "to_pymatgen": (_IO, "to_pymatgen"),
+    "transform_sites": (_CORE, "transform_sites"),
     "use_xkcd_script": (_STYLE, "use_xkcd_script"),
+    "validate_structure": (_CORE, "validate_structure"),
     "view_structure": (_RENDER, "view_structure"),
     "visual_similarity": (_STYLE, "visual_similarity"),
+    "write_cif": (_IO, "write_cif"),
+    "write_poscar": (_IO, "write_poscar"),
+    "write_xyz": (_IO, "write_xyz"),
     "xkcd_style": (_STYLE, "xkcd_style"),
 }
 

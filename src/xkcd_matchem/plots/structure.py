@@ -456,11 +456,21 @@ def _render_slab_side_view(
         color=ink,
     )
     x_pad = max(0.9, 0.14 * period_y)
-    y_pad_bot = max(1.0, 0.16 * height_c)
-    y_pad_top = max(2.2, 0.33 * height_c) if vacuum_callout else y_pad_bot
-    ax.set_xlim(-x_pad, period_y + x_pad)
-    ax.set_ylim(-y_pad_bot - 0.12 * height_c, height_c + y_pad_top)
+    y_pad_bot = max(1.35, 0.23 * height_c)
+    y_pad_top = (
+        max(2.2, 0.33 * height_c)
+        if vacuum_callout
+        else max(1.0, 0.16 * height_c)
+    )
+    x_lo, x_hi = -x_pad, period_y + x_pad
+    y_lo, y_hi = -y_pad_bot - 0.12 * height_c, height_c + y_pad_top
+    ax.ignore_existing_data_limits = True
+    ax.update_datalim([(x_lo, y_lo), (x_hi, y_hi)])
+    ax.margins(0.0)
+    ax.set_autoscalex_on(True)
+    ax.set_autoscaley_on(True)
     ax.set_aspect("equal", adjustable="datalim")
+    ax.autoscale_view()
     ax.set_axis_off()
 
 

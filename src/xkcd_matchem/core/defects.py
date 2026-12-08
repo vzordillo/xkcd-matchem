@@ -591,13 +591,14 @@ def find_interstitial_sites(
     results: list[InterstitialCandidate] = []
     for c_i in order:
         pt = cand_pts[int(c_i)]
+        min_sep = max(0.25, 0.42 * float(dists[int(c_i), 0]))
         if selected_pts:
             diffs = np.vstack(selected_pts) - pt[None, :]
             if atoms.is_periodic and atoms.cell is not None:
                 diffs = geometry.minimum_image_vector(
                     diffs, atoms.cell, atoms.pbc
                 )
-            if float(np.min(np.linalg.norm(diffs, axis=1))) < 0.25:
+            if float(np.min(np.linalg.norm(diffs, axis=1))) < min_sep:
                 continue
         selected_pts.append(pt)
         results.append(

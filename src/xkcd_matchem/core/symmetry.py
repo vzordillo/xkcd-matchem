@@ -36,7 +36,7 @@ class SymmetryDataset:
     """Crystallographic symmetry classification and site-equivalence orbits.
 
     Attributes:
-      crystal_system: Lowercase crystal system (``"triclinic"``..``"cubic"``).
+      crystal_system: Lowercase crystal system (``"triclinic"`` to ``"cubic"``).
       point_group: Crystallographic point-group Hermann-Mauguin symbol.
       centering: Lattice centering letter (``"P"``, ``"A"``, ``"B"``, ``"C"``,
         ``"I"``, ``"F"``, or ``"R"``).

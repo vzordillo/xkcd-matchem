@@ -46,7 +46,7 @@ class SpaceGroupInfo:
     Attributes:
       number: International Tables space-group number (``1..230``).
       hm_symbol: Canonical short Hermann-Mauguin symbol (e.g. ``"Fm-3m"``).
-      crystal_system: Lowercase crystal system (``"triclinic"``..``"cubic"``).
+      crystal_system: Lowercase crystal system (``"triclinic"`` to ``"cubic"``).
       point_group: Crystallographic point-group Hermann-Mauguin symbol.
       centering: Lattice centering letter (``"P"``, ``"A"``, ``"B"``, ``"C"``,
         ``"I"``, ``"F"``, or ``"R"``).

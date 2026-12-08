@@ -2,13 +2,13 @@
 
 A pretty figure built from silently misread coordinates is worse than a loud error. Whenever a file uses syntax outside a built-in parser's supported subset, `xkcd-matchem` raises a descriptive `ParseError` or `StructureError` and suggests using an optional adapter (**ASE**, **pymatgen**, or **cclib**) instead of guessing.
 
-All **29 native readers** below (plus native writers for `xyz` and `vasp` POSCAR via `xm.save()`) require only **NumPy, SciPy, and Matplotlib**.
+All **29 native readers** below — plus **3 full-fidelity native writers** (`cif` via `xm.write_cif`, VASP `POSCAR` with `Selective dynamics` via `xm.write_poscar`, and extended `xyz`/`extxyz` with per-atom `Properties=...` columns via `xm.write_xyz`, audited automatically via `xm.save_structure()` and `ExportFidelityReport`) — require only **NumPy, SciPy, and Matplotlib**.
 
 ## Molecules & Biomolecules
 
 | Format Key | Extensions / Filenames | Parsed Type | Supported Scope & Validation |
 | --- | --- | --- | --- |
-| `xyz` | `.xyz`, `.extxyz` | `AtomsData` / `Trajectory` | Reads extended comment metadata (`Lattice="..."`, `pbc="..."`, `energy=`, `time=`); `read_xyz_trajectory(..., time_unit=...)` converts `time` to `fs` when `time_unit` is given on call or in frame headers (`time_unit=ps`/`fs`) and records `metadata["time_unit"] = "unspecified"` otherwise; native writer supported (`xm.save`) |
+| `xyz` | `.xyz`, `.extxyz` | `AtomsData` / `Trajectory` | Reads & writes extended headers (`Lattice="..."`, `pbc="..."`, `energy=`, `time=`) and arbitrary `Properties=...` per-atom columns (`forces`, `vel`, `charge`, `magmom`, `occupancy`, `site_id`, `move_mask` ↔ `selective_dynamics`, `label`); `read_xyz_trajectory(..., time_unit=...)` converts `time` to `fs` when `time_unit` is given and records `metadata["time_unit"] = "unspecified"` otherwise; native writer supported (`xm.write_xyz`, `xm.save_structure`) |
 | `pdb` | `.pdb`, `.ent` | `AtomsData` / `Trajectory` | Multi-`MODEL` frames, disambiguated metal elements (`FE  ` vs ` CA `), and explicit `CONECT` bond topology with inferred bond orders |
 | `sdf` | `.sdf`, `.mol` | `AtomsData` | MDL V2000 atom and bond tables with formal/aromatic bond orders and stereobond flags (`wedge`/`dash`/`wavy`) |
 | `mol2` | `.mol2` | `AtomsData` | Tripos `ATOM` and `BOND` blocks including formal/aromatic bond orders and partial atomic charges |
@@ -17,7 +17,7 @@ All **29 native readers** below (plus native writers for `xyz` and `vasp` POSCAR
 
 | Format Key | Extensions / Filenames | Parsed Type | Supported Scope & Validation |
 | --- | --- | --- | --- |
-| `vasp` | `.poscar`, `.contcar`, `.vasp`, `POSCAR`, `CONTCAR` | `AtomsData` | Applies scalar, 3-component `sx sy sz`, or negative-volume factors to lattice vectors and coordinates; validates VASP 4/5 element headers; native Direct POSCAR writer supported (`xm.save`) |
+| `vasp` | `.poscar`, `.contcar`, `.vasp`, `POSCAR`, `CONTCAR` | `AtomsData` | Applies scalar, 3-component `sx sy sz`, or negative-volume factors; validates VASP 4/5 element headers; reads & writes `Selective dynamics` `T`/`F` flags (`AtomsData.selective_dynamics`); native VASP 5 Direct writer (`xm.write_poscar`, `xm.save_structure`) returns `ExportFidelityReport` with species-grouping `site_permutation` |
 | `xdatcar` | `.xdatcar`, `XDATCAR` | `Trajectory` | Multi-step Direct, Cartesian (`Cartesian`/`Kartesian`), and variable-cell NPT trajectories |
 | `doscar` | `.doscar`, `DOSCAR` | `DensityOfStates` | Extracts Fermi level $E_F$ and spin-polarized or unpolarized total DOS (handles fixed-width touching floats) |
 | `eigenval` | `.eigenval`, `EIGENVAL` | `BandStructure` | Accepts optional `cell=` via `xm.io.native.vasp.read_eigenval(..., cell=...)` so reciprocal $k$-distances are weighted properly via $B = 2\pi(A^{-1})^\top$ |
@@ -25,7 +25,7 @@ All **29 native readers** below (plus native writers for `xyz` and `vasp` POSCAR
 | `lobster_cohp` | `.lobster`, `.cohp`, `.coop`, `COHPCAR.lobster`, `COOPCAR.lobster`, `COHPCAR`, `COOPCAR` | `CohpData` | Parses LOBSTER projected `-pCOHP`/`-pCOOP` and integrated `-ICOHP` chemical-bonding curves (spin-unpolarized and spin-polarized; also detected by content header) |
 | `phonopy_bands` | `band.yaml`, `phonopy_bands.yaml`, `.band.yaml` (or YAML with `nqpoint:` + `phonon:` signature) | `PhononBandStructure` | Zero-dependency Phonopy YAML reader extracting `distance`, high-symmetry `q`-point labels, and phonon branch frequencies in THz |
 | `chgcar` | `.chgcar`, `.locpot`, `CHGCAR`, `LOCPOT`, `AECCAR0`, `AECCAR2` | `VolumetricGrid` | Applies VASP scaling in Cartesian atom mode, reconstructs the 3D FFT grid, and normalizes `CHGCAR`/`AECCAR*` by cell volume (`e/A^3`) while keeping `LOCPOT` unscaled (`eV`) |
-| `cif` | `.cif` | `AtomsData` | Multi-block (`xm.io.native.cif.read_cif(..., block=...)`, `xm.read_cif_all`) and explicit or implicit 61-group ITA symmetry expansion with Origin Choice 1/2 handling for `Fd-3m` (#227) and `_atom_site_occupancy` |
+| `cif` | `.cif` | `AtomsData` | Multi-block (`xm.io.native.cif.read_cif(..., block=...)`, `xm.read_cif_all`), explicit `_symmetry_equiv_pos_as_xyz`, and implicit symmetry expansion across **all 230 ITA space groups** (Origin Choices 1 & 2) using nonorthogonal LLL minimum-image deduplication; merges co-occupied disordered sites onto single coordinates via `AtomsData.site_species` (zero $d=0\text{ \AA}$ overlap); lossless native writer (`xm.write_cif`, `xm.save_structure`) |
 | `qe_in` | `.pwi`, `.in` | `AtomsData` | Requires explicit `CELL_PARAMETERS` when `ibrav != 0`, and explicit `celldm(1)` or `A` when `alat` units are requested |
 | `qe_out` | `.pwo`, QE `.out` (content-detected) | `AtomsData` | Extracts final geometry, cell, total energy, and Fermi level |
 | `qe_bands` | `bands.dat` / `&plot` + `nbnd` | `BandStructure` | Parses `bands.x` $k$-path coordinates and Kohn-Sham eigenvalues |
@@ -67,7 +67,7 @@ To protect interactive sessions and automated pipelines from malformed or advers
 ### Explicit Format Subset Boundaries
 
 - **LAMMPS `.lammpstrj` & `.data`:** `.lammpstrj` streams line-by-line under `XM_MAX_FILE_BYTES`, `XM_MAX_ATOMS`, and `XM_MAX_FRAMES`, supporting orthogonal and triclinic `BOX BOUNDS xy xz yz`, wrapped coordinates (`x/y/z`, `xs/ys/zs`) with optional `ix/iy/iz` periodic image flags (reconstructed losslessly into `metadata["unwrapped_positions"]`), and direct unwrapped `xu/yu/zu` coordinates (`metadata["coords_unwrapped"] = True`). Raw integer step counters are stored in `metadata["timesteps"]` with `times=None` unless `timestep_size=` (and optional `time_unit=`, default `"fs"`) is passed to `read_lammpstrj()` to convert step counts into physical `fs`. `.data` enforces `XM_MAX_FILE_BYTES` and `XM_MAX_ATOMS` across header and `Atoms` tables and supports `atomic`, `charge`, `bond`, `angle`, `molecular`, and `full` styles; ambiguous unstyled tables raise `ParseError`.
-- **CIF:** Supports 61 built-in ITA space groups (including Origin Choice 1/2 for `Fd-3m` #227) and explicit `_symmetry_equiv_pos_as_xyz` loops; for modulated, magnetic, or non-standard CIFs, use `xm.io.read_via_ase()` or `pymatgen`.
+- **CIF & Disordered Occupancies:** Supports **all 230 built-in ITA space groups** (including Origin Choices 1 and 2 across all 24 two-origin centrosymmetric groups) and explicit `_symmetry_equiv_pos_as_xyz` loops with LLL minimum-image deduplication. Co-occupied substitutional sites sharing a coordinate (`d < 0.01 Å`, e.g., `Fe0.5Mn0.5`) are merged onto a single crystallographic site with `AtomsData.site_species` (raising `ParseError` if total occupancy exceeds `1.0`) and round-trip losslessly through `xm.write_cif()`. Exporting unresolved partial occupancies or `mode="schematic"` defect models to strict ordered formats (`POSCAR`, `XYZ`, `extXYZ`) raises `StructureError` unless `realize_disordered_supercell()` is run first or `allow_disorder=True` is passed to `xm.save_structure()`. For incommensurately modulated or magnetic CIFs (`mcif`), use `xm.io.read_via_ase()` or `pymatgen`.
 - **Quantum ESPRESSO `pw.in`:** Requires explicit `CELL_PARAMETERS` when `ibrav != 0`, and explicit `celldm(1)` or `A` whenever `alat` units are used.
 - **Offline Interactive 3D Studio HTML:** `export_interactive_html()` escapes `<`, `>`, `&`, `\u2028`, and `\u2029` inside embedded JSON payloads and HTML-escapes document titles so untrusted filenames or titles can never break out of `<script>` tags.
 

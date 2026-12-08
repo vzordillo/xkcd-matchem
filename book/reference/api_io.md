@@ -15,3 +15,21 @@ Zero-dependency loader, trajectory reader, writer, format registry, and optional
 .. automodule:: xkcd_matchem.io.registry
    :members:
 ```
+
+
+## Export Fidelity Diagnostics & Structure Saving (`io.fidelity`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.io.fidelity
+   :members:
+```
+
+## Optional ASE & Pymatgen Ecosystem Bridges (`io.adapters`)
+
+```{eval-rst}
+.. automodule:: xkcd_matchem.io.adapters.ase_adapter
+   :members:
+
+.. automodule:: xkcd_matchem.io.adapters.pymatgen_adapter
+   :members:
+```

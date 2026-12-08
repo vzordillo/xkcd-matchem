@@ -147,6 +147,16 @@ dt.sig.sig-object {
   border-radius: 6px;
 }
 
+dl.py dt.sig span.pre,
+dt.sig.sig-object span.pre,
+dt.sig .sig-prename,
+dt.sig .sig-name,
+dt.sig .sig-param {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 dl.py dd {
   margin-left: clamp(0.45rem, 2.2vw, 1.5rem);
 }

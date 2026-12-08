@@ -617,16 +617,11 @@ def test_builders_edge_cases_and_lineage_compatibility() -> None:
         b=2.5,
         c=6.0,
         gamma=120.0,
-    )
-    for attr_k, attr_v in (
-        ("site_ids", np.array([10, 20], dtype=np.int64)),
-        (
-            "selective_dynamics",
-            np.array([[True, True, False], [False, False, True]], dtype=bool),
+        site_ids=np.array([10, 20], dtype=np.int64),
+        selective_dynamics=np.array(
+            [[True, True, False], [False, False, True]], dtype=bool
         ),
-        ("has_partial_occupancy", False),
-    ):
-        setattr(hex_ch, attr_k, attr_v)
+    )
     assert builders.get_site_ids(hex_ch).tolist() == [10, 20]
     assert builders.get_selective_dynamics(hex_ch) is not None
     assert builders.has_partial_occupancy(hex_ch) is False
