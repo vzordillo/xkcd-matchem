@@ -20,17 +20,25 @@ import dataclasses
 import math
 import pathlib
 import textwrap
+from typing import Any
 
 from matplotlib import axes as maxes
 from matplotlib import figure
 from matplotlib import patches
 from matplotlib import pyplot as plt
+import numpy as np
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.core import geometry
+from xkcd_matchem.core import structure
+from xkcd_matchem.io import loader
 from xkcd_matchem.layout import canvas
 from xkcd_matchem.layout import comic
 from xkcd_matchem.layout import export
+from xkcd_matchem.render import _structure3d_draw as s3d
+from xkcd_matchem.render import _structure3d_geometry as s3g
 from xkcd_matchem.render import primitives
+from xkcd_matchem.render import structure2d
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
 
@@ -579,27 +587,28 @@ def create_talk_slide(
 
         presenter_ax: maxes.Axes | None = None
         if has_presenter:
-            presenter_ax = fig.add_axes((0.72, 0.015, 0.265, 0.220))
+            presenter_ax = fig.add_axes((0.72, 0.015, 0.265, 0.225))
             presenter_ax.set_xlim(0.0, 1.0)
             presenter_ax.set_ylim(0.0, 1.0)
             presenter_ax.set_axis_off()
             presenter_ax.patch.set_visible(False)
             wrapped = (
-                "\n".join(textwrap.wrap(speech, width=22))
+                "\n".join(textwrap.wrap(speech, width=20))
                 if speech and "\n" not in speech
                 else speech
             )
             comic.draw_stick_scientist(
                 presenter_ax,
-                xy=(0.85, 0.04),
-                scale=0.52,
+                xy=(0.74, 0.04),
+                scale=0.46,
                 pose="point",
                 character=character or "cueball",
                 facing="left",
                 prop="pointer",
                 speech=wrapped,
-                speech_offset=(-0.44, 0.14),
+                speech_offset=(-0.10, 0.14),
                 color=preset_obj.ink_color,
+                preset=preset,
             )
 
     return TalkSlideLayout(
@@ -917,9 +926,177 @@ def create_conference_poster(
     )
 
 
+def _inset_box_aspect(ax: maxes.Axes) -> float:
+    """Computes physical ``width / height`` ratio of an inset ``Axes``."""
+    fig = ax.get_figure()
+    pos = ax.get_position()
+    if fig is not None and hasattr(fig, "get_size_inches"):
+        fw, fh = fig.get_size_inches()
+        w_in = max(float(pos.width) * float(fw), 1e-4)
+        h_in = max(float(pos.height) * float(fh), 1e-4)
+        return w_in / h_in
+    return max(float(pos.width), 1e-4) / max(float(pos.height), 1e-4)
+
+
+def _unify_structure_inset_extents(
+    insets: Sequence[maxes.Axes],
+) -> tuple[float, float] | None:
+    """Locks all rendered structure insets to one 1:1 physical-Å span."""
+    active: list[maxes.Axes] = [
+        ax
+        for ax in insets
+        if not ax.axison
+        and (bool(ax.patches) or bool(ax.lines) or bool(ax.collections))
+    ]
+    if not active:
+        return None
+    aspect = _inset_box_aspect(active[0])
+    centers: list[tuple[float, float]] = []
+    max_hx = 0.5
+    max_hy = 0.5
+    for ax in active:
+        x0, x1 = (float(v) for v in ax.get_xlim())
+        y0, y1 = (float(v) for v in ax.get_ylim())
+        centers.append((0.5 * (x0 + x1), 0.5 * (y0 + y1)))
+        max_hx = max(max_hx, 0.5 * abs(x1 - x0))
+        max_hy = max(max_hy, 0.5 * abs(y1 - y0))
+    half_y = max(max_hy, max_hx / max(aspect, 1e-4))
+    half_x = half_y * aspect
+    for ax, (cx, cy) in zip(active, centers, strict=True):
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlim(cx - half_x, cx + half_x)
+        ax.set_ylim(cy - half_y, cy + half_y)
+    return (2.0 * half_x, 2.0 * half_y)
+
+
+def _coerce_mechanism_atoms(item: Any) -> structure.AtomsData:
+    """Coerces a path, sample key, or ``AtomsData`` into ``AtomsData``."""
+    if isinstance(item, structure.AtomsData):
+        return item
+    loaded = loader.load(item)
+    if not isinstance(loaded, structure.AtomsData):
+        raise exceptions.StyleError(
+            f"Mechanism structure {item!r} did not resolve to AtomsData."
+        )
+    return loaded
+
+
+def _prepare_single_step_scene(
+    ax: maxes.Axes,
+    at: structure.AtomsData,
+    cam: geometry.Camera,
+    piv: np.ndarray,
+    shared_span: float,
+    pad: float,
+) -> tuple[s3g.SceneGeometry3D, float, float]:
+    """Builds unscaled 3D projection geometry and half-spans for one step."""
+    bg_col, _ = s3g.resolve_axes_bg_ink(ax)
+    cfg = s3g.parse_cell_and_axes(
+        False, False, False, False, bg_color=bg_col
+    )
+    xy, depth = geometry.project_points(
+        at.positions, cam, center=piv, span=shared_span
+    )
+    radii = [
+        s3g.atom_visual_radius(sym, "ball_and_stick", 1.0)
+        for sym in at.symbols
+    ]
+    colors = [
+        palettes.get_element_color(sym, scheme="xkcd") for sym in at.symbols
+    ]
+    margin = max(radii, default=0.4) + float(pad)
+    hx = 0.5 * float(np.max(xy[:, 0]) - np.min(xy[:, 0])) + margin
+    hy = 0.5 * float(np.max(xy[:, 1]) - np.min(xy[:, 1])) + margin
+    scene = s3g.SceneGeometry3D(
+        pivot=piv,
+        proj_span=shared_span,
+        xy=xy,
+        depth=depth,
+        all_pts=xy,
+        colors=colors,
+        radii=radii,
+        margin=margin,
+        cell_cfg=cfg,
+        bond_w=2.4,
+        bond_off=0.10,
+        atom_lw=1.6,
+        cell_lw=1.4,
+    )
+    return scene, hx, hy
+
+
+def _render_unified_3d_steps(
+    indexed_atoms: Sequence[tuple[int, structure.AtomsData]],
+    insets: Sequence[maxes.Axes],
+    camera: geometry.Camera | str | None,
+    pad: float,
+) -> None:
+    """Renders 3D step molecules at a single unified Angstrom & stroke scale."""
+    cam = (
+        geometry.Camera(azimuth=-115.0, elevation=20.0, perspective=0.0)
+        if camera is None
+        else geometry.resolve_camera(camera)
+    )
+    pivots = [np.mean(at.positions, axis=0) for _, at in indexed_atoms]
+    shared_span = max(
+        geometry.scene_projection_span(at.positions, cam, center=piv)
+        for (_, at), piv in zip(indexed_atoms, pivots, strict=True)
+    )
+    raw_scenes: list[tuple[int, structure.AtomsData, s3g.SceneGeometry3D]] = []
+    max_hx, max_hy = 0.5, 0.5
+    for (idx, at), piv in zip(indexed_atoms, pivots, strict=True):
+        sc, hx, hy = _prepare_single_step_scene(
+            insets[idx], at, cam, piv, shared_span, pad
+        )
+        max_hx, max_hy = max(max_hx, hx), max(max_hy, hy)
+        raw_scenes.append((idx, at, sc))
+
+    ref_ax = insets[indexed_atoms[0][0]]
+    aspect = _inset_box_aspect(ref_ax)
+    half_y = max(max_hy, max_hx / max(aspect, 1e-4))
+    half_x = half_y * aspect
+    pt_per_a = s3g.estimate_pt_per_angstrom(
+        ref_ax,
+        np.array([[-half_x, -half_y], [half_x, half_y]], dtype=np.float64),
+        0.0,
+    )
+    bw = float(np.clip(0.26 * pt_per_a, 1.8, 5.2))
+    bo = float(
+        np.clip(
+            0.72 * (bw * 0.5 + max(1.4, 0.27 * bw)) / max(pt_per_a, 1.0),
+            0.08,
+            0.135,
+        )
+    )
+    opts = s3g.RenderOptions3D(
+        style="ball_and_stick",
+        palette="xkcd",
+        show_labels=False,
+        show_bonds=True,
+        bond_scale=1.20,
+        vector_scale=1.0,
+        vector_color="#D55E00",
+    )
+    for idx, at, sc in raw_scenes:
+        uni_sc = dataclasses.replace(
+            sc,
+            bond_w=bw,
+            bond_off=bo,
+            atom_lw=float(np.clip(0.11 * pt_per_a, 1.3, 2.2)),
+        )
+        s3d.render_prepared_3d(
+            insets[idx], at, cam, uni_sc, opts, None, None, None
+        )
+        cx = 0.5 * float(np.min(sc.xy[:, 0]) + np.max(sc.xy[:, 0]))
+        cy = 0.5 * float(np.min(sc.xy[:, 1]) + np.max(sc.xy[:, 1]))
+        insets[idx].set_aspect("equal", adjustable="box")
+        insets[idx].set_xlim(cx - half_x, cx + half_x)
+        insets[idx].set_ylim(cy - half_y, cy + half_y)
+
+
 @dataclasses.dataclass(frozen=True)
 class MechanismComicLayout:
-    """Turnkey N-panel research comic strip with pre-positioned plot insets.
+    """Turnkey N-panel research comic strip with unified-scale plot insets.
 
     Attributes:
       strip: Underlying ``ComicStrip`` object.
@@ -928,6 +1105,8 @@ class MechanismComicLayout:
         speech leader).
       inset_axes: Pre-positioned upper-right plot ``Axes`` inside each panel.
       preset: Visual theme preset applied to the comic strip.
+      unified_angstrom_span: Optional ``(width_a, height_a)`` unified physical
+        Angstrom viewport applied across structure panels.
     """
 
     strip: comic.ComicStrip
@@ -935,6 +1114,11 @@ class MechanismComicLayout:
     panel_axes: list[maxes.Axes]
     inset_axes: list[maxes.Axes]
     preset: str | theme.ThemePreset = "classic"
+    unified_angstrom_span: tuple[float, float] | None = None
+
+    def unify_structure_scales(self) -> tuple[float, float] | None:
+        """Unifies physical Angstrom limits across structure panels."""
+        return _unify_structure_inset_extents(self.inset_axes)
 
     def save(
         self,
@@ -942,7 +1126,68 @@ class MechanismComicLayout:
         dpi: int = 200,
     ) -> pathlib.Path:
         """Exports the mechanism comic strip to PNG, SVG, or PDF."""
+        self.unify_structure_scales()
         return self.strip.save(path, dpi=dpi)
+
+
+def _populate_mechanism_panels(
+    strip: comic.ComicStrip,
+    *,
+    preset: str,
+    characters: Sequence[str],
+    poses: Sequence[str],
+    speeches: Sequence[str | None],
+) -> list[maxes.Axes]:
+    """Creates styled upper-right insets and stick scientists per panel."""
+    insets: list[maxes.Axes] = []
+    for idx, p_ax in enumerate(strip.axes):
+        inset = p_ax.inset_axes((0.41, 0.23, 0.55, 0.69))
+        theme.style_existing_axes(inset, preset=preset)
+        inset.tick_params(labelsize=7.8)
+        inset.xaxis.label.set_fontsize(8.2)
+        inset.yaxis.label.set_fontsize(8.2)
+        inset.title.set_fontsize(9.2)
+        insets.append(inset)
+
+        pose_k = poses[idx % len(poses)]
+        raw_sp = speeches[idx] if idx < len(speeches) else None
+        sp_txt = (
+            "\n".join(textwrap.wrap(raw_sp, width=13))
+            if raw_sp and "\n" not in raw_sp
+            else raw_sp
+        )
+        strip.add_stick_scientist(
+            idx,
+            xy=(0.14, 0.05),
+            scale=0.28,
+            pose=pose_k,
+            character=characters[idx % len(characters)],
+            facing="right",
+            prop="pointer" if pose_k.strip().lower() == "point" else None,
+            speech=sp_txt,
+            speech_offset=None,
+        )
+    return insets
+
+
+def _attach_inset_unifier(
+    fig: figure.Figure,
+    insets: Sequence[maxes.Axes],
+) -> None:
+    """Connects a non-reentrant ``draw_event`` hook unifying inset scales."""
+    sync_guard = [False]
+
+    def _on_draw(_event: Any) -> None:
+        if sync_guard[0]:
+            return
+        sync_guard[0] = True
+        try:
+            _unify_structure_inset_extents(insets)
+        finally:
+            sync_guard[0] = False
+
+    if fig.canvas is not None:
+        fig.canvas.mpl_connect("draw_event", _on_draw)
 
 
 def create_mechanism_comic(
@@ -961,24 +1206,17 @@ def create_mechanism_comic(
     title: str | None = None,
     preset: str = "classic",
     figsize: tuple[float, float] = (13.5, 4.4),
+    *,
+    structures: Sequence[Any | None] | None = None,
+    camera: geometry.Camera | str | None = None,
+    structure_mode: str = "3d",
+    pad: float = 0.85,
 ) -> MechanismComicLayout:
     """Creates a turnkey N-panel research comic with stick scientists & insets.
 
-    Args:
-      captions: Panel header captions defining the number of comic panels.
-      speeches: Speech commentary strings per panel (``None`` omits bubble).
-      characters: Sequence of stick-scientist cast keys cycled across panels.
-      poses: Sequence of stick-scientist poses cycled across panels.
-      title: Optional centered super-title above the comic strip.
-      preset: Visual theme preset (default ``"classic"``).
-      figsize: Overall ``(width_in, height_in)`` figure dimensions.
-
-    Returns:
-      Configured ``MechanismComicLayout`` with ``panel_axes`` and
-      ``inset_axes`` ready for reaction/structure plots.
-
-    Raises:
-      StyleError: If ``captions``, ``characters``, or ``poses`` is empty.
+    When ``structures`` is provided (or when structures are rendered into
+    ``inset_axes``), computes a single unified physical Angstrom bounding span
+    so every panel renders molecules at 1:1 identical physical scale (Pillar 4).
     """
     if not captions:
         raise exceptions.StyleError(
@@ -988,58 +1226,55 @@ def create_mechanism_comic(
         raise exceptions.StyleError(
             "Mechanism comic requires non-empty characters and poses."
         )
+    mode_key = structure_mode.strip().lower()
+    if mode_key not in ("3d", "2d"):
+        raise exceptions.StyleError(
+            f"Unsupported structure_mode {structure_mode!r}. Use '3d' or '2d'."
+        )
 
-    n_panels = len(captions)
-    cols = min(3, n_panels)
-    rows = int(math.ceil(n_panels / cols))
-    panel_size = (float(figsize[0]) / cols, float(figsize[1]) / rows)
-    panel_specs = [comic.ComicPanel(title=cap) for cap in captions]
+    cols = min(3, len(captions))
+    rows = int(math.ceil(len(captions) / cols))
     strip = comic.plot_comic_strip(
-        panel_specs,
+        [comic.ComicPanel(title=cap) for cap in captions],
         ncols=cols,
-        panel_size=panel_size,
+        panel_size=(float(figsize[0]) / cols, float(figsize[1]) / rows),
         preset=preset,
         title=title,
     )
     if title:
         strip.figure.subplots_adjust(top=0.81 if rows == 1 else 0.85)
 
-    insets: list[maxes.Axes] = []
+    uni_span: tuple[float, float] | None = None
     with theme.xkcd_style(preset=preset):
-        for idx, p_ax in enumerate(strip.axes):
-            inset = p_ax.inset_axes((0.42, 0.25, 0.54, 0.67))
-            theme.style_existing_axes(inset, preset=preset)
-            inset.tick_params(labelsize=7.8)
-            inset.xaxis.label.set_fontsize(8.2)
-            inset.yaxis.label.set_fontsize(8.2)
-            inset.title.set_fontsize(9.2)
-            insets.append(inset)
+        insets = _populate_mechanism_panels(
+            strip,
+            preset=preset,
+            characters=characters,
+            poses=poses,
+            speeches=speeches,
+        )
+        if structures is not None:
+            indexed = [
+                (idx, _coerce_mechanism_atoms(item))
+                for idx, item in enumerate(structures)
+                if idx < len(insets) and item is not None
+            ]
+            if indexed:
+                if mode_key == "2d":
+                    for idx, at in indexed:
+                        structure2d.render_structure_2d(
+                            at, ax=insets[idx], pad=pad
+                        )
+                else:
+                    _render_unified_3d_steps(indexed, insets, camera, pad)
+                uni_span = _unify_structure_inset_extents(insets)
 
-            char_k = characters[idx % len(characters)]
-            pose_k = poses[idx % len(poses)]
-            raw_sp = speeches[idx] if idx < len(speeches) else None
-            sp_txt = (
-                "\n".join(textwrap.wrap(raw_sp, width=12))
-                if raw_sp and "\n" not in raw_sp
-                else raw_sp
-            )
-            prop_k = "pointer" if pose_k.strip().lower() == "point" else None
-            strip.add_stick_scientist(
-                idx,
-                xy=(0.135, 0.05),
-                scale=0.28,
-                pose=pose_k,
-                character=char_k,
-                facing="right",
-                prop=prop_k,
-                speech=sp_txt,
-                speech_offset=(0.01, 0.24),
-            )
-
+    _attach_inset_unifier(strip.figure, insets)
     return MechanismComicLayout(
         strip=strip,
         figure=strip.figure,
         panel_axes=list(strip.axes),
         inset_axes=insets,
         preset=preset,
+        unified_angstrom_span=uni_span,
     )

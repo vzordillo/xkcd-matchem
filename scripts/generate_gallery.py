@@ -18,6 +18,8 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 import dataclasses
+import importlib
+import inspect
 import io
 import pathlib
 
@@ -1219,8 +1221,10 @@ def _make_icons_and_graphs_gallery(out_dir: pathlib.Path) -> None:
         ax_graph = fig.add_subplot(sub_top[0, 1])
         ax_net = fig.add_subplot(gs[1, 1])
 
+        all_elems = ("H", "Li", "C", "O", "Si", "Ti", "Fe", "Au")
+        n_elem = max(6, 24 - len(xm.list_icons()))
         xm.plot_icon_sheet(
-            elements_to_show=("H", "Li", "C", "O", "Si", "Ti", "Fe", "Au"),
+            elements_to_show=all_elems[:n_elem],
             ncols=6,
             ax=ax_icons,
             title="xkcd MatChem Icons & Element Badges",
@@ -1481,8 +1485,224 @@ def _make_brillouin_cohp_volcano_gallery(out_dir: pathlib.Path) -> None:
         plt.close(fig)
 
 
+def _make_fallback_character_atlas(out_path: pathlib.Path) -> pathlib.Path:
+    """Renders a 4-section Character, Pose, Expression & Prop Atlas PNG."""
+    chars = (
+        ("cueball", "stand", None, "cueball"),
+        ("ponytail", "stand", None, "ponytail"),
+        ("megan", "stand", None, "megan"),
+        ("beret", "stand", None, "beret"),
+        ("goggles", "stand", None, "goggles"),
+        ("researcher", "hold_one", "clipboard", "researcher"),
+        ("professor", "present", "pointer", "professor"),
+        ("grad_student", "hold_one", "coffee_mug", "grad_student"),
+        ("lab_scientist", "hold_one", "flask", "lab_scientist"),
+        ("computationalist", "computer", "laptop", "computationalist"),
+        ("engineer", "hold_one", "clipboard", "engineer"),
+        ("technician", "operate_lab", "pipette", "technician"),
+        ("reviewer", "read", "paper", "reviewer"),
+        ("presenter", "point", "laser_pointer", "presenter"),
+        ("audience_member", "think", None, "audience_member"),
+        ("spectroscopist", "inspect", "sample_vial", "spectroscopist"),
+        ("safety_lead", "hold_one", "beaker", "safety_lead"),
+    )
+    poses = (
+        "stand",
+        "walk",
+        "run",
+        "sit",
+        "think",
+        "explain",
+        "point",
+        "present",
+        "operate_lab",
+        "shrug",
+        "cheer",
+        "facepalm",
+    )
+    exprs = (
+        "neutral",
+        "curious",
+        "confused",
+        "excited",
+        "skeptical",
+        "surprised",
+        "worried",
+        "exhausted",
+        "frustrated",
+        "eureka",
+    )
+    props = (
+        ("pointer", "point"),
+        ("flask", "hold_one"),
+        ("beaker", "hold_one"),
+        ("pipette", "operate_lab"),
+        ("clipboard", "hold_one"),
+        ("laptop", "computer"),
+        ("coffee_mug", "hold_one"),
+        ("molecular_model", "hold_one"),
+        ("crystal_sample", "hold_one"),
+        ("magnifying_glass", "inspect"),
+    )
+    with xm.xkcd_style("classic"):
+        fig = plt.figure(figsize=(16.2, 11.4), dpi=170)
+        fig.patch.set_facecolor(xm.style.PAPER)
+        gs = fig.add_gridspec(
+            3, 2, height_ratios=[1.48, 0.92, 0.96], hspace=0.30, wspace=0.12
+        )
+        ax_c = fig.add_subplot(gs[0, :])
+        ax_p = fig.add_subplot(gs[1, :])
+        ax_e = fig.add_subplot(gs[2, 0])
+        ax_r = fig.add_subplot(gs[2, 1])
+        for ax, heading in (
+            (
+                ax_c,
+                "A. Scientific Role & Classic Homage Character Archetypes",
+            ),
+            (
+                ax_p,
+                "B. 2D Forward-Kinematic Poses (Untangled Chin-Level Think)",
+            ),
+            (ax_e, "C. Minimalist Expressions & Exterior Emotes"),
+            (ax_r, "D. +28° Grip-Angled Laboratory & Compute Props"),
+        ):
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+            ax.set_axis_off()
+            ax.set_title(heading, fontsize=12.0, pad=5.0)
+
+        for idx, (ck, pk, prk, lbl) in enumerate(chars):
+            row, col = divmod(idx, 9)
+            xc = 0.058 + col * 0.1105
+            yb = 0.60 if row == 0 else 0.10
+            xm.draw_stick_scientist(
+                ax_c,
+                xy=(xc, yb),
+                scale=0.30,
+                character=ck,
+                pose=pk,
+                prop=prk,
+            )
+            ax_c.text(
+                xc,
+                yb - 0.030,
+                lbl,
+                ha="center",
+                va="top",
+                fontsize=8.2,
+                color=xm.style.INK,
+            )
+
+        for idx, pk in enumerate(poses):
+            xc = 0.046 + idx * 0.0825
+            xm.draw_stick_scientist(
+                ax_p,
+                xy=(xc, 0.22),
+                scale=0.52,
+                character="ponytail" if idx % 2 else "researcher",
+                pose=pk,
+                prop="pointer" if pk == "point" else None,
+            )
+            ax_p.text(
+                xc,
+                0.15,
+                pk,
+                ha="center",
+                va="top",
+                fontsize=8.2,
+                color=xm.style.INK,
+            )
+
+        for idx, ek in enumerate(exprs):
+            row, col = divmod(idx, 5)
+            xc = 0.10 + col * 0.20
+            yb = 0.60 if row == 0 else 0.10
+            xm.draw_stick_scientist(
+                ax_e,
+                xy=(xc, yb),
+                scale=0.30,
+                character="ponytail" if row else "cueball",
+                pose="cheer" if ek in ("eureka", "excited") else "stand",
+                expression=ek,
+            )
+            ax_e.text(
+                xc,
+                yb - 0.030,
+                ek,
+                ha="center",
+                va="top",
+                fontsize=8.2,
+                color=xm.style.INK,
+            )
+
+        for idx, (prk, pk) in enumerate(props):
+            row, col = divmod(idx, 5)
+            xc = 0.10 + col * 0.20
+            yb = 0.60 if row == 0 else 0.10
+            xm.draw_stick_scientist(
+                ax_r,
+                xy=(xc, yb),
+                scale=0.30,
+                character="lab_scientist" if row == 0 else "researcher",
+                pose=pk,
+                prop=prk,
+            )
+            ax_r.text(
+                xc,
+                yb - 0.030,
+                prk,
+                ha="center",
+                va="top",
+                fontsize=7.9,
+                color=xm.style.INK,
+            )
+
+        fig.suptitle(
+            "xkcd-matchem Character, Pose, Expression & Scientific Prop Atlas",
+            fontsize=15.5,
+            y=0.98,
+        )
+        fig.subplots_adjust(
+            left=0.025, right=0.975, top=0.925, bottom=0.035
+        )
+        xm.save_figure(fig, out_path, dpi=170)
+        plt.close(fig)
+    return out_path
+
+
+def generate_character_atlas(
+    out_dir: pathlib.Path = _OUT_DIR,
+) -> pathlib.Path:
+    """Generates ``character_atlas.png`` via ``character_rig`` or fallback."""
+    out_path = pathlib.Path(out_dir) / "character_atlas.png"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    plot_fn = getattr(xm, "plot_character_atlas", None)
+    if plot_fn is None:
+        try:
+            rig_mod = importlib.import_module(
+                "xkcd_matchem.render.character_rig"
+            )
+            plot_fn = getattr(rig_mod, "plot_character_atlas", None)
+        except ImportError:
+            plot_fn = None
+    if callable(plot_fn):
+        sig = inspect.signature(plot_fn)
+        kwargs = {"preset": "classic"} if "preset" in sig.parameters else {}
+        with xm.xkcd_style("classic"):
+            res = plot_fn(**kwargs)
+            fig = (
+                res[0]
+                if isinstance(res, tuple)
+                else (res.figure if hasattr(res, "figure") else res)
+            )
+            xm.save_figure(fig, out_path, dpi=170)
+            plt.close(fig)
+        return out_path
+    return _make_fallback_character_atlas(out_path)
+
+
 def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
-    """Generates xkcd.com stick-scientist comic panels & inline examples."""
+    """Generates stick-scientist variable-width comic strip & cast showcase."""
     q_pts = np.linspace(0.0, 1.0, 41)
     soft_branch = 3.2 * np.sin(np.pi * q_pts) ** 2 - 1.6
     opt_branch = 6.2 + 1.6 * np.cos(np.pi * q_pts)
@@ -1493,58 +1713,48 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         q_ticks=[0.0, 0.5, 1.0],
     )
 
+    strip = xm.plot_comic_strip(
+        [
+            xm.ComicPanel(title="1. Forces Converged"),
+            xm.ComicPanel(title="2. Check Phonons?!"),
+            xm.ComicPanel(title="3. Saddle Resolved!", framed=False),
+        ],
+        ncols=3,
+        panel_size=(5.0, 4.1),
+        col_ratios=(1.04, 1.18, 0.94),
+        preset="classic",
+    )
     with xm.xkcd_style("classic"):
-        fig = plt.figure(figsize=(15.6, 8.8), dpi=165)
-        fig.patch.set_facecolor(xm.style.PAPER)
-        gs = fig.add_gridspec(2, 1, height_ratios=[1.05, 1.0], hspace=0.34)
-        top_gs = gs[0].subgridspec(1, 3, wspace=0.14)
-        bot_gs = gs[1].subgridspec(1, 2, width_ratios=[1.1, 1.2], wspace=0.16)
-
-        ax0 = fig.add_subplot(top_gs[0, 0])
-        ax1 = fig.add_subplot(top_gs[0, 1])
-        ax2 = fig.add_subplot(top_gs[0, 2])
-        for p_ax, p_title in (
-            (ax0, "1. DFT Converged!"),
-            (ax1, "2. Check Phonons?!"),
-            (ax2, "3. Barrier Resolved"),
-        ):
-            p_ax.set_xticks([])
-            p_ax.set_yticks([])
-            for sp in p_ax.spines.values():
-                sp.set_visible(True)
-                sp.set_linewidth(2.0)
-                sp.set_color(xm.style.INK)
-            p_ax.set_title(p_title, fontsize=11.5, pad=6.0)
-
-        ax0_sub = ax0.inset_axes((0.32, 0.45, 0.36, 0.50))
+        ax0, ax1, ax2 = strip.axes
+        ax0_sub = ax0.inset_axes((0.33, 0.45, 0.35, 0.48))
         xm.plot_crystal(
             "si_diamond.cif",
             show_legend=False,
             show_cell="clean",
             ax=ax0_sub,
         )
-        xm.draw_stick_scientist(
-            ax0,
+        strip.add_stick_scientist(
+            0,
             xy=(0.14, 0.05),
             scale=0.28,
-            character="cueball",
-            pose="stand",
+            character="computationalist",
+            pose="hold_one",
             prop="clipboard",
+            expression="excited",
             speech="Forces < 1e-4.\nShip it!",
-            speech_offset=(0.01, 0.12),
         )
-        xm.draw_stick_scientist(
-            ax0,
+        strip.add_stick_scientist(
+            0,
             xy=(0.86, 0.05),
             scale=0.28,
             character="ponytail",
             facing="left",
             pose="think",
+            expression="curious",
             speech="Wait... did you\ncheck phonons?",
-            speech_offset=(-0.01, 0.12),
         )
 
-        ax1_sub = ax1.inset_axes((0.36, 0.38, 0.59, 0.54))
+        ax1_sub = ax1.inset_axes((0.37, 0.37, 0.58, 0.55))
         xm.plot_phonon_bands(ph_soft, ax=ax1_sub)
         ax1_sub.tick_params(labelsize=7.5)
         ax1_sub.set_xlabel("")
@@ -1553,26 +1763,27 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         if leg1 is not None:
             for t_leg in leg1.get_texts():
                 t_leg.set_fontsize(6.8)
-        xm.draw_stick_scientist(
-            ax1,
-            xy=(0.11, 0.05),
+        strip.add_stick_scientist(
+            1,
+            xy=(0.12, 0.05),
             scale=0.28,
-            character="ponytail",
+            character="spectroscopist",
             pose="point",
             prop="pointer",
+            expression="surprised",
             speech="Imaginary\nmode!",
-            speech_offset=(0.01, 0.12),
         )
-        xm.draw_stick_scientist(
-            ax1,
-            xy=(0.88, 0.05),
-            scale=0.26,
-            character="cueball",
+        strip.add_stick_scientist(
+            1,
+            xy=(0.82, 0.04),
+            scale=0.24,
+            character="grad_student",
             facing="left",
             pose="shrug",
+            expression="worried",
         )
 
-        ax2_sub = ax2.inset_axes((0.36, 0.38, 0.59, 0.54))
+        ax2_sub = ax2.inset_axes((0.36, 0.37, 0.59, 0.55))
         xm.plot_neb(
             [0.0, 0.38, 0.96, 0.42, 1.08, 0.35, -0.22], ax=ax2_sub
         )
@@ -1580,15 +1791,30 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         ax2_sub.tick_params(labelsize=7.5)
         ax2_sub.set_xlabel("")
         ax2_sub.set_ylabel("eV", fontsize=8.0)
-        xm.draw_stick_scientist(
-            ax2,
-            xy=(0.13, 0.05),
+        strip.add_stick_scientist(
+            2,
+            xy=(0.14, 0.05),
             scale=0.28,
-            character="megan",
+            character="safety_lead",
             pose="cheer",
+            prop="flask",
+            expression="eureka",
             speech="Double-well\nfound!",
-            speech_offset=(0.01, 0.12),
         )
+    strip.figure.subplots_adjust(
+        left=0.015, right=0.985, top=0.88, bottom=0.04, wspace=0.10
+    )
+    img_strip = _fig_to_rgb_array(strip.figure, dpi=180)
+    plt.close(strip.figure)
+
+    with xm.xkcd_style("classic"):
+        fig = plt.figure(figsize=(15.6, 9.0), dpi=165)
+        fig.patch.set_facecolor(xm.style.PAPER)
+        gs = fig.add_gridspec(2, 1, height_ratios=[1.05, 1.0], hspace=0.24)
+        ax_top = fig.add_subplot(gs[0])
+        ax_top.imshow(img_strip, interpolation="lanczos")
+        ax_top.set_axis_off()
+        bot_gs = gs[1].subgridspec(1, 2, width_ratios=[1.05, 1.25], wspace=0.15)
 
         ax_inline = fig.add_subplot(bot_gs[0, 0])
         xm.plot_defect_formation(
@@ -1604,8 +1830,10 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
             character="ponytail",
             facing="right",
             pose="point",
+            prop="pointer",
+            expression="eureka",
             speech=r"Low $E_F$ drives" + "\n" + r"p-type $\mathrm{V_{Si}}$!",
-            speech_offset=(0.05, 0.06),
+            speech_offset=(0.04, 0.06),
         )
 
         ax_cast = fig.add_subplot(bot_gs[0, 1])
@@ -1613,45 +1841,52 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         ax_cast.set_ylim(0.0, 1.0)
         ax_cast.set_axis_off()
         ax_cast.set_title(
-            "xkcd.com Scientist Cast, Poses & Lab Props", fontsize=12.5
+            "Scientific Roles, Classic Cast, Expressions & +28° Grip Props",
+            fontsize=12.2,
         )
         cast = (
-            ("cueball", "stand", "clipboard", "cueball\n(stand)", "right"),
-            ("ponytail", "think", None, "ponytail\n(think)", "right"),
-            ("megan", "point", "pointer", "megan\n(point)", "right"),
-            ("beret", "shrug", None, "beret\n(shrug)", "right"),
-            ("goggles", "cheer", "flask", "goggles\n(cheer)", "right"),
+            ("researcher", "hold_one", "clipboard", "neutral", "researcher"),
+            ("ponytail", "think", None, "curious", "ponytail\n(think)"),
+            ("professor", "point", "pointer", "neutral", "professor\n(point)"),
+            ("beret", "shrug", None, "excited", "beret\n(shrug)"),
+            (
+                "computationalist",
+                "hold_one",
+                "coffee_mug",
+                "exhausted",
+                "theorist",
+            ),
+            ("lab_scientist", "cheer", "flask", "eureka", "lab_scientist"),
         )
-        for idx, (char_k, pose_k, prop_k, tag, face_k) in enumerate(cast):
-            x_c = 0.11 + idx * 0.195
+        for idx, (char_k, pose_k, prop_k, expr_k, tag) in enumerate(cast):
+            x_c = 0.09 + idx * 0.164
             xm.draw_stick_scientist(
                 ax_cast,
                 xy=(x_c, 0.28),
-                scale=0.38,
+                scale=0.37,
                 character=char_k,
                 pose=pose_k,
                 prop=prop_k,
-                facing=face_k,
-                speech="Hi!" if idx == 3 else None,
-                speech_offset=(0.0, 0.14),
+                expression=expr_k,
+                speech="Hi!" if char_k == "beret" else None,
             )
             ax_cast.text(
                 x_c,
-                0.14,
+                0.15,
                 tag,
                 ha="center",
                 va="top",
-                fontsize=9.5,
+                fontsize=9.0,
                 color=xm.style.INK,
             )
 
         fig.suptitle(
-            "xkcd.com Stick Scientists, Inline Plot Commentary & Comic Strips",
+            "Variable-Width & Frameless Comic Strips, Scientific Roles & Cast",
             fontsize=15,
             y=0.98,
         )
         fig.subplots_adjust(
-            left=0.05, right=0.97, top=0.90, bottom=0.06
+            left=0.045, right=0.975, top=0.92, bottom=0.05
         )
         xm.save_figure(
             fig, out_dir / "xkcd_comics_and_stickmen.png", dpi=165
@@ -1759,28 +1994,18 @@ def _make_scicomm_templates_gallery(out_dir: pathlib.Path) -> None:
             "Look at that barrier!",
             "Inversion complete!",
         ),
-        characters=("cueball", "ponytail", "goggles"),
+        characters=("researcher", "ponytail", "lab_scientist"),
         poses=("stand", "point", "cheer"),
         title=None,
         figsize=(14.6, 4.2),
-    )
-    xm.render_structure_3d(
-        neb[0],
-        ax=comic.inset_axes[0],
+        structures=(neb[0], None, neb[-1]),
         camera=cam_sn2,
-        show_cell=False,
     )
     xm.plot_neb(neb, ax=comic.inset_axes[1])
     comic.inset_axes[1].set_ylim(-0.08, 1.16)
     comic.inset_axes[1].tick_params(labelsize=7.5)
     comic.inset_axes[1].set_xlabel("")
     comic.inset_axes[1].set_ylabel("eV", fontsize=8.0)
-    xm.render_structure_3d(
-        neb[-1],
-        ax=comic.inset_axes[2],
-        camera=cam_sn2,
-        show_cell=False,
-    )
     img_comic = _fig_to_rgb_array(comic.figure, dpi=200)
     plt.close(comic.figure)
 
@@ -2081,6 +2306,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         _make_flagship_features_gallery(out_dir)
         _make_isosurface_shading_gallery(out_dir)
         _make_brillouin_cohp_volcano_gallery(out_dir)
+        generate_character_atlas(out_dir)
         _make_xkcd_comics_gallery(out_dir)
         _make_electrochem_crystalfield_nmr_gallery(out_dir)
         _make_scicomm_templates_gallery(out_dir)
