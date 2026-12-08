@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import collections
+from collections.abc import Sequence
 import pathlib
 import re
 import warnings
@@ -331,38 +332,323 @@ def read_xdatcar(path: str | pathlib.Path) -> trajectory.Trajectory:
     return trajectory.Trajectory(frames=frames, metadata={"source": str(p)})
 
 
-def read_doscar(path: str | pathlib.Path) -> electronic.DensityOfStates:
-    """Reads total density of states from a VASP ``DOSCAR`` file."""
+def _sum_doscar_l_shells(orb_mat: np.ndarray) -> dict[str, np.ndarray]:
+    """Aggregates VASP l- or lm-decomposed PDOS columns into s/p/d/f shells."""
+    n_c = int(orb_mat.shape[1])
+    if n_c in (36, 64):
+        orb_mat = orb_mat[:, 0::4]
+        n_c = int(orb_mat.shape[1])
+    if n_c == 1:
+        return {"s": orb_mat[:, 0].copy()}
+    if n_c == 2:
+        return {"s": orb_mat[:, 0].copy(), "p": orb_mat[:, 1].copy()}
+    if n_c == 3:
+        return {
+            "s": orb_mat[:, 0].copy(),
+            "p": orb_mat[:, 1].copy(),
+            "d": orb_mat[:, 2].copy(),
+        }
+    if n_c == 4:
+        return {
+            "s": orb_mat[:, 0].copy(),
+            "p": orb_mat[:, 1].copy(),
+            "d": orb_mat[:, 2].copy(),
+            "f": orb_mat[:, 3].copy(),
+        }
+    if n_c == 9:
+        return {
+            "s": orb_mat[:, 0].copy(),
+            "p": np.asarray(np.sum(orb_mat[:, 1:4], axis=1), dtype=np.float64),
+            "d": np.asarray(np.sum(orb_mat[:, 4:9], axis=1), dtype=np.float64),
+        }
+    if n_c == 16:
+        return {
+            "s": orb_mat[:, 0].copy(),
+            "p": np.asarray(np.sum(orb_mat[:, 1:4], axis=1), dtype=np.float64),
+            "d": np.asarray(np.sum(orb_mat[:, 4:9], axis=1), dtype=np.float64),
+            "f": np.asarray(
+                np.sum(orb_mat[:, 9:16], axis=1), dtype=np.float64
+            ),
+        }
+    raise exceptions.ParseError(
+        f"Unsupported VASP DOSCAR PDOS orbital column count: {n_c}."
+    )
+
+
+def _is_doscar_block_header(
+    line: str,
+    emax: float,
+    emin: float,
+    nedos: int,
+) -> bool:
+    """Returns True if ``line`` matches a repeated per-ion DOSCAR header."""
+    parts = _split_touching_floats(line).split()
+    if len(parts) not in (4, 5):
+        return False
+    try:
+        e_hi = float(parts[0])
+        e_lo = float(parts[1])
+        n_val = float(parts[2])
+    except ValueError:
+        return False
+    return (
+        abs(n_val - float(nedos)) <= 1e-6
+        and abs(e_hi - emax) <= 1e-2
+        and abs(e_lo - emin) <= 1e-2
+    )
+
+
+def _infer_companion_symbols(
+    doscar_path: pathlib.Path,
+    n_atoms: int,
+) -> list[str] | None:
+    """Attempts to read element symbols from a sibling POSCAR or CONTCAR."""
+    if n_atoms <= 0 or not doscar_path.parent.is_dir():
+        return None
+    for name in ("POSCAR", "CONTCAR"):
+        cand = doscar_path.parent / name
+        if not cand.is_file():
+            continue
+        try:
+            atoms = read_poscar(cand)
+        except exceptions.MatchemError:
+            continue
+        if len(atoms.symbols) == n_atoms:
+            return list(atoms.symbols)
+    return None
+
+
+def _read_one_doscar_ion_block(
+    lines: list[str],
+    cursor: int,
+    ion_idx: int,
+    header_spec: tuple[float, float, int, bool],
+    energies: np.ndarray,
+    source: pathlib.Path,
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], int] | None:
+    """Reads and decomposes one atom's PDOS block from ``lines[cursor:]``."""
+    emax, emin, nedos, is_spin = header_spec
+    while cursor < len(lines) and not lines[cursor].strip():
+        cursor += 1
+    if cursor >= len(lines):
+        if ion_idx == 0:
+            return None
+        raise exceptions.ParseError(
+            f"Truncated VASP DOSCAR PDOS blocks in {source}."
+        )
+    if _is_doscar_block_header(lines[cursor], emax, emin, nedos):
+        cursor += 1
+    rows: list[list[float]] = []
+    while cursor < len(lines) and len(rows) < nedos:
+        raw_ln = lines[cursor]
+        cursor += 1
+        if raw_ln.strip():
+            rows.append(
+                [float(x) for x in _split_touching_floats(raw_ln).split()]
+            )
+    if len(rows) != nedos:
+        raise exceptions.ParseError(
+            f"Incomplete VASP DOSCAR PDOS block for site {ion_idx + 1} "
+            f"in {source}."
+        )
+    blk = np.asarray(rows, dtype=np.float64)
+    e_cand_cols = (7, 9, 19, 33) if is_spin else (4, 5, 10, 17, 37, 65)
+    has_e = int(blk.shape[1]) in e_cand_cols and bool(
+        np.allclose(blk[:, 0], energies, atol=5e-2, rtol=1e-3)
+    )
+    orb_mat = blk[:, 1:] if has_e else blk
+    if is_spin:
+        if orb_mat.shape[1] % 2 != 0:
+            raise exceptions.ParseError(
+                f"Expected even spin-polarized PDOS columns in {source}, "
+                f"got {orb_mat.shape[1]}."
+            )
+        return (
+            _sum_doscar_l_shells(orb_mat[:, 0::2]),
+            _sum_doscar_l_shells(orb_mat[:, 1::2]),
+            cursor,
+        )
+    return _sum_doscar_l_shells(orb_mat), {}, cursor
+
+
+def _parse_doscar_pdos_blocks(
+    lines: list[str],
+    cursor: int,
+    header_spec: tuple[float, float, int, int, bool],
+    energies: np.ndarray,
+    symbols: Sequence[str] | None,
+    source: pathlib.Path,
+) -> tuple[dict[str, np.ndarray], dict[str, object]]:
+    """Parses optional site- and orbital-projected VASP DOSCAR blocks."""
+    emax, emin, nedos, n_atoms, is_spin = header_spec
+    if n_atoms <= 0:
+        return {}, {}
+    while cursor < len(lines) and not lines[cursor].strip():
+        cursor += 1
+    if cursor >= len(lines):
+        return {}, {}
+
+    _limits.check_atom_count(n_atoms, source=source)
+    _limits.check_grid_voxels(nedos * (1 + n_atoms), source=source)
+    pdos: dict[str, np.ndarray] = {}
+    spin_dn_pdos: dict[str, np.ndarray] = {}
+    site_pdos: dict[int, dict[str, np.ndarray]] = {}
+    elem_pdos: dict[str, dict[str, np.ndarray]] = {}
+
+    for ion_idx in range(n_atoms):
+        parsed = _read_one_doscar_ion_block(
+            lines,
+            cursor,
+            ion_idx,
+            (emax, emin, nedos, is_spin),
+            energies,
+            source,
+        )
+        if parsed is None:
+            return {}, {}
+        up_map, dn_map, cursor = parsed
+        site_pdos[ion_idx + 1] = up_map
+        site_tot = np.zeros_like(energies, dtype=np.float64)
+        for orb_k, vals in up_map.items():
+            pdos[orb_k] = (
+                pdos.get(orb_k, np.zeros_like(energies, dtype=np.float64))
+                + vals
+            )
+            site_tot = site_tot + vals
+        pdos[f"site_{ion_idx + 1}"] = site_tot
+
+        for orb_k, vals in dn_map.items():
+            dn_key = f"{orb_k}_down"
+            pdos[dn_key] = (
+                pdos.get(dn_key, np.zeros_like(energies, dtype=np.float64))
+                + vals
+            )
+            spin_dn_pdos[orb_k] = (
+                spin_dn_pdos.get(
+                    orb_k, np.zeros_like(energies, dtype=np.float64)
+                )
+                + vals
+            )
+        if dn_map:
+            spin_dn_pdos[f"site_{ion_idx + 1}"] = np.asarray(
+                sum(dn_map.values()), dtype=np.float64
+            )
+
+        if symbols is not None and ion_idx < len(symbols):
+            sym = str(symbols[ion_idx])
+            pdos[sym] = (
+                pdos.get(sym, np.zeros_like(energies, dtype=np.float64))
+                + site_tot
+            )
+            el_bucket = elem_pdos.setdefault(sym, {})
+            for orb_k, vals in up_map.items():
+                el_bucket[orb_k] = (
+                    el_bucket.get(
+                        orb_k, np.zeros_like(energies, dtype=np.float64)
+                    )
+                    + vals
+                )
+
+    extra_meta: dict[str, object] = {"site_pdos": site_pdos}
+    if elem_pdos:
+        extra_meta["element_pdos"] = elem_pdos
+    if spin_dn_pdos:
+        extra_meta["spin_down_projected_dos"] = spin_dn_pdos
+    return pdos, extra_meta
+
+
+def read_doscar(
+    path: str | pathlib.Path,
+    *,
+    symbols: Sequence[str] | None = None,
+) -> electronic.DensityOfStates:
+    """Reads total and site/orbital-projected DOS from a VASP ``DOSCAR`` file.
+
+    Parses the total DOS block (non-spin-polarized 3-column or spin-polarized
+    5-column ``ISPIN = 2``) and, when ``LORBIT >= 10`` atom-projected blocks
+    follow, automatically populates ``DensityOfStates.projected_dos`` across
+    ``l``-decomposed (``s, p, d[, f]``, 3/4 or 6/8 orbital columns) and
+    ``lm``-resolved (``s..d_{x^2-y^2}[..f]``, 9/16 or 18/32 orbital columns)
+    layouts with orbital-summed (``"s"``, ``"p"``, ``"d"``, ``"f"``), per-site
+    (``"site_1"``, ...), and per-element channels.
+
+    Args:
+      path: Path to VASP ``DOSCAR``.
+      symbols: Optional sequence of atomic symbols of length ``n_atoms`` for
+        element-projected channels (inferred from a sibling ``POSCAR`` or
+        ``CONTCAR`` when omitted and matching ``n_atoms``).
+
+    Returns:
+      Populated ``DensityOfStates`` instance with ``projected_dos`` and
+      per-site/element breakdown metadata.
+
+    Raises:
+      ParseError: If ``DOSCAR`` is truncated, malformed, or exceeds resource
+        ceilings in ``_limits``.
+    """
     p = pathlib.Path(path)
     _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     if len(lines) < 7:
         raise exceptions.ParseError(f"Truncated VASP DOSCAR file: {p}")
-    hdr = lines[5].split()
+    top_tokens = lines[0].split()
+    n_atoms = (
+        int(top_tokens[0])
+        if top_tokens and top_tokens[0].lstrip("+-").isdigit()
+        else 0
+    )
+    if n_atoms > 0:
+        _limits.check_atom_count(n_atoms, source=p)
+    hdr = _split_touching_floats(lines[5]).split()
+    emax = float(hdr[0])
+    emin = float(hdr[1])
     nedos = int(hdr[2])
     _limits.check_grid_voxels(nedos, source=p)
     fermi = float(hdr[3])
-    data_rows = [
-        [float(x) for x in _split_touching_floats(line).split()]
-        for line in lines[6 : 6 + nedos]
-        if line.strip()
-    ]
+
+    data_rows: list[list[float]] = []
+    cursor = 6
+    while cursor < len(lines) and len(data_rows) < nedos:
+        line = lines[cursor]
+        cursor += 1
+        if line.strip():
+            data_rows.append(
+                [float(x) for x in _split_touching_floats(line).split()]
+            )
     if not data_rows:
         raise exceptions.ParseError(f"No DOS rows found in VASP DOSCAR: {p}")
     arr = np.array(data_rows, dtype=np.float64)
-    if arr.shape[1] >= 5:
+    is_spin = bool(arr.shape[1] >= 5)
+    energies = arr[:, 0]
+    resolved_syms = (
+        list(symbols)
+        if symbols is not None
+        else _infer_companion_symbols(p, n_atoms)
+    )
+    pdos, extra_meta = _parse_doscar_pdos_blocks(
+        lines,
+        cursor,
+        (emax, emin, nedos, n_atoms, is_spin),
+        energies,
+        resolved_syms,
+        p,
+    )
+    meta: dict[str, object] = {"source": str(p), **extra_meta}
+    if is_spin:
         return electronic.DensityOfStates(
-            energies=arr[:, 0],
+            energies=energies,
             total_dos=arr[:, 1],
+            projected_dos=pdos,
             spin_down_dos=arr[:, 2],
             fermi_energy=fermi,
-            metadata={"source": str(p)},
+            metadata=meta,
         )
     return electronic.DensityOfStates(
-        energies=arr[:, 0],
+        energies=energies,
         total_dos=arr[:, 1],
+        projected_dos=pdos,
         fermi_energy=fermi,
-        metadata={"source": str(p)},
+        metadata=meta,
     )
 
 
