@@ -5,6 +5,7 @@ parts:
     chapters:
       - file: installation
       - file: gallery
+      - file: character_atlas
       - file: playground
   - caption: Basic Usage
     chapters:

@@ -207,11 +207,20 @@ See [Tutorial 15: Animated GIFs](tutorials/15_animations_md_orbits_and_isosurfac
 
 ## xkcd Stick Scientists, Plot Commentary & Comic Strips
 
-Drop aspect-ratio-invariant `xkcd.com` characters (`"cueball"`, `"ponytail"`, `"megan"`, `"beret"`, `"goggles"`) with poses (`"stand"`, `"think"`, `"point"`, `"shrug"`, `"cheer"`) and authentic open line-leader speech directly onto any data plot (`draw_stick_scientist()`) or compose multi-panel stories (`plot_comic_strip()`).
-See [Tutorial 12: 3D Isosurfaces, Phonons, Wulff Shapes & Comic Strips](tutorials/12_isosurfaces_phonons_wulff_and_comics.ipynb).
+Drop aspect-ratio-invariant `xkcd.com` characters and inclusive scientific role archetypes (`"cueball"`, `"ponytail"`, `"megan"`, `"beret"`, `"goggles"`, `"researcher"`, `"computationalist"`, `"spectroscopist"`, `"safety_lead"`, and 8 more) with articulated 7-joint FK poses, `+28°` grip-angled props, exterior comic emotes, and authentic open line-leader speech directly onto any data plot (`draw_stick_scientist()`) or compose variable-width multi-panel stories (`plot_comic_strip()`).
+See [Character, Pose, Prop & Icon Atlas](character_atlas.md) and [Tutorial 12: 3D Isosurfaces, Phonons, Wulff Shapes & Comic Strips](tutorials/12_isosurfaces_phonons_wulff_and_comics.ipynb).
 
 <figure class="xm-gallery-figure">
   <img src="_static/gallery/xkcd_comics_and_stickmen.png" loading="lazy" decoding="async" alt="Stick scientists, inline plot commentary, and multi-panel research comic strips" />
+</figure>
+
+## Character, Pose, Expression & Scientific Prop Atlas
+
+Browse all 17 character and scientific role identifiers, 29 articulated forward-kinematics poses, 10 expressions and exterior emotes, modular headwear/PPE accessories, and 21 grip-angled scientific props rendered from the shared `storytelling_catalog.json` vector IR via `plot_character_atlas()`.
+See the full browsable reference tables in [Character, Pose, Prop & Icon Atlas](character_atlas.md).
+
+<figure class="xm-gallery-figure">
+  <img src="_static/gallery/character_atlas.png" loading="lazy" decoding="async" alt="Multi-section visual atlas of all 17 stick-scientist archetypes and roles, articulated FK poses, exterior comic emotes, and scientific props" />
 </figure>
 
 ## First Brillouin Zones, Volcano Catalysis, Defects & LOBSTER COHP
