@@ -11,197 +11,69 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Zero-dependency crystallographic space-group symmetry lookup."""
+"""Zero-dependency crystallographic space-group symmetry lookup (ITA 1..230)."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+import dataclasses
 import functools
 import re
+from typing import Any
 
 import numpy as np
 
-
-_CENTERING_VECTORS: dict[str, tuple[tuple[float, float, float], ...]] = {
-    "P": ((0.0, 0.0, 0.0),),
-    "A": ((0.0, 0.0, 0.0), (0.0, 0.5, 0.5)),
-    "B": ((0.0, 0.0, 0.0), (0.5, 0.0, 0.5)),
-    "C": ((0.0, 0.0, 0.0), (0.5, 0.5, 0.0)),
-    "I": ((0.0, 0.0, 0.0), (0.5, 0.5, 0.5)),
-    "F": (
-        (0.0, 0.0, 0.0),
-        (0.0, 0.5, 0.5),
-        (0.5, 0.0, 0.5),
-        (0.5, 0.5, 0.0),
-    ),
-    "R": (
-        (0.0, 0.0, 0.0),
-        (2.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
-        (1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0),
-    ),
-}
+from xkcd_matchem import _exceptions
+from xkcd_matchem.data import _spacegroups_table
 
 
-# Generator specs: ITA number -> (expected_order, centering, generators).
-_SPACE_GROUP_SPECS: dict[int, tuple[int, str, tuple[str, ...]]] = {
-    1: (1, "P", ("x,y,z",)),
-    2: (2, "P", ("-x,-y,-z",)),
-    4: (2, "P", ("-x,y+1/2,-z",)),
-    5: (4, "C", ("-x,y,-z",)),
-    12: (8, "C", ("-x,y,-z", "-x,-y,-z")),
-    14: (4, "P", ("-x,y+1/2,-z+1/2", "-x,-y,-z")),
-    15: (8, "C", ("-x,y,-z+1/2", "-x,-y,-z")),
-    19: (4, "P", ("-x+1/2,-y,z+1/2", "-x,y+1/2,-z+1/2")),
-    26: (4, "P", ("-x,y,z", "x,-y,z+1/2")),
-    29: (4, "P", ("-x,-y,z+1/2", "x+1/2,-y,z")),
-    33: (4, "P", ("-x,-y,z+1/2", "-x+1/2,y+1/2,z+1/2")),
-    36: (8, "C", ("-x,-y,z+1/2", "-x,y,z")),
-    47: (8, "P", ("-x,-y,z", "-x,y,-z", "-x,-y,-z")),
-    55: (8, "P", ("-x,-y,z", "-x+1/2,y+1/2,-z", "-x,-y,-z")),
-    57: (8, "P", ("-x,-y,z+1/2", "-x,y+1/2,-z+1/2", "-x,-y,-z")),
-    58: (8, "P", ("-x,-y,z", "-x+1/2,y+1/2,-z+1/2", "-x,-y,-z")),
-    59: (8, "P", ("-x+1/2,-y+1/2,z", "-x+1/2,y,-z", "-x,-y,-z")),
-    60: (8, "P", ("-x,-y,z+1/2", "-x+1/2,y+1/2,-z", "-x,-y,-z")),
-    61: (8, "P", ("-x+1/2,-y,z+1/2", "-x,y+1/2,-z+1/2", "-x,-y,-z")),
-    62: (8, "P", ("-x+1/2,-y,z+1/2", "-x,y+1/2,-z", "-x,-y,-z")),
-    63: (16, "C", ("-x,-y,z+1/2", "-x,y,-z+1/2", "-x,-y,-z")),
-    64: (16, "C", ("-x,-y,z+1/2", "-x,y+1/2,-z+1/2", "-x,-y,-z")),
-    65: (16, "C", ("-x,-y,z", "-x,y,-z", "-x,-y,-z")),
-    71: (16, "I", ("-x,-y,z", "-x,y,-z", "-x,-y,-z")),
-    74: (16, "I", ("-x,-y+1/2,z", "-x,y+1/2,-z", "-x,-y,-z")),
-    82: (8, "I", ("-y,x,-z",)),
-    87: (16, "I", ("-y,x,z", "-x,-y,-z")),
-    88: (16, "I", ("-y+3/4,x+1/4,z+1/4", "-x,-y,-z")),
-    99: (8, "P", ("-y,x,z", "-x,y,z")),
-    123: (16, "P", ("-y,x,z", "-x,y,-z", "-x,-y,-z")),
-    129: (16, "P", ("-y+1/2,x,z", "-x+1/2,y,-z", "-x,-y,-z")),
-    136: (16, "P", ("-y+1/2,x+1/2,z+1/2", "-x+1/2,y+1/2,-z+1/2", "-x,-y,-z")),
-    139: (32, "I", ("-y,x,z", "-x,y,-z", "-x,-y,-z")),
-    140: (32, "I", ("-y,x,z", "-x,y,-z+1/2", "-x,-y,-z")),
-    141: (32, "I", ("-y+3/4,x+1/4,z+1/4", "-x,y,z", "-x,-y,-z")),
-    147: (6, "P", ("-y,x-y,z", "-x,-y,-z")),
-    148: (18, "R", ("-y,x-y,z", "-x,-y,-z")),
-    160: (18, "R", ("-y,x-y,z", "-y,-x,z")),
-    161: (18, "R", ("-y,x-y,z", "-y,-x,z+1/2")),
-    164: (12, "P", ("-y,x-y,z", "-y,-x,-z", "-x,-y,-z")),
-    166: (36, "R", ("-y,x-y,z", "y,x,-z", "-x,-y,-z")),
-    167: (36, "R", ("-y,x-y,z", "y,x,-z+1/2", "-x,-y,-z")),
-    176: (12, "P", ("-y,x-y,z", "-x,-y,z+1/2", "-x,-y,-z")),
-    186: (12, "P", ("-y,x-y,z", "-x,-y,z+1/2", "-y,-x,z")),
-    187: (12, "P", ("-y,x-y,z", "x,y,-z", "-y,-x,z")),
-    191: (24, "P", ("-y,x-y,z", "-x,-y,z", "-y,-x,-z", "-x,-y,-z")),
-    193: (24, "P", ("-y,x-y,z", "-x,-y,z+1/2", "-y,-x,-z+1/2", "-x,-y,-z")),
-    194: (24, "P", ("-y,x-y,z", "-x,-y,z+1/2", "-y,-x,-z", "-x,-y,-z")),
-    198: (12, "P", ("-x+1/2,-y,z+1/2", "-x,y+1/2,-z+1/2", "z,x,y")),
-    204: (48, "I", ("-x,-y,z", "z,x,y", "-x,-y,-z")),
-    205: (24, "P", ("-x+1/2,-y,z+1/2", "-x,y+1/2,-z+1/2", "z,x,y", "-x,-y,-z")),
-    206: (48, "I", ("-x+1/2,-y,z+1/2", "-x,y+1/2,-z+1/2", "z,x,y", "-x,-y,-z")),
-    216: (96, "F", ("-x,-y,z", "z,x,y", "y,x,z")),
-    217: (48, "I", ("-x,-y,z", "z,x,y", "y,x,z")),
-    221: (48, "P", ("-x,-y,z", "z,x,y", "y,x,z", "-x,-y,-z")),
-    223: (48, "P", ("-x,-y,z", "z,x,y", "y+1/2,x+1/2,z+1/2", "-x,-y,-z")),
-    225: (192, "F", ("-x,-y,z", "z,x,y", "y,x,z", "-x,-y,-z")),
-    226: (192, "F", ("-x,-y,z", "z,x,y", "y+1/2,x+1/2,z+1/2", "-x,-y,-z")),
-    227: (
-        192,
-        "F",
-        (
-            "-x+3/4,-y+3/4,z",
-            "z,x,y",
-            "-y+3/4,x,-z+3/4",
-            "-x,-y,-z",
-        ),
-    ),
-    229: (96, "I", ("-x,-y,z", "z,x,y", "y,x,z", "-x,-y,-z")),
-    230: (
-        96,
-        "I",
-        (
-            "-x+1/2,-y,z+1/2",
-            "-x,y+1/2,-z+1/2",
-            "z,x,y",
-            "y+1/4,x+1/4,z+1/4",
-            "-x,-y,-z",
-        ),
-    ),
-}
+_CENTERING_VECTORS = _spacegroups_table.CENTERING_VECTORS
+CENTERING_VECTORS = _CENTERING_VECTORS
+_TWO_ORIGIN_GROUPS = _spacegroups_table.TWO_ORIGIN_GROUPS
+TWO_ORIGIN_GROUPS = _TWO_ORIGIN_GROUPS
+_SPACE_GROUP_SPECS = _spacegroups_table.SPACE_GROUP_SPECS
+SPACE_GROUP_SPECS = _SPACE_GROUP_SPECS
+_ORIGIN_1_SPECS = _spacegroups_table.ORIGIN_1_SPECS
+ORIGIN_1_SPECS = _ORIGIN_1_SPECS
+_SPACE_GROUP_META = _spacegroups_table.SPACE_GROUP_META
+_HM_TO_IT = _spacegroups_table.HM_TO_IT
 
-# Origin Choice 1 generators for two-origin ITA groups whose standard setting
-# in _SPACE_GROUP_SPECS uses Origin Choice 2 (inversion at origin).
-_ORIGIN_1_SPECS: dict[int, tuple[int, str, tuple[str, ...]]] = {
-    227: (
-        192,
-        "F",
-        ("-x,-y,z", "z,x,y", "-y,x,-z", "-x+1/4,-y+1/4,-z+1/4"),
-    ),
-}
 
-_HM_TO_IT: dict[str, int] = {
-    "p1": 1,
-    "p-1": 2,
-    "p21": 4,
-    "c2": 5,
-    "c2/m": 12,
-    "p21/c": 14,
-    "p21/n": 14,
-    "c2/c": 15,
-    "p212121": 19,
-    "pmc21": 26,
-    "pca21": 29,
-    "pna21": 33,
-    "cmc21": 36,
-    "pmmm": 47,
-    "pbam": 55,
-    "pbcm": 57,
-    "pnnm": 58,
-    "pmmn": 59,
-    "pbcn": 60,
-    "pbca": 61,
-    "pnma": 62,
-    "pbnm": 62,
-    "cmcm": 63,
-    "cmce": 64,
-    "cmca": 64,
-    "cmmm": 65,
-    "immm": 71,
-    "imma": 74,
-    "i-4": 82,
-    "i4/m": 87,
-    "i41/a": 88,
-    "p4mm": 99,
-    "p4/mmm": 123,
-    "p4/nmm": 129,
-    "p42/mnm": 136,
-    "i4/mmm": 139,
-    "i4/mcm": 140,
-    "i41/amd": 141,
-    "p-3": 147,
-    "r-3": 148,
-    "r3m": 160,
-    "r3c": 161,
-    "p-3m1": 164,
-    "r-3m": 166,
-    "r-3c": 167,
-    "p63/m": 176,
-    "p63mc": 186,
-    "p-6m2": 187,
-    "p6/mmm": 191,
-    "p63/mcm": 193,
-    "p63/mmc": 194,
-    "p213": 198,
-    "im-3": 204,
-    "pa-3": 205,
-    "ia-3": 206,
-    "f-43m": 216,
-    "i-43m": 217,
-    "pm-3m": 221,
-    "pm-3n": 223,
-    "fm-3m": 225,
-    "fm-3c": 226,
-    "fd-3m": 227,
-    "im-3m": 229,
-    "ia-3d": 230,
-}
+@dataclasses.dataclass(frozen=True)
+class SpaceGroupInfo:
+    """Crystallographic metadata for an International Tables space group.
+
+    Attributes:
+      number: International Tables space-group number (``1..230``).
+      hm_symbol: Canonical short Hermann-Mauguin symbol (e.g. ``"Fm-3m"``).
+      crystal_system: Lowercase crystal system (``"triclinic"``..``"cubic"``).
+      point_group: Crystallographic point-group Hermann-Mauguin symbol.
+      centering: Lattice centering letter (``"P"``, ``"A"``, ``"B"``, ``"C"``,
+        ``"I"``, ``"F"``, or ``"R"``).
+      order: Number of symmetry operations in the conventional unit cell.
+      has_two_origins: ``True`` for the 24 two-origin centrosymmetric groups.
+    """
+
+    number: int
+    hm_symbol: str
+    crystal_system: str
+    point_group: str
+    centering: str
+    order: int
+    has_two_origins: bool = False
+
+    @property
+    def symbol(self) -> str:
+        """Alias for ``hm_symbol``."""
+        return self.hm_symbol
+
+    def __getitem__(self, key: str) -> Any:
+        """Supports dictionary-style access to metadata fields."""
+        if key == "symbol":
+            return self.hm_symbol
+        if hasattr(self, key) and not key.startswith("_"):
+            return getattr(self, key)
+        raise KeyError(key)
 
 
 def parse_affine_term(expr: str) -> tuple[np.ndarray, float]:
@@ -256,7 +128,7 @@ def _op_signature(rot: np.ndarray, trans: np.ndarray) -> tuple[int, ...]:
     t_wrapped = np.where(
         np.isclose(t_wrapped, 1.0, rtol=0.0, atol=1e-6), 0.0, t_wrapped
     )
-    t_int = tuple(int(round(float(v) * 24.0)) % 24 for v in t_wrapped)
+    t_int = tuple(int(round(float(v) * 48.0)) % 48 for v in t_wrapped)
     return r_int + t_int
 
 
@@ -308,7 +180,8 @@ def _extract_origin_choice(sg_name: str) -> str | None:
 
 def normalize_hm_symbol(sg_name: str) -> str:
     """Normalizes a Hermann-Mauguin symbol for lookup."""
-    cleaned = re.sub(r"[\s_]+", "", sg_name.strip().lower())
+    base = re.sub(r"\([^)]*\)", "", sg_name.strip())
+    cleaned = re.sub(r"[\s_]+", "", base.lower())
     if ":" in cleaned:
         cleaned = cleaned.split(":", maxsplit=1)[0]
     return cleaned
@@ -335,11 +208,43 @@ def _resolve_it_number(
     sg_number: int | None = None,
 ) -> int | None:
     """Resolves ITA number from space-group number or H-M symbol."""
-    if sg_number is not None and int(sg_number) in _SPACE_GROUP_SPECS:
+    if (
+        sg_number is not None
+        and not isinstance(sg_number, bool)
+        and int(sg_number) in _SPACE_GROUP_SPECS
+    ):
         return int(sg_number)
     if sg_name.strip():
-        return _HM_TO_IT.get(normalize_hm_symbol(sg_name))
+        norm = normalize_hm_symbol(sg_name)
+        if norm.isdigit() and int(norm) in _SPACE_GROUP_SPECS:
+            return int(norm)
+        return _HM_TO_IT.get(norm)
     return None
+
+
+def _resolve_strict_it_number(number_or_symbol: int | str) -> int:
+    """Resolves ITA number strictly, raising ``StructureError`` on failure."""
+    if isinstance(number_or_symbol, bool):
+        raise _exceptions.StructureError(
+            "Space group identifier must be an integer 1..230 or H-M string."
+        )
+    if isinstance(number_or_symbol, (int, np.integer)):
+        num = int(number_or_symbol)
+        if num not in _SPACE_GROUP_SPECS:
+            raise _exceptions.StructureError(
+                f"Space group number {num} out of valid range 1..230."
+            )
+        return num
+    if isinstance(number_or_symbol, str):
+        it_num = _resolve_it_number(sg_name=number_or_symbol)
+        if it_num is not None:
+            return it_num
+        raise _exceptions.StructureError(
+            f"Unknown Hermann-Mauguin space-group symbol {number_or_symbol!r}."
+        )
+    raise _exceptions.StructureError(
+        f"Unsupported space-group identifier {number_or_symbol!r}."
+    )
 
 
 def _copy_ops(
@@ -347,6 +252,84 @@ def _copy_ops(
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     """Returns fresh mutable array copies of cached symmetry operations."""
     return [(r.copy(), t.copy()) for r, t in ops]
+
+
+def get_space_group_info(number_or_symbol: int | str) -> SpaceGroupInfo:
+    """Returns crystallographic metadata for an ITA number or H-M symbol.
+
+    Args:
+      number_or_symbol: International Tables number (``1..230``) or standard
+        Hermann-Mauguin symbol (e.g. ``"Fm-3m"``, ``"P 21/c"``, ``"Fd-3m:1"``).
+
+    Returns:
+      Populated ``SpaceGroupInfo`` record.
+
+    Raises:
+      StructureError: If the number or symbol does not match ``1..230``.
+    """
+    it_num = _resolve_strict_it_number(number_or_symbol)
+    order, centering, _ = _SPACE_GROUP_SPECS[it_num]
+    hm_sym, crystal_sys, point_grp = _SPACE_GROUP_META[it_num]
+    return SpaceGroupInfo(
+        number=it_num,
+        hm_symbol=hm_sym,
+        crystal_system=crystal_sys,
+        point_group=point_grp,
+        centering=centering,
+        order=order,
+        has_two_origins=it_num in _TWO_ORIGIN_GROUPS,
+    )
+
+
+def space_group_operations(
+    number_or_symbol: int | str,
+    *,
+    origin_choice: int | str | None = None,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Returns closed ``(rot_3x3, trans_3)`` operations for an ITA space group.
+
+    Args:
+      number_or_symbol: International Tables number (``1..230``) or
+        Hermann-Mauguin symbol (with optional ``":1"`` or ``":2"`` suffix).
+      origin_choice: Optional explicit origin setting (``1`` or ``2``) for the
+        24 two-origin centrosymmetric space groups. Defaults to ITA Origin
+        Choice 2 (inversion at origin) for two-origin groups when omitted.
+
+    Returns:
+      List of ``(rot, trans)`` float64 arrays of shapes ``(3, 3)`` and ``(3,)``.
+
+    Raises:
+      StructureError: If ``number_or_symbol`` or ``origin_choice`` is invalid.
+    """
+    it_num = _resolve_strict_it_number(number_or_symbol)
+    eff_choice: str | None = None
+    if origin_choice is not None:
+        if isinstance(origin_choice, bool):
+            raise _exceptions.StructureError(
+                f"Invalid origin_choice {origin_choice!r}; expected 1 or 2."
+            )
+        choice_str = str(origin_choice).strip()
+        if choice_str not in ("1", "2"):
+            raise _exceptions.StructureError(
+                f"Invalid origin_choice {origin_choice!r}; expected 1 or 2."
+            )
+        eff_choice = choice_str
+    elif isinstance(number_or_symbol, str):
+        eff_choice = _extract_origin_choice(number_or_symbol)
+
+    if eff_choice == "1":
+        if it_num in _ORIGIN_1_SPECS:
+            return _copy_ops(_cached_origin1_ops(it_num))
+        return _copy_ops(_cached_group_ops(it_num))
+    if eff_choice == "2":
+        if it_num not in _ORIGIN_1_SPECS:
+            hm_sym = _SPACE_GROUP_META[it_num][0]
+            raise _exceptions.StructureError(
+                f"Space group {it_num} ({hm_sym}) does not have an Origin "
+                "Choice 2 setting."
+            )
+        return _copy_ops(_cached_group_ops(it_num))
+    return _copy_ops(_cached_group_ops(it_num))
 
 
 def lookup_spacegroup_symops(
