@@ -554,9 +554,8 @@ def fit_tauc_onset(
     hv_r, y_r = hv[: top_idx + 1], y_tauc[: top_idx + 1]
     rise = np.where((y_r >= 0.02 * y_peak) & (y_r <= 0.92 * y_peak))[0]
     w_len = max(4, min(14, max(int(rise.size) // 3, 4)))
-    best: tuple[float, tuple[float, float, float, float, float], int] | None = (
-        None
-    )
+    best_score = -math.inf
+    best: tuple[tuple[float, float, float, float, float], int] | None = None
 
     for i in range(max(0, int(hv_r.size) - w_len + 1)):
         if float(y_r[i]) <= 0.0:
@@ -571,8 +570,9 @@ def fit_tauc_onset(
             <= float(xw[-1])
         ):
             score = st[0] * (st[4] ** 4)
-            if best is None or score > best[0]:
-                best = (score, st, i)
+            if score > best_score:
+                best_score = score
+                best = (st, i)
 
     if best is None:
         pos = y_r > 0.0
@@ -586,7 +586,7 @@ def fit_tauc_onset(
             raise exceptions.StructureError("Positive Tauc onset not found.")
         f_b = (float(xw[0]), float(xw[-1]))
     else:
-        _, st, i0 = best
+        st, i0 = best
         f_b = (float(hv_r[i0]), float(hv_r[i0 + w_len - 1]))
     return TaucFitResult(
         hv, y_tauc, exp_n, y_lbl, st[2], st[3], st[0], st[1], st[4], f_b

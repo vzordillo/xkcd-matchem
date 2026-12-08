@@ -40,6 +40,20 @@ def _require_ase() -> tuple[Any, Any]:
     return ase, ase_io
 
 
+def _require_ase_write_modules() -> tuple[Any, Any, Any]:
+    """Lazily imports ``ase``, single-point calculator, and constraints."""
+    ase, _ = _require_ase()
+    try:
+        from ase import constraints as ase_constraints
+        from ase.calculators import singlepoint as ase_singlepoint
+    except ImportError as exc:
+        raise exceptions.OptionalDependencyError(
+            "ASE adapter requires 'ase'. Install via: "
+            "pip install 'xkcd-matchem[ase]'"
+        ) from exc
+    return ase, ase_singlepoint, ase_constraints
+
+
 def _extract_ase_selective_dynamics(
     ase_atoms: Any,
     arrays: dict[str, Any],
@@ -214,9 +228,7 @@ def _attach_ase_constraints(
 
 def to_ase(atoms: structure.AtomsData) -> Any:
     """Converts ``AtomsData`` into an ``ase.Atoms`` instance losslessly."""
-    ase, _ = _require_ase()
-    import ase.calculators.singlepoint as ase_singlepoint
-    import ase.constraints as ase_constraints
+    ase, ase_singlepoint, ase_constraints = _require_ase_write_modules()
 
     cell = (
         atoms.cell

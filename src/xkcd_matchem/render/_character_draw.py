@@ -597,7 +597,8 @@ def _select_best_callout_route(
     hw, hh = half_extents
     vp_b, peers = vp_info
     eff_cl = max(float(clearance), 0.036)
-    best: tuple[float, Any, Any, Any, Any] | None = None
+    best_score = math.inf
+    best: tuple[Any, Any, Any, Any] | None = None
     for ang in (
         alpha_pref, 76.0, 104.0, 62.0, 118.0, 90.0,
         136.0, 44.0, 154.0, 26.0, 170.0, 10.0,
@@ -633,11 +634,12 @@ def _select_best_callout_route(
                 + 0.15 * abs(((ang - alpha_pref + 180.0) % 360.0) - 180.0)
                 + 8.0 * abs(len_h - 0.23)
             )
-            if best is None or score < best[0]:
-                best = (score, ctr, box, pedge, tail)
+            if score < best_score:
+                best_score = score
+                best = (ctr, box, pedge, tail)
     if best is None:
         raise exceptions.StyleError("Unable to route speech callout geometry.")
-    return best[1], best[2], best[3], best[4]
+    return best
 
 
 def _preferred_speech_angle(
