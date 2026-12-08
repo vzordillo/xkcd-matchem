@@ -11,18 +11,23 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Electrochemistry and battery characterization plots (CV, Tafel, dQ/dV)."""
+"""Electrochemistry and battery plots (CV, Tafel, dQ/dV, Nyquist/Bode EIS)."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+import importlib
+import math
 from typing import Any
 
 from matplotlib import axes as maxes
+from matplotlib import figure as mfigure
 from matplotlib import pyplot as plt
 import numpy as np
+from scipy import optimize
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.style import layout
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import patterns
 from xkcd_matchem.style import theme
@@ -1078,3 +1083,718 @@ def plot_dqdv(
         if title:
             ax.set_title(title, color=preset_obj.ink_color)
     return ax
+
+
+def _unsketch_legend(ax: maxes.Axes) -> None:
+    """Disables sketch wobble on an Axes legend frame if present."""
+    leg = ax.get_legend()
+    if leg is not None:
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_sketch_params(0.0, 0.0, 0.0)
+
+
+def _coerce_eis_arrays(
+    z_real: Sequence[float] | np.ndarray | None,
+    z_imag_neg: Sequence[float] | np.ndarray | None,
+    z_complex: Sequence[complex] | np.ndarray | None,
+    freq_hz: Sequence[float] | np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]:
+    """Validates and normalizes EIS ``(Z', -Z'', Z_complex, freq_hz)``."""
+    if z_complex is not None:
+        zc = np.asarray(z_complex, dtype=np.complex128)
+        if zc.ndim != 1 or zc.size < 3:
+            raise exceptions.StructureError(
+                "z_complex must be a 1D array with at least 3 points."
+            )
+        zr = np.asarray(np.real(zc), dtype=np.float64)
+        zi_neg = np.asarray(-np.imag(zc), dtype=np.float64)
+    elif (
+        z_real is not None
+        and z_imag_neg is None
+        and np.iscomplexobj(np.asarray(z_real))
+    ):
+        zc = np.asarray(z_real, dtype=np.complex128)
+        if zc.ndim != 1 or zc.size < 3:
+            raise exceptions.StructureError(
+                "Complex EIS input must be a 1D array with at least 3 points."
+            )
+        zr = np.asarray(np.real(zc), dtype=np.float64)
+        zi_neg = np.asarray(-np.imag(zc), dtype=np.float64)
+    elif z_real is not None and z_imag_neg is not None:
+        zr, zi_neg = _as_1d_pair(z_real, z_imag_neg, "EIS spectrum", min_len=3)
+        zc = zr - 1j * zi_neg
+    else:
+        raise exceptions.StructureError(
+            "plot_eis requires either (z_real, z_imag_neg) or z_complex."
+        )
+
+    if not (np.all(np.isfinite(zr)) and np.all(np.isfinite(zi_neg))):
+        raise exceptions.StructureError("EIS impedance contains NaN or Inf.")
+
+    freqs: np.ndarray | None = None
+    if freq_hz is not None:
+        freqs = np.asarray(freq_hz, dtype=np.float64)
+        if freqs.shape != zr.shape:
+            raise exceptions.StructureError(
+                "freq_hz length must match EIS impedance array."
+            )
+        if not np.all(np.isfinite(freqs)) or np.any(freqs <= 0.0):
+            raise exceptions.StructureError(
+                "freq_hz values must be finite and strictly positive."
+            )
+    return zr, zi_neg, zc, freqs
+
+
+_RandlesFitPack = tuple[
+    float, float, float | None, np.ndarray, np.ndarray, np.ndarray | None
+]
+
+
+def _eval_randles_impedance(
+    freq_hz: np.ndarray,
+    r_s: float,
+    r_ct: float,
+    c_dl: float,
+    cpe_alpha: float = 1.0,
+    sigma_warburg: float = 0.0,
+) -> np.ndarray:
+    """Evaluates complex Randles impedance ``Z(omega)`` in Ohms."""
+    omega = 2.0 * math.pi * np.asarray(freq_hz, dtype=np.float64)
+    y_dl = ((1j * omega) ** cpe_alpha) * c_dl
+    z_farad = r_ct + sigma_warburg * (1.0 - 1j) / np.sqrt(
+        np.maximum(omega, 1e-30)
+    )
+    return np.asarray(r_s + 1.0 / (y_dl + 1.0 / z_farad), dtype=np.complex128)
+
+
+def _fit_randles_circle_only(
+    zr: np.ndarray,
+    zi_neg: np.ndarray,
+) -> _RandlesFitPack:
+    """Fits Nyquist semicircle ``(R_s, R_ct)`` when frequencies are absent."""
+    a_mat = np.column_stack([2.0 * zr, np.ones_like(zr)])
+    b_vec = zr * zr + zi_neg * zi_neg
+    sol, _, _, _ = np.linalg.lstsq(a_mat, b_vec, rcond=None)
+    cx = float(sol[0])
+    rad = math.sqrt(max(float(sol[1]) + cx * cx, 1e-12))
+    rs_c = max(0.0, cx - rad)
+    rct_c = 2.0 * rad
+    theta = np.linspace(0.0, math.pi, 160)
+    zr_arc = rs_c + 0.5 * rct_c * (1.0 - np.cos(theta))
+    zi_arc = 0.5 * rct_c * np.sin(theta)
+    return rs_c, rct_c, None, zr_arc, zi_arc, None
+
+
+def _fit_randles_with_freq(
+    zr: np.ndarray,
+    zi_neg: np.ndarray,
+    zc: np.ndarray,
+    freqs: np.ndarray,
+) -> _RandlesFitPack:
+    """Fits Randles ``(R_s, R_ct, C_dl)`` across excitation frequencies."""
+    f_fine = np.geomspace(float(np.min(freqs)), float(np.max(freqs)), 180)
+    try:
+        echem_mod = importlib.import_module(
+            "xkcd_matchem.core.electrochem_thermo"
+        )
+    except ImportError:
+        echem_mod = None
+    if echem_mod is not None and hasattr(echem_mod, "fit_randles_eis"):
+        res = echem_mod.fit_randles_eis(freqs, zc)
+        rs_v, rct_v, cdl_v = float(res.r_s), float(res.r_ct), float(res.c_dl)
+        alpha_v = float(getattr(res, "cpe_alpha", 1.0))
+        sig_w = float(getattr(res, "sigma_warburg", 0.0))
+        z_fine = (
+            np.asarray(
+                echem_mod.compute_randles_eis(
+                    f_fine,
+                    rs_v,
+                    rct_v,
+                    cdl_v,
+                    cpe_alpha=alpha_v,
+                    sigma_warburg=sig_w,
+                ),
+                dtype=np.complex128,
+            )
+            if hasattr(echem_mod, "compute_randles_eis")
+            else _eval_randles_impedance(
+                f_fine, rs_v, rct_v, cdl_v, alpha_v, sig_w
+            )
+        )
+        return (
+            rs_v,
+            rct_v,
+            cdl_v,
+            np.asarray(np.real(z_fine), dtype=np.float64),
+            np.asarray(-np.imag(z_fine), dtype=np.float64),
+            f_fine,
+        )
+
+    rs0 = max(0.0, float(np.min(zr)))
+    rct0 = max(float(np.max(zr)) - rs0, 2.0 * float(np.max(zi_neg)), 1e-3)
+    w_pk = 2.0 * math.pi * float(freqs[int(np.argmax(zi_neg))])
+    cdl0 = float(np.clip(1.0 / max(w_pk * rct0, 1e-18), 1e-12, 10.0))
+
+    def _residual_stack(
+        f_in: np.ndarray, rs_p: float, rct_p: float, ln_cdl_p: float
+    ) -> np.ndarray:
+        z_m = _eval_randles_impedance(
+            f_in, rs_p, rct_p, math.exp(float(ln_cdl_p))
+        )
+        return np.concatenate([np.real(z_m), -np.imag(z_m)])
+
+    popt, _ = optimize.curve_fit(
+        _residual_stack,
+        freqs,
+        np.concatenate([zr, zi_neg]),
+        p0=[rs0, rct0, math.log(cdl0)],
+        bounds=(
+            [0.0, 1e-6, math.log(1e-13)],
+            [np.inf, np.inf, math.log(1e2)],
+        ),
+        maxfev=6000,
+    )
+    rs_fit, rct_fit, cdl_fit = (
+        float(popt[0]),
+        float(popt[1]),
+        math.exp(float(popt[2])),
+    )
+    z_fine = _eval_randles_impedance(f_fine, rs_fit, rct_fit, cdl_fit)
+    return (
+        rs_fit,
+        rct_fit,
+        cdl_fit,
+        np.asarray(np.real(z_fine), dtype=np.float64),
+        np.asarray(-np.imag(z_fine), dtype=np.float64),
+        f_fine,
+    )
+
+
+def _fit_randles_spectrum(
+    zr: np.ndarray,
+    zi_neg: np.ndarray,
+    zc: np.ndarray,
+    freqs: np.ndarray | None,
+) -> _RandlesFitPack:
+    """Fits Randles ``(R_s, R_ct, C_dl)`` and returns smooth fit curves."""
+    if freqs is not None:
+        return _fit_randles_with_freq(zr, zi_neg, zc, freqs)
+    return _fit_randles_circle_only(zr, zi_neg)
+
+
+def _format_capacitance(c_farad: float) -> str:
+    """Formats double-layer capacitance cleanly across pF..F decades."""
+    val = abs(c_farad)
+    if val >= 1e-1:
+        return f"{c_farad:.2f} F"
+    if val >= 1e-4:
+        return f"{c_farad * 1e3:.2f} mF"
+    if val >= 1e-7:
+        return f"{c_farad * 1e6:.2f} $\\mu$F"
+    if val >= 1e-10:
+        return f"{c_farad * 1e9:.2f} nF"
+    return f"{c_farad * 1e12:.2f} pF"
+
+
+def _format_decade_hz(exponent: int) -> str:
+    """Formats ``10**exponent`` Hz concisely (e.g. ``1 Hz``, ``10 kHz``)."""
+    if exponent >= 6:
+        return f"{10 ** (exponent - 6):g} MHz"
+    if exponent >= 3:
+        return f"{10 ** (exponent - 3):g} kHz"
+    if exponent >= 0:
+        return f"{10**exponent:g} Hz"
+    return f"{10.0**exponent:g} Hz"
+
+
+def _annotate_nyquist_decades(
+    ax: maxes.Axes,
+    zr: np.ndarray,
+    zi_neg: np.ndarray,
+    freqs: np.ndarray,
+    ink_col: str,
+    bg_col: str,
+    accent_col: str,
+) -> None:
+    """Marks and outward-normal labels decade frequencies on a Nyquist plot."""
+    log_f = np.log10(freqs)
+    d_min = int(math.ceil(float(np.min(log_f)) - 0.04))
+    d_max = int(math.floor(float(np.max(log_f)) + 0.04))
+    if d_max < d_min:
+        return
+    step = 2 if (d_max - d_min) >= 4 else 1
+    exponents = list(range(d_min, d_max + 1, step))
+    cx = 0.5 * (float(np.min(zr)) + float(np.max(zr)))
+    used_indices: set[int] = set()
+    for exp_k in exponents:
+        idx = int(np.argmin(np.abs(log_f - float(exp_k))))
+        if idx in used_indices or abs(float(log_f[idx]) - float(exp_k)) > 0.35:
+            continue
+        used_indices.add(idx)
+        px = float(zr[idx])
+        py = float(zi_neg[idx])
+        ax.scatter(
+            [px],
+            [py],
+            s=66.0,
+            facecolor=accent_col,
+            edgecolor=ink_col,
+            linewidth=1.3,
+            zorder=5.4,
+        )
+        nx = px - cx
+        ny = max(py, 0.15 * max(float(np.ptp(zr)), 1.0))
+        norm = max(math.hypot(nx, ny), 1e-6)
+        dx_pt = int(round(13.0 * nx / norm))
+        dy_pt = int(round(13.0 * ny / norm))
+        ann = ax.annotate(
+            _format_decade_hz(exp_k),
+            xy=(px, py),
+            xytext=(dx_pt, max(dy_pt, 8)),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=8.0,
+            color=ink_col,
+            bbox=theme.label_halo_bbox(bg_col, pad=0.07, alpha=0.88),
+            zorder=6.4,
+        )
+        patch = ann.get_bbox_patch()
+        if patch is not None:
+            patch.set_sketch_params(0.0, 0.0, 0.0)
+
+
+def _draw_randles_summary_box(
+    ax: maxes.Axes,
+    params: tuple[float, float, float | None],
+    ink_col: str,
+    bg_col: str,
+    guide_col: str,
+) -> None:
+    """Places an ink-first un-sketched Randles parameter summary box."""
+    r_s, r_ct, c_dl = params
+    lines = [
+        f"$R_s$ = {r_s:.2f} $\\Omega$",
+        f"$R_{{\\mathrm{{ct}}}}$ = {r_ct:.2f} $\\Omega$",
+    ]
+    if c_dl is not None:
+        lines.append(f"$C_{{\\mathrm{{dl}}}}$ = {_format_capacitance(c_dl)}")
+    box = ax.text(
+        0.04,
+        0.95,
+        "\n".join(lines),
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=8.6,
+        color=ink_col,
+        bbox={
+            "boxstyle": "round,pad=0.28",
+            "facecolor": bg_col,
+            "edgecolor": guide_col,
+            "linewidth": 1.05,
+        },
+        zorder=6.5,
+    )
+    patch = box.get_bbox_patch()
+    if patch is not None:
+        patch.set_sketch_params(0.0, 0.0, 0.0)
+
+
+def _draw_nyquist_panel(
+    ax: maxes.Axes,
+    zr: np.ndarray,
+    zi_neg: np.ndarray,
+    freqs: np.ndarray | None,
+    fit_pack: _RandlesFitPack | None,
+    decade_tags: bool,
+    preset_in: str | theme.ThemePreset,
+    series: Sequence[str],
+) -> None:
+    """Renders the equal-aspect Nyquist ``-Z''`` vs ``Z'`` impedance panel."""
+    preset_obj = theme.get_preset(preset_in)
+    sw = theme.stroke_weights(preset_in)
+    guide_col = theme.guide_color(preset_in)
+    data_col = theme.theme_series_color(
+        series[5 % len(series)],
+        preset_obj.axes_facecolor,
+        preset_obj.ink_color,
+    )
+    fit_col = theme.theme_series_color(
+        series[6 % len(series)],
+        preset_obj.axes_facecolor,
+        preset_obj.ink_color,
+    )
+    tag_col = theme.theme_series_color(
+        series[3 % len(series)],
+        preset_obj.axes_facecolor,
+        preset_obj.ink_color,
+    )
+
+    z_ln = ax.axhline(
+        0.0, color=guide_col, linestyle=":", lw=sw.guide, alpha=0.70, zorder=1.4
+    )
+    z_ln.set_sketch_params(0.0, 0.0, 0.0)
+
+    if fit_pack is not None:
+        ax.plot(
+            fit_pack[3],
+            fit_pack[4],
+            color=fit_col,
+            linestyle="--",
+            lw=sw.overlay,
+            zorder=3.1,
+            label="Randles Fit",
+        )
+    else:
+        ax.plot(
+            zr,
+            zi_neg,
+            color=data_col,
+            lw=sw.overlay,
+            alpha=0.65,
+            zorder=3.4,
+        )
+
+    ax.scatter(
+        zr,
+        zi_neg,
+        s=44.0,
+        facecolor=data_col,
+        edgecolor=preset_obj.ink_color,
+        linewidth=1.15,
+        zorder=4.5,
+        label="EIS Data",
+    )
+
+    if decade_tags and freqs is not None:
+        _annotate_nyquist_decades(
+            ax,
+            zr,
+            zi_neg,
+            freqs,
+            preset_obj.ink_color,
+            preset_obj.axes_facecolor,
+            tag_col,
+        )
+    if fit_pack is not None:
+        _draw_randles_summary_box(
+            ax,
+            (fit_pack[0], fit_pack[1], fit_pack[2]),
+            preset_obj.ink_color,
+            preset_obj.axes_facecolor,
+            guide_col,
+        )
+        ax.legend(loc="upper right", frameon=True, fontsize=8.4)
+
+    ax.margins(x=0.10, y=0.22)
+    ax.set_aspect("equal", adjustable="datalim")
+    ax.set_xlabel("$Z'$ ($\\Omega$)")
+    ax.set_ylabel("$-Z''$ ($\\Omega$)")
+    theme.apply_xkcd_spines(ax, preset=preset_in)
+    _unsketch_legend(ax)
+
+
+def _draw_bode_panel(
+    ax: maxes.Axes,
+    zc: np.ndarray,
+    freqs: np.ndarray,
+    fit_pack: _RandlesFitPack | None,
+    show_badge: bool,
+    preset_in: str | theme.ThemePreset,
+    series: Sequence[str],
+) -> None:
+    """Renders Bode ``log10|Z|`` and phase ``-phi`` vs ``log10(f / Hz)``."""
+    preset_obj = theme.get_preset(preset_in)
+    sw = theme.stroke_weights(preset_in)
+    col_mag = theme.theme_series_color(
+        series[5 % len(series)],
+        preset_obj.axes_facecolor,
+        preset_obj.ink_color,
+    )
+    col_ph = theme.theme_series_color(
+        series[6 % len(series)],
+        preset_obj.axes_facecolor,
+        preset_obj.ink_color,
+    )
+
+    order = np.argsort(freqs)
+    log_f = np.log10(freqs[order])
+    z_ord = zc[order]
+    log_mag = np.log10(np.maximum(np.abs(z_ord), 1e-15))
+    neg_phase = -np.degrees(np.angle(z_ord))
+
+    ax_ph = ax.twinx()
+    ax_ph.tick_params(
+        axis="x",
+        which="both",
+        bottom=False,
+        top=False,
+        labelbottom=False,
+        labeltop=False,
+    )
+    if fit_pack is not None and fit_pack[5] is not None:
+        f_fine = fit_pack[5]
+        z_fine = fit_pack[3] - 1j * fit_pack[4]
+        ord_f = np.argsort(f_fine)
+        lf_fine = np.log10(f_fine[ord_f])
+        zf_ord = z_fine[ord_f]
+        ax.plot(
+            lf_fine,
+            np.log10(np.maximum(np.abs(zf_ord), 1e-15)),
+            color=col_mag,
+            linestyle="--",
+            lw=sw.overlay,
+            zorder=3.0,
+        )
+        ax_ph.plot(
+            lf_fine,
+            -np.degrees(np.angle(zf_ord)),
+            color=col_ph,
+            linestyle="--",
+            lw=sw.overlay,
+            zorder=3.0,
+        )
+        ax.scatter(
+            log_f,
+            log_mag,
+            s=36.0,
+            facecolor=col_mag,
+            edgecolor=preset_obj.ink_color,
+            linewidth=1.05,
+            zorder=4.4,
+            label="$\\log_{10}|Z|$",
+        )
+        ax_ph.scatter(
+            log_f,
+            neg_phase,
+            s=36.0,
+            marker="s",
+            facecolor=col_ph,
+            edgecolor=preset_obj.ink_color,
+            linewidth=1.05,
+            zorder=4.3,
+            label="$-\\phi$",
+        )
+    else:
+        ax.plot(
+            log_f,
+            log_mag,
+            color=col_mag,
+            lw=sw.primary,
+            zorder=3.8,
+            label="$\\log_{10}|Z|$",
+        )
+        ax_ph.plot(
+            log_f,
+            neg_phase,
+            color=col_ph,
+            linestyle="-.",
+            lw=sw.primary,
+            zorder=3.6,
+            label="$-\\phi$",
+        )
+
+    if show_badge and fit_pack is not None:
+        _draw_randles_summary_box(
+            ax,
+            (fit_pack[0], fit_pack[1], fit_pack[2]),
+            preset_obj.ink_color,
+            preset_obj.axes_facecolor,
+            theme.guide_color(preset_in),
+        )
+
+    ax.set_xlabel("$\\log_{10}(f / \\mathrm{Hz})$")
+    ax.set_ylabel("$\\log_{10}|Z|$ ($\\Omega$)", color=preset_obj.ink_color)
+    ax_ph.set_ylabel("Phase $-\\phi$ ($^\\circ$)", color=preset_obj.ink_color)
+    ax_ph.tick_params(axis="y", colors=preset_obj.ink_color)
+    theme.apply_xkcd_spines(ax, preset=preset_in)
+    ax_ph.spines["top"].set_visible(False)
+    ax_ph.spines["left"].set_visible(False)
+    ax_ph.spines["bottom"].set_visible(False)
+    ax_ph.spines["right"].set_visible(True)
+    ax_ph.spines["right"].set_edgecolor(preset_obj.ink_color)
+    ax_ph.spines["right"].set_linewidth(preset_obj.linewidth)
+
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax_ph.get_legend_handles_labels()
+    if h1 or h2:
+        leg = ax.legend(
+            h1 + h2,
+            l1 + l2,
+            loc="upper right",
+            frameon=True,
+            fontsize=8.3,
+        )
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_sketch_params(0.0, 0.0, 0.0)
+
+
+def plot_eis(
+    z_real: Sequence[float] | np.ndarray | None = None,
+    z_imag_neg: Sequence[float] | np.ndarray | None = None,
+    *,
+    z_complex: Sequence[complex] | np.ndarray | None = None,
+    freq_hz: Sequence[float] | np.ndarray | None = None,
+    mode: str = "nyquist",
+    fit_randles: bool = False,
+    decade_tags: bool = True,
+    ax: maxes.Axes | None = None,
+    preset: str | theme.ThemePreset | None = None,
+    palette: str | Sequence[str] = "okabe_ito",
+    title: str | None = None,
+) -> tuple[mfigure.Figure, Any]:
+    """Plots Electrochemical Impedance Spectroscopy (Nyquist and/or Bode).
+
+    Supports equal-aspect Nyquist diagrams (``-Z''`` vs ``Z'`` in ``Ohms``),
+    dual-ordinate Bode magnitude & phase plots (``log10|Z|`` and ``-phi`` vs
+    ``log10(f / Hz)``), and coupled two-panel ``mode="both"`` layouts. When
+    ``fit_randles=True``, fits the Randles equivalent-circuit transfer
+    function::
+
+        Z(omega) = R_s + 1 / (j * omega * C_dl + 1 / R_ct)
+
+    via nonlinear least squares (``scipy.optimize.curve_fit``), overlaying the
+    ``sw.overlay`` fit curve behind data markers and rendering an ink-first
+    ``(R_s, R_ct, C_dl)`` summary box.
+
+    Assumptions & Validity:
+      - Nyquist plots enforce ``ax.set_aspect("equal", adjustable="datalim")``
+        so single-time-constant RC loops appear as true geometric semicircles
+        of diameter ``R_ct`` and semi-infinite Warburg diffusion tails maintain
+        their exact physical ``45 deg`` slope.
+      - Basic Randles fitting assumes a single dominant charge-transfer time
+        constant in the fitted frequency window.
+
+    References:
+      - Randles, J. E. B. (1947). *Discuss. Faraday Soc.* **1**, 11-19.
+      - Orazem, M. E., & Tribollet, B. (2017). *Electrochemical Impedance
+        Spectroscopy* (2nd ed.). Wiley.
+
+    Args:
+      z_real: Real impedance component ``Z'`` in Ohms (or complex ``Z`` array
+        when ``z_imag_neg`` and ``z_complex`` are ``None``).
+      z_imag_neg: Negative imaginary component ``-Z'' = -Im(Z)`` in Ohms.
+      z_complex: Optional complex impedance ``Z = Z' + j Z''`` in Ohms.
+      freq_hz: Optional AC excitation frequencies ``f`` in Hz (required for
+        ``mode="bode"`` and ``mode="both"``, and used for ``C_dl`` extraction
+        and decade tags).
+      mode: ``"nyquist"``, ``"bode"``, or ``"both"``.
+      fit_randles: Fit and overlay a Randles equivalent-circuit curve and
+        ``(R_s, R_ct, C_dl)`` parameter box.
+      decade_tags: Mark and label decade frequencies (``1 Hz``, ``100 Hz``,
+        ``10 kHz``, ...) in ``preset.ink_color`` along the Nyquist curve.
+      ax: Optional target ``Axes`` (for ``mode="nyquist"`` or ``mode="bode"``).
+      preset: Visual theme preset name or ``ThemePreset`` (``None`` uses
+        ``"classic"``).
+      palette: Series palette name or hex sequence.
+      title: Optional plot heading.
+
+    Returns:
+      ``(fig, ax)`` for ``mode="nyquist"`` or ``mode="bode"``, or
+      ``(fig, (ax_nyquist, ax_bode))`` for ``mode="both"``.
+
+    Raises:
+      StructureError: If impedance inputs are missing/mismatched, ``mode`` is
+        unknown, or ``freq_hz`` is missing in Bode modes.
+    """
+    mode_key = mode.strip().lower()
+    if mode_key not in ("nyquist", "bode", "both"):
+        raise exceptions.StructureError(
+            f"Unsupported EIS mode {mode!r}; expected 'nyquist', 'bode', or "
+            "'both'."
+        )
+    zr, zi_neg, zc, freqs = _coerce_eis_arrays(
+        z_real, z_imag_neg, z_complex, freq_hz
+    )
+    if mode_key in ("bode", "both") and freqs is None:
+        raise exceptions.StructureError(
+            f"EIS mode={mode_key!r} requires positive 'freq_hz' values."
+        )
+    if mode_key == "both" and ax is not None:
+        raise exceptions.StructureError(
+            "plot_eis(mode='both') creates 2 panels; pass ax=None."
+        )
+
+    eff_preset: str | theme.ThemePreset = (
+        "classic" if preset is None else preset
+    )
+    preset_obj = theme.get_preset(eff_preset)
+    series = palettes.get_palette(palette)
+    fit_pack = (
+        _fit_randles_spectrum(zr, zi_neg, zc, freqs) if fit_randles else None
+    )
+
+    with theme.xkcd_style(preset=eff_preset):
+        if mode_key == "nyquist":
+            if ax is None:
+                fig, ax = plt.subplots(figsize=(5.8, 4.6))
+            else:
+                theme.style_existing_axes(ax, preset=eff_preset)
+                fig_raw = ax.get_figure()
+                if not isinstance(fig_raw, mfigure.Figure):
+                    raise exceptions.StructureError(
+                        "Target Axes must belong to a Figure."
+                    )
+                fig = fig_raw
+            _draw_nyquist_panel(
+                ax,
+                zr,
+                zi_neg,
+                freqs,
+                fit_pack,
+                decade_tags,
+                eff_preset,
+                series,
+            )
+            if title:
+                ax.set_title(title, color=preset_obj.ink_color)
+            layout.avoid_text_overlaps(ax, clamp_to_axes=True)
+            return fig, ax
+
+        if freqs is None:
+            raise exceptions.StructureError(
+                "Bode EIS mode requires positive 'freq_hz' values."
+            )
+
+        if mode_key == "bode":
+            if ax is None:
+                fig, ax = plt.subplots(figsize=(6.2, 4.4))
+            else:
+                theme.style_existing_axes(ax, preset=eff_preset)
+                fig_raw = ax.get_figure()
+                if not isinstance(fig_raw, mfigure.Figure):
+                    raise exceptions.StructureError(
+                        "Target Axes must belong to a Figure."
+                    )
+                fig = fig_raw
+            _draw_bode_panel(
+                ax, zc, freqs, fit_pack, fit_randles, eff_preset, series
+            )
+            if title:
+                ax.set_title(title, color=preset_obj.ink_color)
+            layout.avoid_text_overlaps(ax, clamp_to_axes=True)
+            return fig, ax
+
+        fig, (ax_nyq, ax_bode) = plt.subplots(1, 2, figsize=(11.4, 4.6))
+        _draw_nyquist_panel(
+            ax_nyq,
+            zr,
+            zi_neg,
+            freqs,
+            fit_pack,
+            decade_tags,
+            eff_preset,
+            series,
+        )
+        _draw_bode_panel(
+            ax_bode, zc, freqs, fit_pack, False, eff_preset, series
+        )
+        if title:
+            fig.suptitle(title, color=preset_obj.ink_color)
+        fig.tight_layout()
+        layout.avoid_text_overlaps(ax_nyq, clamp_to_axes=True)
+        layout.avoid_text_overlaps(ax_bode, clamp_to_axes=True)
+    return fig, (ax_nyq, ax_bode)

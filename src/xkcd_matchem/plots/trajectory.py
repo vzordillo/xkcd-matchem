@@ -11,17 +11,21 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Molecular dynamics time-series, RDF, RMSD, and GIF trajectory animation."""
+"""Molecular dynamics time-series, MSD, RDF, RMSD, and GIF trajectory plots."""
 
 from __future__ import annotations
 
+import collections
 from collections.abc import Mapping
 from collections.abc import Sequence
 from importlib import util
+import math
 import pathlib
+import warnings
 
 from matplotlib import animation
 from matplotlib import axes as maxes
+from matplotlib import figure as mfigure
 from matplotlib import pyplot as plt
 import numpy as np
 
@@ -29,9 +33,22 @@ from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
 from xkcd_matchem.core import structure
 from xkcd_matchem.core import trajectory
+from xkcd_matchem.core import units
+from xkcd_matchem.data import elements
 from xkcd_matchem.io import loader
 from xkcd_matchem.render import structure3d
+from xkcd_matchem.style import layout
+from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
+
+
+def _unsketch_legend(ax: maxes.Axes) -> None:
+    """Disables sketch wobble on an Axes legend frame if present."""
+    leg = ax.get_legend()
+    if leg is not None:
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def _resolve_timeseries_xaxis(
@@ -55,26 +72,81 @@ def _resolve_timeseries_xaxis(
     return np.arange(len(traj), dtype=np.float64), "Frame Index"
 
 
+def _resolve_tetrahedral_species(
+    traj: trajectory.Trajectory,
+    center_symbol: str | None,
+) -> str:
+    """Selects explicit or most abundant network species for tetrahedral q."""
+    if center_symbol is not None:
+        return elements.get_element(center_symbol).symbol
+    first_syms = traj[0].symbols
+    if "O" in first_syms:
+        return "O"
+    if not first_syms:
+        return "O"
+    return collections.Counter(first_syms).most_common(1)[0][0]
+
+
 def plot_md_timeseries(
     traj: trajectory.Trajectory,
     ax: maxes.Axes | None = None,
     quantity: str = "rmsd",
     running_window: int = 0,
     color: str = "#0072B2",
-    preset: str | theme.ThemePreset = "classic",
+    preset: str | theme.ThemePreset | None = "classic",
     title: str | None = None,
+    *,
+    metric: str | None = None,
+    center_symbol: str | None = None,
 ) -> maxes.Axes:
-    """Plots energy, temperature, pressure, or RMSD along an MD trajectory."""
+    """Plots RMSD, MSD, tetrahedral order, energy, T, or P vs trajectory time.
+
+    Args:
+      traj: Input multi-frame ``Trajectory``.
+      ax: Optional target Matplotlib ``Axes``.
+      quantity: Scalar series key: ``"rmsd"``, ``"msd"``,
+        ``"tetrahedral_order"`` (or ``"q"``), ``"energy"``, ``"temperature"``,
+        or ``"pressure"``.
+      running_window: Optional boxcar running-average window length.
+      color: Primary trace hex color.
+      preset: Visual theme preset name or ``ThemePreset`` (``None`` uses
+        ``"classic"``).
+      title: Optional plot heading.
+      metric: Optional alias overriding ``quantity`` when provided.
+      center_symbol: Optional species symbol for ``"tetrahedral_order"``
+        evaluation (defaults to ``"O"`` when present, else dominant species).
+
+    Returns:
+      Styled Matplotlib ``Axes`` containing the MD time series.
+
+    Raises:
+      StructureError: If ``traj`` is empty or the requested series is missing.
+    """
     if len(traj) == 0:
         raise exceptions.StructureError("Trajectory has zero frames.")
+    eff_preset: str | theme.ThemePreset = (
+        "classic" if preset is None else preset
+    )
+    raw_qty = quantity if metric is None else metric
     xs, x_label = _resolve_timeseries_xaxis(traj)
-    q_key = quantity.lower()
+    q_key = raw_qty.strip().lower()
     if q_key == "rmsd":
         ys = traj.rmsd(ref_index=0)
         y_label = "RMSD (A)"
+        series_lbl = "RMSD"
+    elif q_key == "msd":
+        ys = traj.msd(ref_index=0)
+        y_label = "MSD ($\\mathrm{\\AA}^2$)"
+        series_lbl = "MSD"
+    elif q_key in ("tetrahedral_order", "tetrahedral", "q"):
+        c_sym = _resolve_tetrahedral_species(traj, center_symbol)
+        ys = traj.tetrahedral_order(center_symbol=c_sym)
+        y_label = "Tetrahedral Order $q$"
+        series_lbl = f"q ({c_sym})"
     elif q_key == "energy":
         ys = traj.energy_profile(relative=True, unit="eV")
         y_label = "Delta Energy (eV)"
+        series_lbl = "ENERGY"
     elif q_key == "temperature":
         if traj.temperatures is None:
             raise exceptions.StructureError(
@@ -82,6 +154,7 @@ def plot_md_timeseries(
             )
         ys = traj.temperatures
         y_label = "Temperature (K)"
+        series_lbl = "TEMPERATURE"
     elif q_key == "pressure":
         if traj.pressures is None:
             raise exceptions.StructureError(
@@ -89,36 +162,43 @@ def plot_md_timeseries(
             )
         ys = traj.pressures
         y_label = "Pressure"
+        series_lbl = "PRESSURE"
     else:
         raise exceptions.StructureError(
-            f"Unsupported MD quantity {quantity!r}."
+            f"Unsupported MD quantity {raw_qty!r}."
         )
 
-    preset_obj = theme.get_preset(preset)
-    sw = theme.stroke_weights(preset)
+    preset_obj = theme.get_preset(eff_preset)
+    sw = theme.stroke_weights(eff_preset)
+    trace_col = theme.theme_series_color(
+        color, preset_obj.axes_facecolor, preset_obj.ink_color
+    )
     has_smooth = 1 < running_window <= len(ys)
-    with theme.xkcd_style(preset=preset):
+    with theme.xkcd_style(preset=eff_preset):
         if ax is None:
             _, ax = plt.subplots(figsize=(6.4, 3.8))
         else:
-            theme.style_existing_axes(ax, preset=preset)
+            theme.style_existing_axes(ax, preset=eff_preset)
         ax.plot(
             xs,
             ys,
-            color=color,
+            color=trace_col,
             lw=sw.overlay if has_smooth else sw.primary,
             alpha=0.48 if has_smooth else 0.88,
             zorder=2.5 if has_smooth else 3.5,
-            label=quantity.upper(),
+            label=series_lbl,
         )
         if has_smooth:
             kernel = np.ones(running_window, dtype=np.float64) / running_window
             smooth = np.convolve(ys, kernel, mode="valid")
             xs_smooth = np.convolve(xs, kernel, mode="valid")
+            mean_col = theme.theme_series_color(
+                "#D55E00", preset_obj.axes_facecolor, preset_obj.ink_color
+            )
             ax.plot(
                 xs_smooth,
                 smooth,
-                color="#D55E00",
+                color=mean_col,
                 lw=sw.primary,
                 zorder=4.0,
                 label=f"{running_window}-pt mean",
@@ -126,10 +206,309 @@ def plot_md_timeseries(
             ax.legend(loc="best", frameon=True)
         ax.set_xlabel(x_label)
         ax.set_ylabel(y_label)
-        theme.apply_xkcd_spines(ax, preset=preset)
+        theme.apply_xkcd_spines(ax, preset=eff_preset)
+        _unsketch_legend(ax)
         if title:
             ax.set_title(title, color=preset_obj.ink_color)
     return ax
+
+
+def _resolve_msd_times_ps(
+    traj: trajectory.Trajectory,
+    timestep_ps: float | None,
+) -> np.ndarray:
+    """Resolves monotonic trajectory lag times in picoseconds (ps)."""
+    n_frames = len(traj)
+    if timestep_ps is not None:
+        dt = float(timestep_ps)
+        if not math.isfinite(dt) or dt <= 0.0:
+            raise exceptions.StructureError(
+                "timestep_ps must be finite and strictly positive."
+            )
+        return np.arange(n_frames, dtype=np.float64) * dt
+    if traj.times is not None:
+        raw_tu = traj.metadata.get("time_unit")
+        tu = str(raw_tu).strip() if isinstance(raw_tu, str) else ""
+        src_unit = (
+            tu
+            if (tu and tu.lower() not in ("unspecified", "unknown", "none"))
+            else str(units.INTERNAL_UNITS["time"])
+        )
+        t_ps = units.convert_time(traj.times, src_unit, "ps")
+        return np.asarray(t_ps - float(t_ps[0]), dtype=np.float64)
+    meta_dt = traj.metadata.get("timestep_ps")
+    if isinstance(meta_dt, (int, float)) and float(meta_dt) > 0.0:
+        return np.arange(n_frames, dtype=np.float64) * float(meta_dt)
+    return np.arange(n_frames, dtype=np.float64)
+
+
+def _select_msd_fit_mask(
+    times_ps: np.ndarray,
+    fit_window: tuple[float, float] | None,
+) -> np.ndarray:
+    """Selects time indices inside ``fit_window`` or diffusive tail window."""
+    if fit_window is not None:
+        t_lo = min(float(fit_window[0]), float(fit_window[1]))
+        t_hi = max(float(fit_window[0]), float(fit_window[1]))
+        mask = (times_ps >= t_lo - 1e-12) & (times_ps <= t_hi + 1e-12)
+        if int(np.sum(mask)) < 2:
+            raise exceptions.StructureError(
+                f"fit_window {fit_window!r} selects fewer than 2 MSD points."
+            )
+        return np.asarray(mask, dtype=bool)
+    n_pts = times_ps.size
+    mask = np.zeros(n_pts, dtype=bool)
+    start_idx = max(1, int(round(0.15 * n_pts))) if n_pts >= 6 else 0
+    mask[start_idx:] = True
+    return mask
+
+
+def _evaluate_msd_diffusion_fit(
+    t_fit: np.ndarray,
+    msd_fit: np.ndarray,
+    dimensionality: int,
+) -> tuple[float, float, float, float, float, float | None]:
+    """Fits OLS slope, Einstein D (A^2/ps & cm^2/s), R^2, and log-log alpha."""
+    if float(np.ptp(t_fit)) <= 1e-15:
+        raise exceptions.StructureError(
+            "MSD time values in fit window have zero span."
+        )
+    coeffs = np.polyfit(t_fit, msd_fit, 1)
+    slope = float(coeffs[0])
+    intercept = float(coeffs[1])
+    y_hat = slope * t_fit + intercept
+    ss_res = float(np.sum((msd_fit - y_hat) ** 2))
+    ss_tot = float(np.sum((msd_fit - np.mean(msd_fit)) ** 2))
+    r_sq = 1.0 if ss_tot <= 1e-15 else 1.0 - ss_res / ss_tot
+    d_a2_ps = slope / (2.0 * float(dimensionality))
+    d_cm2_s = d_a2_ps * 1e-4
+
+    pos = (t_fit > 1e-12) & (msd_fit > 1e-12)
+    alpha: float | None = None
+    if int(np.sum(pos)) >= 3 and float(np.ptp(np.log(t_fit[pos]))) > 1e-6:
+        alpha = float(
+            np.polyfit(np.log(t_fit[pos]), np.log(msd_fit[pos]), 1)[0]
+        )
+    return slope, intercept, d_a2_ps, d_cm2_s, r_sq, alpha
+
+
+def _render_msd_axes(
+    ax: maxes.Axes,
+    times_ps: np.ndarray,
+    msd_vals: np.ndarray,
+    fit_mask: np.ndarray,
+    fit_stats: tuple[float, float, float, float, float, float | None],
+    meta: tuple[int, str, str, str | None, str | theme.ThemePreset],
+) -> tuple[mfigure.Figure, maxes.Axes]:
+    """Draws MSD trace, Einstein fit line, and ink-first D & R^2 badge."""
+    slope, intercept, d_a2_ps, d_cm2_s, r_sq, alpha = fit_stats
+    dim, sp_tag, color, title, eff_preset = meta
+    non_diffusive = alpha is not None and abs(alpha - 1.0) > 0.25
+    preset_obj = theme.get_preset(eff_preset)
+    sw = theme.stroke_weights(eff_preset)
+    data_col = theme.theme_series_color(
+        color, preset_obj.axes_facecolor, preset_obj.ink_color
+    )
+    fit_col = theme.theme_series_color(
+        palettes.get_palette("okabe_ito")[6],
+        preset_obj.axes_facecolor,
+        preset_obj.ink_color,
+    )
+    fig_raw = ax.get_figure()
+    if not isinstance(fig_raw, mfigure.Figure):
+        raise exceptions.StructureError(
+            "Target Axes must be attached to a Matplotlib Figure."
+        )
+
+    ax.plot(
+        times_ps[fit_mask],
+        slope * times_ps[fit_mask] + intercept,
+        color=fit_col,
+        linestyle="--",
+        lw=sw.overlay,
+        zorder=3.0,
+        label=f"Einstein Fit ({dim}D)",
+    )
+    ax.plot(
+        times_ps,
+        msd_vals,
+        color=data_col,
+        lw=sw.primary,
+        zorder=3.8,
+        label=f"MSD ({sp_tag})",
+    )
+    lines = [
+        f"$D$ = {d_a2_ps:.3g} $\\mathrm{{\\AA}}^2$/ps",
+        f"  = {d_cm2_s:.2e} cm$^2$/s",
+        f"$R^2$ = {r_sq:.3f}",
+    ]
+    if non_diffusive and alpha is not None:
+        lines.append(f"Warn: $\\alpha$ = {alpha:.2f} != 1")
+    badge = ax.text(
+        0.04,
+        0.94,
+        "\n".join(lines),
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=8.8,
+        color=preset_obj.ink_color,
+        bbox={
+            "boxstyle": "round,pad=0.3",
+            "facecolor": preset_obj.axes_facecolor,
+            "edgecolor": theme.guide_color(eff_preset),
+            "linewidth": 1.05,
+        },
+        zorder=6.2,
+    )
+    b_patch = badge.get_bbox_patch()
+    if b_patch is not None:
+        b_patch.set_sketch_params(0.0, 0.0, 0.0)
+
+    t_span_val = max(float(np.ptp(times_ps)), 1.0)
+    ax.set_xlim(
+        float(np.min(times_ps)) - 0.03 * t_span_val,
+        float(np.max(times_ps)) + 0.05 * t_span_val,
+    )
+    ax.set_ylim(
+        min(0.0, float(np.min(msd_vals))),
+        max(float(np.max(msd_vals)), 1e-6) * 1.22,
+    )
+    ax.set_xlabel("Lag Time $t$ (ps)")
+    ax.set_ylabel("MSD ($\\mathrm{\\AA}^2$)")
+    ax.legend(loc="lower right", frameon=True, fontsize=8.5)
+    theme.apply_xkcd_spines(ax, preset=eff_preset)
+    _unsketch_legend(ax)
+    if title:
+        ax.set_title(title, color=preset_obj.ink_color)
+    layout.avoid_text_overlaps(ax, clamp_to_axes=True)
+    return fig_raw, ax
+
+
+def plot_msd(
+    traj: trajectory.Trajectory,
+    *,
+    species: str | None = None,
+    fit_window: tuple[float, float] | None = None,
+    timestep_ps: float | None = None,
+    dimensionality: int = 3,
+    ax: maxes.Axes | None = None,
+    preset: str | theme.ThemePreset | None = None,
+    remove_com: bool = False,
+    color: str = "#0072B2",
+    title: str | None = None,
+) -> tuple[mfigure.Figure, maxes.Axes]:
+    """Plots mean-squared displacement ``MSD(t)`` and Einstein diffusion ``D``.
+
+    Evaluates periodic-unwrapped mean-squared displacement from initial frame
+    ``t_0``::
+
+        MSD(t) = < |r_i(t) - r_i(0)|^2 >
+
+    and extracts the self-diffusion coefficient ``D`` via ordinary least-squares
+    regression over the linear diffusive regime using the ``d``-dimensional
+    Einstein relation::
+
+        D = (1 / (2 * d)) * lim_{t -> inf} d(MSD(t)) / dt
+
+    reported in both ``A^2/ps`` and ``cm^2/s`` (``1 A^2/ps = 10^-4 cm^2/s``).
+    Also estimates the apparent anomalous power-law exponent ``alpha`` from
+    ``MSD(t) ~ t^alpha`` and emits a ``UserWarning`` plus badge alert whenever
+    ``|alpha - 1| > 0.25`` (ballistic, sub-diffusive/caged, or non-diffusive
+    sampling).
+
+    Assumptions & Validity:
+      - Requires diffusive linear scaling (``alpha ~ 1``) beyond the short-time
+        ballistic regime and finite-box equilibration.
+      - When trajectories store wrapped periodic coordinates without image
+        flags, ``traj.msd()`` assumes frame-to-frame atomic displacements stay
+        below the Wigner-Seitz minimum-image inradius.
+
+    References:
+      - Einstein, A. (1905). *Ann. Phys.* **322**(8), 549-560.
+      - Allen, M. P., & Tildesley, D. J. (2017). *Computer Simulation of
+        Liquids* (2nd ed.). Oxford University Press.
+
+    Args:
+      traj: Multi-frame molecular dynamics ``Trajectory`` (``>= 2`` frames).
+      species: Optional element symbol restricting the MSD average to one
+        diffusing species (e.g., ``"Li"`` or ``"O"``).
+      fit_window: Optional ``(t_min_ps, t_max_ps)`` window in picoseconds for
+        the Einstein linear fit (defaults to ``[15%, 100%]`` of trajectory).
+      timestep_ps: Optional time step between frames in picoseconds overriding
+        ``traj.times``.
+      dimensionality: Diffusion dimensionality ``d`` in ``{1, 2, 3}`` (``3``
+        for bulk 3D diffusion, ``2`` for in-plane 2D slab/sheet diffusion,
+        ``1`` for 1D channel diffusion).
+      ax: Optional target Matplotlib ``Axes``.
+      preset: Visual theme preset name or ``ThemePreset`` (``None`` uses
+        ``"classic"``).
+      remove_com: Subtract overall center-of-mass drift before MSD calculation.
+      color: Primary MSD curve hex color.
+      title: Optional plot heading.
+
+    Returns:
+      Tuple ``(fig, ax)`` containing the MSD figure and styled ``Axes``.
+
+    Raises:
+      StructureError: If ``traj`` has fewer than 2 frames, ``dimensionality``
+        is not 1, 2, or 3, ``species`` is absent, or ``fit_window`` is invalid.
+    """
+    if len(traj) < 2:
+        raise exceptions.StructureError(
+            "plot_msd requires a Trajectory with at least 2 frames."
+        )
+    if isinstance(dimensionality, bool) or dimensionality not in (1, 2, 3):
+        raise exceptions.StructureError(
+            f"dimensionality must be 1, 2, or 3; got {dimensionality!r}."
+        )
+    sel_indices: list[int] | None = None
+    sp_tag = "All atoms"
+    if species is not None:
+        sym = elements.get_element(species).symbol
+        sel_indices = [
+            idx for idx, s in enumerate(traj[0].symbols) if s == sym
+        ]
+        if not sel_indices:
+            raise exceptions.StructureError(
+                f"Trajectory contains no atoms of species {sym!r}."
+            )
+        sp_tag = sym
+
+    times_ps = _resolve_msd_times_ps(traj, timestep_ps)
+    msd_vals = traj.msd(
+        ref_index=0, indices=sel_indices, remove_com=remove_com
+    )
+    fit_mask = _select_msd_fit_mask(times_ps, fit_window)
+    fit_stats = _evaluate_msd_diffusion_fit(
+        times_ps[fit_mask], msd_vals[fit_mask], dimensionality
+    )
+    alpha = fit_stats[5]
+    if alpha is not None and abs(alpha - 1.0) > 0.25:
+        warnings.warn(
+            f"Apparent MSD log-log exponent alpha={alpha:.2f} deviates from "
+            "diffusive Brownian scaling (alpha ~ 1.0); verify equilibration "
+            "and fit_window.",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    eff_preset: str | theme.ThemePreset = (
+        "classic" if preset is None else preset
+    )
+    with theme.xkcd_style(preset=eff_preset):
+        if ax is None:
+            _, ax = plt.subplots(figsize=(6.2, 4.3))
+        else:
+            theme.style_existing_axes(ax, preset=eff_preset)
+        return _render_msd_axes(
+            ax,
+            times_ps,
+            msd_vals,
+            fit_mask,
+            fit_stats,
+            (dimensionality, sp_tag, color, title, eff_preset),
+        )
 
 
 def plot_rdf(
