@@ -819,6 +819,7 @@ def dope_sublattice(
     n_sub = len(sub_idx)
     k_sub = int(min(n_sub, max(0, round(float(fraction) * n_sub))))
     rng = np.random.default_rng(seed)
+    chosen: np.ndarray
     if k_sub == 0:
         chosen = np.zeros(0, dtype=np.int64)
     elif k_sub == n_sub:

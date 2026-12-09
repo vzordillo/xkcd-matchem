@@ -110,9 +110,8 @@ def normalize_selective_dynamics(
         return None
     arr = np.asarray(cand)
     if n_atoms == 0 and arr.size == 0:
-        arr_bool = np.zeros((0, 3), dtype=bool)
         metadata["selective_dynamics"] = []
-        return arr_bool
+        return np.zeros((0, 3), dtype=bool)
     if arr.shape != (n_atoms, 3):
         raise exceptions.StructureError(
             f"Expected selective_dynamics shape ({n_atoms}, 3), got "

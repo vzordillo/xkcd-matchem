@@ -154,18 +154,20 @@ def _draw_slice_contours(
         )
         c_lvls = sym_lvls[np.abs(sym_lvls) < 0.995 * vmax]
     else:
-        lvl_arr = np.linspace(0.0, vmax, max(int(levels), 2))
+        pos_lvl_arr = np.linspace(
+            0.0, vmax, max(int(levels), 2), dtype=np.float64
+        )
         ax.contourf(
             u,
             v,
             plane,
-            levels=lvl_arr,
+            levels=pos_lvl_arr,
             cmap=cmap,
             vmin=0.0,
             vmax=vmax,
             alpha=0.82,
         )
-        c_lvls = lvl_arr[lvl_arr > 0.08 * vmax]
+        c_lvls = pos_lvl_arr[pos_lvl_arr > 0.08 * vmax]
 
     if c_lvls.size >= 1:
         ax.contour(

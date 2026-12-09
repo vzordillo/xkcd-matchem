@@ -351,11 +351,18 @@ def cluster_oriented_layers(
     if len(oriented_atoms) == 0:
         return []
     s3 = np.mod(oriented_atoms.fractional_positions()[:, 2], 1.0)
-    s3[np.isclose(s3, 1.0, rtol=0.0, atol=1e-9)] = 0.0
+    s3[
+        np.isclose(s3, 1.0, rtol=0.0, atol=1e-9)
+        | np.isclose(s3, 0.0, rtol=0.0, atol=1e-9)
+    ] = 0.0
     frac_tol = max(float(tol) / max(d_period, 1e-6), 1e-5)
 
+    order = sorted(
+        range(len(s3)),
+        key=lambda i: (int(math.floor(float(s3[i]) * 1e9 + 0.5)), i),
+    )
     groups: list[list[tuple[int, float]]] = []
-    for idx in np.argsort(s3):
+    for idx in order:
         val = float(s3[idx])
         if not groups or (val - groups[-1][-1][1]) > frac_tol:
             groups.append([(int(idx), val)])

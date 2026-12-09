@@ -44,8 +44,8 @@ def _require_ase_write_modules() -> tuple[Any, Any, Any]:
     """Lazily imports ``ase``, single-point calculator, and constraints."""
     ase, _ = _require_ase()
     try:
-        from ase import constraints as ase_constraints
-        from ase.calculators import singlepoint as ase_singlepoint
+        import ase.calculators.singlepoint as ase_singlepoint
+        import ase.constraints as ase_constraints
     except ImportError as exc:
         raise exceptions.OptionalDependencyError(
             "ASE adapter requires 'ase'. Install via: "

@@ -110,6 +110,7 @@ def _append_magmom(
         )
     else:
         base_v = existing.astype(np.float64, copy=True)
+    vec: np.ndarray
     if new_mag is None:
         vec = np.zeros(3, dtype=np.float64)
     elif isinstance(new_mag, (int, float)):

@@ -907,6 +907,7 @@ def _extract_phonon_frequencies_and_weights(
             "in THz."
         )
     n_q = freqs.shape[0]
+    weights: np.ndarray
     if raw_weights is None:
         weights = np.full(n_q, 1.0 / float(n_q), dtype=np.float64)
     else:

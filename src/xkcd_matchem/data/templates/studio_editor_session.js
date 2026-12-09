@@ -2392,13 +2392,15 @@
     const frac = fractionalPositionsJS(orientedAtoms);
     const s3 = frac.map((f) => {
       let w = pyMod1(f[2]);
-      if (Math.abs(w - 1.0) <= 1e-9) w = 0.0;
+      if (Math.abs(w - 1.0) <= 1e-9 || Math.abs(w) <= 1e-9) w = 0.0;
       return w;
     });
     const fracTol = Math.max(Number(tol) / Math.max(dPeriod, 1e-6), 1e-5);
-    const order = Array.from({ length: n }, (_, i) => i).sort(
-      (i, j) => (s3[i] - s3[j]) || (i - j)
-    );
+    const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => {
+      const qi = Math.floor(s3[i] * 1e9 + 0.5);
+      const qj = Math.floor(s3[j] * 1e9 + 0.5);
+      return (qi - qj) || (i - j);
+    });
     const groups = [];
     for (const idx of order) {
       const val = s3[idx];

@@ -264,8 +264,9 @@ def _draw_parity_scatter_and_cbar(
                 labelcolor=preset_obj.ink_color,
                 labelsize=7.8,
             )
-            cbar.outline.set_edgecolor(preset_obj.ink_color)
-            cbar.outline.set_sketch_params(0.0, 0.0, 0.0)
+            outline: Any = cbar.outline
+            outline.set_edgecolor(preset_obj.ink_color)
+            outline.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def _draw_parity_metrics_badge(
