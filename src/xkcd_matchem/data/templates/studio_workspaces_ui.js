@@ -3990,7 +3990,7 @@
       metadata: {
         title: wsState.project.title || "xkcd-matchem Studio Project",
         created_utc: new Date().toISOString(),
-        xkcd_matchem_version: "0.1.0",
+        xkcd_matchem_version: "0.2.0",
         commercial_safe: true,
         description: wsState.project.description || "",
         provenance: {

@@ -204,7 +204,7 @@ def test_project_schema_v1_round_trip_and_coercion(
         "gui_only_transforms",
     )
     assert raw_dict["schema_version"] == "1.0"
-    assert raw_dict["metadata"]["xkcd_matchem_version"] == "0.1.0"
+    assert raw_dict["metadata"]["xkcd_matchem_version"] == "0.2.0"
 
     out_file = tmp_path / "nested" / "study.xkcdmc.json"
     saved_path = proj_mod.save_project(proj, out_file)

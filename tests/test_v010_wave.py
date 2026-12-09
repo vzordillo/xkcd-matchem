@@ -41,19 +41,20 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def test_version_010_consistent_across_repo() -> None:
-    """Ensures package metadata, changelog, citation, and docs stay 0.1.0."""
-    assert xm.__version__ == "0.1.0"
-    stale = "0." + "2.0"
+    """Ensures package metadata, changelog, citation, and docs match 0.2.0."""
+    assert xm.__version__ == "0.2.0"
+    stale = "0." + "3.0"
 
     pyproject = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     citation = (_REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
     changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert "version: 0.1.0" in citation
+    assert "version: 0.2.0" in citation
+    assert "## [0.2.0]" in changelog
     assert "## [0.1.0]" in changelog
-    assert "0.1.0" in readme
-    assert "0.1.0" in pyproject or 'dynamic = ["version"]' in pyproject
+    assert "0.2.0" in readme
+    assert "0.2.0" in pyproject or 'dynamic = ["version"]' in pyproject
 
     for target_dir in ("src", "book", "tests", ".github"):
         base = _REPO_ROOT / target_dir

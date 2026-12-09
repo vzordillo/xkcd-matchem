@@ -51,7 +51,7 @@
      leaders (`kind="line"`).
 
 ## 3. Code Quality & Compliance
-- Keep package version `0.1.0`; **never** push Git tags or trigger releases.
+- Keep package version `0.2.0`; **never** push Git tags or trigger releases without explicit user approval.
 - Pass `.venv/bin/ruff check . --no-cache` (`<= 80` cols in `.py` & `.ipynb`),
   `.venv/bin/pylint src/xkcd_matchem` (`10.00/10`), `.venv/bin/mypy src/xkcd_matchem`,
   `.venv/bin/pytest --cov=xkcd_matchem --cov-fail-under=90`, and

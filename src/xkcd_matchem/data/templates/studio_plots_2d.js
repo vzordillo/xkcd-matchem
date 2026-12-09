@@ -7646,7 +7646,7 @@
     const metadata = {
       title: String(metaIn.title || inp.title || "xkcd-matchem Studio Project"),
       created_utc: String(metaIn.created_utc || new Date().toISOString()),
-      xkcd_matchem_version: "0.1.0",
+      xkcd_matchem_version: "0.2.0",
       commercial_safe:
         metaIn.commercial_safe != null
           ? Boolean(metaIn.commercial_safe) && !isNonCommercialFont

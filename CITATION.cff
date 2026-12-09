@@ -7,8 +7,8 @@ authors:
     given-names: Viejay
     alias: vzordillo
     affiliation: "Nara Institute of Science and Technology"
-version: 0.1.0
-date-released: "2026-11-22"
+version: 0.2.0
+date-released: "2026-12-09"
 license: Apache-2.0
 repository-code: "https://github.com/vzordillo/xkcd-matchem"
 url: "https://vzordillo.github.io/xkcd-matchem/"

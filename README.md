@@ -144,7 +144,7 @@ If `xkcd-matchem` helps with your poster, talk, or tutorial, please cite it via 
   institution = {Nara Institute of Science and Technology},
   title       = {{xkcd-matchem}: An xkcd-Style Visualization Suite for Chemistry and Materials Science Communication},
   year        = {2026},
-  version     = {0.1.0},
+  version     = {0.2.0},
   url         = {https://github.com/vzordillo/xkcd-matchem}
   doi         = {https://doi.org/10.5281/zenodo.24450307}
 }

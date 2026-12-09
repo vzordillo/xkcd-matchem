@@ -27,7 +27,7 @@ xkcd-matchem formats
 xkcd-matchem render si_diamond.cif -o si_check.png
 ```
 
-You should see `xkcd-matchem 0.1.0`, all **18 sample datasets** (alphabetically from `alaninedipeptide.pdb` to `water_to_ice.xyz`), all **29 zero-dependency native formats**, and a rendered `si_check.png` crystal figure.
+You should see `xkcd-matchem 0.2.0`, all **18 sample datasets** (alphabetically from `alaninedipeptide.pdb` to `water_to_ice.xyz`), all **29 zero-dependency native formats**, and a rendered `si_check.png` crystal figure.
 
 To render exact straight-line curves with zero hand-drawn path jitter while keeping the 4-tier stroke hierarchy, un-sketched paper halos, and Okabe–Ito palettes, enable quantitative `precise=True` mode:
 
