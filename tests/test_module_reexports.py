@@ -494,3 +494,99 @@ def test_dark_theme_rendering_all_four_modules(preset_name: str) -> None:
     )
     _assert_axes_dark_contrast(ax_cohp, bg_hex)
     plt.close(ax_cohp.figure)
+
+
+def test_m5_project_io_and_root_reexports() -> None:
+    """Milestone 5 .xkcdmc.json project symbols resolve on xm and xm.io."""
+    import xkcd_matchem as xm  # noqa: PLC0415
+    from xkcd_matchem import io as xm_io  # noqa: PLC0415
+
+    expected = (
+        "GuiOnlyTransform",
+        "ProjectMetadata",
+        "ProjectReproducibilityWarning",
+        "ProjectScene",
+        "ProjectTheme",
+        "RasterImportAsset",
+        "StudioProject",
+        "load_project",
+        "project_to_python",
+        "save_project",
+    )
+    for name in expected:
+        assert name in xm.__all__
+        assert name in xm_io.__all__
+        assert getattr(xm, name) is getattr(xm_io, name)
+
+
+def test_m6_storytelling_layout_and_root_reexports() -> None:
+    """Milestone 6 storytelling/explainer symbols resolve on xm & xm.layout."""
+    import xkcd_matchem as xm  # noqa: PLC0415
+    from xkcd_matchem import layout as xm_layout  # noqa: PLC0415
+
+    expected = (
+        "ExplainerStep",
+        "SCENE_BACKDROP_KINDS",
+        "compute_scroll_max_chars",
+        "create_computational_workflow_comic",
+        "create_concept_explainer",
+        "create_lab_workflow_storyboard",
+        "create_storyboard",
+        "create_vertical_explainer",
+        "draw_scene_backdrop",
+        "wrap_scroll_text",
+    )
+    for name in expected:
+        assert name in xm.__all__
+        assert name in xm_layout.__all__
+        assert getattr(xm, name) is getattr(xm_layout, name)
+
+
+def test_m7_solvers_plotters_and_root_reexports() -> None:
+    """Milestone 7 core solvers and domain plotters resolve on xm facades."""
+    import xkcd_matchem as xm  # noqa: PLC0415
+    from xkcd_matchem import core as xm_core  # noqa: PLC0415
+    from xkcd_matchem import plots as xm_plots  # noqa: PLC0415
+
+    core_expected = (
+        "ArrheniusFitResult",
+        "EyringFitResult",
+        "KineticsODEResult",
+        "PhononThermoResult",
+        "PourbaixDiagramResult",
+        "PourbaixSpecies",
+        "RandlesFitResult",
+        "compute_phonon_thermodynamics",
+        "compute_pourbaix_diagram",
+        "compute_randles_eis",
+        "compute_shirley_background",
+        "crystal_field_levels",
+        "expand_nmr_multiplet",
+        "fill_crystal_field_orbitals",
+        "fit_arrhenius",
+        "fit_eyring",
+        "fit_randles_eis",
+        "solve_kinetics_ode",
+    )
+    for name in core_expected:
+        assert name in xm.__all__
+        assert name in xm_core.__all__
+        assert getattr(xm, name) is getattr(xm_core, name)
+
+    plots_expected = (
+        "plot_arrhenius",
+        "plot_catalytic_cycle",
+        "plot_eis",
+        "plot_eyring",
+        "plot_kinetics_ode",
+        "plot_msd",
+        "plot_phonon_bands_dos",
+        "plot_phonon_thermo",
+        "plot_rietveld",
+        "plot_tauc",
+    )
+    for name in plots_expected:
+        assert name in xm.__all__
+        assert name in xm_plots.__all__
+        assert getattr(xm, name) is getattr(xm_plots, name)
+    assert "read_doscar" in xm.__all__

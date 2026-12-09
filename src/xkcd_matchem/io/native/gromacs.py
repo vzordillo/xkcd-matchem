@@ -25,6 +25,7 @@ from xkcd_matchem.core import spectroscopy
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def _guess_gro_element(atom_name: str) -> str:
@@ -48,11 +49,13 @@ def _guess_gro_element(atom_name: str) -> str:
 def read_gro(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads a GROMACS ``.gro`` file converting coordinates from nm to A."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     if len(lines) < 4:
         raise exceptions.ParseError(f"Truncated GROMACS GRO file: {p}")
     title = lines[0].strip()
     n_atoms = int(lines[1].strip())
+    _limits.check_atom_count(n_atoms, source=p)
     if len(lines) < 3 + n_atoms:
         raise exceptions.ParseError(f"Truncated GRO atom block in {p}.")
     syms: list[str] = []
@@ -95,6 +98,7 @@ def read_gro(path: str | pathlib.Path) -> structure.AtomsData:
 def read_xvg(path: str | pathlib.Path) -> spectroscopy.Spectrum:
     """Reads a GROMACS ``.xvg`` plot (RDF, energy, RMSD) into ``Spectrum``."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     title = ""
     x_label = "x"
@@ -116,6 +120,7 @@ def read_xvg(path: str | pathlib.Path) -> spectroscopy.Spectrum:
             if m_yl:
                 y_label = m_yl.group(1)
             continue
+        _limits.check_frame_count(len(rows) + 1, source=p)
         rows.append([float(tok) for tok in stripped.split()])
 
     if not rows:

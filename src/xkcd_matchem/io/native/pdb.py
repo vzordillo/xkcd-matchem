@@ -27,6 +27,7 @@ from xkcd_matchem.core import structure
 from xkcd_matchem.core import trajectory
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def _extract_pdb_element(line: str) -> str:
@@ -111,6 +112,7 @@ def read_pdb_trajectory(
 ) -> trajectory.Trajectory:
     """Reads single- or multi-MODEL PDB structures into a ``Trajectory``."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     cell: np.ndarray | None = None
     pbc = (False, False, False)
@@ -127,6 +129,7 @@ def read_pdb_trajectory(
         if cur_symbols and (
             max_frames is None or len(raw_frames) < max_frames
         ):
+            _limits.check_frame_count(len(raw_frames) + 1, source=p)
             raw_frames.append(
                 (
                     list(cur_symbols),
@@ -154,6 +157,7 @@ def read_pdb_trajectory(
             pbc = (True, True, True)
         elif rec in ("ATOM", "HETATM"):
             if max_frames is None or len(raw_frames) < max_frames:
+                _limits.check_atom_count(len(cur_symbols) + 1, source=p)
                 serial_to_idx[int(line[6:11])] = len(cur_symbols)
                 cur_symbols.append(_extract_pdb_element(line))
                 cur_coords.append(

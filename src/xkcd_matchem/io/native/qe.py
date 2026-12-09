@@ -25,6 +25,7 @@ from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 _RY_TO_EV = elements.CODATA2022.rydberg_to_ev
@@ -90,7 +91,9 @@ def _parse_qe_cell_card(
 
 
 def _parse_qe_positions_card(
-    lines: list[str], idx: int
+    lines: list[str],
+    idx: int,
+    source: str | pathlib.Path = "",
 ) -> tuple[list[str], list[list[float]], str, int]:
     """Parses a QE ``ATOMIC_POSITIONS`` block and its coordinate unit."""
     upper = lines[idx].strip().upper()
@@ -109,6 +112,7 @@ def _parse_qe_positions_card(
             break
         parts = row.split()
         if len(parts) >= 4:
+            _limits.check_atom_count(len(syms) + 1, source=source)
             syms.append(_clean_qe_symbol(parts[0]))
             coords.append([float(parts[1]), float(parts[2]), float(parts[3])])
         cur += 1
@@ -118,6 +122,7 @@ def _parse_qe_positions_card(
 def read_qe_in(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads a Quantum ESPRESSO ``pw.in`` input script into ``AtomsData``."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     text = p.read_text(encoding="utf-8")
     lines = text.splitlines()
     bohr = elements.CODATA2022.bohr_to_angstrom
@@ -133,7 +138,9 @@ def read_qe_in(path: str | pathlib.Path) -> structure.AtomsData:
         if upper.startswith("CELL_PARAMETERS"):
             cell, idx = _parse_qe_cell_card(lines, idx, celldm1, bohr)
         elif upper.startswith("ATOMIC_POSITIONS"):
-            syms, coords, pos_unit, idx = _parse_qe_positions_card(lines, idx)
+            syms, coords, pos_unit, idx = _parse_qe_positions_card(
+                lines, idx, source=p
+            )
         else:
             idx += 1
 
@@ -180,6 +187,7 @@ def _parse_qe_atomic_positions(
     idx: int,
     alat_bohr: float,
     cell: np.ndarray | None,
+    source: str | pathlib.Path = "",
 ) -> tuple[list[str], list[list[float]]]:
     """Parses an ``ATOMIC_POSITIONS`` block in a QE ``pw.out`` file."""
     bohr = elements.CODATA2022.bohr_to_angstrom
@@ -201,6 +209,7 @@ def _parse_qe_atomic_positions(
         parts = lines[k].split()
         if len(parts) < 4:
             break
+        _limits.check_atom_count(len(tmp_s) + 1, source=source)
         tmp_s.append(_clean_qe_symbol(parts[0]))
         tmp_c.append([float(parts[1]), float(parts[2]), float(parts[3])])
         k += 1
@@ -218,6 +227,7 @@ def _parse_qe_atomic_positions(
 def read_qe_out(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads converged geometry, cell, and Fermi level from ``pw.out``."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
     bohr = elements.CODATA2022.bohr_to_angstrom
     alat_bohr = 1.0
@@ -259,6 +269,7 @@ def read_qe_out(path: str | pathlib.Path) -> structure.AtomsData:
             tmp_s: list[str] = []
             tmp_c: list[list[float]] = []
             while k < len(lines) and "tau(" in lines[k]:
+                _limits.check_atom_count(len(tmp_s) + 1, source=p)
                 parts = lines[k].split()
                 tmp_s.append(_clean_qe_symbol(parts[1]))
                 tau_part = lines[k].split("tau(")[1].split("=")[1]
@@ -274,7 +285,7 @@ def read_qe_out(path: str | pathlib.Path) -> structure.AtomsData:
                 ).tolist()
         elif "ATOMIC_POSITIONS" in line:
             tmp_s, tmp_c_ang = _parse_qe_atomic_positions(
-                lines, idx, alat_bohr, cell
+                lines, idx, alat_bohr, cell, source=p
             )
             if tmp_s:
                 syms, coords = tmp_s, tmp_c_ang
@@ -306,14 +317,13 @@ def read_qe_out(path: str | pathlib.Path) -> structure.AtomsData:
     )
 
 
-def _split_touching_floats(text: str) -> str:
-    """Separates concatenated negative Fortran floats like ``1.23-4.56``."""
-    return re.sub(r"(?<=[0-9])-(?=[0-9.])", " -", text)
+_split_touching_floats = _limits.split_touching_floats
 
 
 def read_qe_bands(path: str | pathlib.Path) -> electronic.BandStructure:
     """Reads a Quantum ESPRESSO ``bands.x`` plain-text output file."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     if not lines:
         raise exceptions.ParseError(f"Empty QE bands file: {p}")
@@ -324,8 +334,9 @@ def read_qe_bands(path: str | pathlib.Path) -> electronic.BandStructure:
         raise exceptions.ParseError(f"Invalid QE bands header in {p}.")
     nbnd = int(m_nb.group(1))
     nks = int(m_nk.group(1))
-    body = _split_touching_floats(" ".join(lines[1:]).replace("/", " "))
     n_needed = nks * (3 + nbnd)
+    _limits.check_grid_voxels(n_needed, source=p)
+    body = _split_touching_floats(" ".join(lines[1:]).replace("/", " "))
     arr = np.fromstring(body, sep=" ", dtype=np.float64, count=n_needed)
     if arr.size < n_needed:
         raise exceptions.ParseError(
@@ -344,6 +355,7 @@ def read_qe_bands(path: str | pathlib.Path) -> electronic.BandStructure:
 def read_qe_dos(path: str | pathlib.Path) -> electronic.DensityOfStates:
     """Reads a Quantum ESPRESSO ``dos.x`` output table."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     fermi = 0.0
     rows: list[list[float]] = []
@@ -356,6 +368,7 @@ def read_qe_dos(path: str | pathlib.Path) -> electronic.DensityOfStates:
             if m_ef:
                 fermi = float(m_ef.group(1))
             continue
+        _limits.check_grid_voxels(len(rows) + 1, source=p)
         rows.append(
             [float(tok) for tok in _split_touching_floats(stripped).split()]
         )

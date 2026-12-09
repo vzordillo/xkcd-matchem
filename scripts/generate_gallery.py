@@ -15,14 +15,17 @@
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
 import dataclasses
+import importlib
+import inspect
 import io
 import pathlib
-import shutil
 
 import matplotlib
+from matplotlib import gridspec
 from matplotlib import pyplot as plt
-from matplotlib import text as mtext
 import numpy as np
 from PIL import Image
 
@@ -46,36 +49,18 @@ _SILICON_DEFECTS: dict[str, list[tuple[int, float]]] = {
 def _load_aligned_si_bands_dos() -> tuple[
     xm.BandStructure, xm.DensityOfStates
 ]:
-    """Loads QE Si bands and DOS aligned to the shared DOS Fermi energy."""
+    """Loads QE Si bands (VBM=0 eV, G-X-W-L ticks) & VBM-aligned DOS."""
     bands = xm.load("si_qe_bands.dat")
     dos = xm.load("si_qe_dos.dat")
-    aligned = dataclasses.replace(bands, fermi_energy=dos.fermi_energy)
+    n_val = max(1, int(bands.eigenvalues.shape[-1]) // 2)
+    vbm_e = float(np.max(bands.eigenvalues[:, :, :n_val]))
+    aligned = dataclasses.replace(
+        bands,
+        fermi_energy=vbm_e,
+        k_ticks=[0.0, 0.60, 0.90, 1.20],
+        k_labels=["G", "X", "W", "L"],
+    )
     return aligned, dos
-
-
-def _nudge_hull_labels(ax: matplotlib.axes.Axes) -> None:
-    """Adds subtle vertical clearance below convex-hull node labels."""
-    for txt in ax.texts:
-        if isinstance(txt, mtext.Annotation):
-            dx, dy = txt.xyann
-            if dy < -5:
-                txt.xyann = (dx, dy - 3.5)
-    y_lo, y_hi = ax.get_ylim()
-    span = max(y_hi - y_lo, 0.2)
-    ax.set_ylim(y_lo - 0.05 * span, y_hi)
-
-
-def _lift_slab_callout(ax: matplotlib.axes.Axes, lift: float = 0.72) -> None:
-    """Lifts the slab vacuum callout box cleanly above the unit-cell border."""
-    lifted = False
-    for txt in ax.texts:
-        if isinstance(txt, mtext.Annotation) and "Vacuum" in txt.get_text():
-            tx, ty = txt.xyann
-            txt.xyann = (tx, ty + lift)
-            lifted = True
-    if lifted:
-        y_lo, y_hi = ax.get_ylim()
-        ax.set_ylim(y_lo, y_hi + lift * 1.15)
 
 
 def _make_hydroxybenzoic_precursor() -> xm.AtomsData:
@@ -139,7 +124,6 @@ def _make_hero(out_dir: pathlib.Path) -> None:
             ax=axes[1, 2],
             title="Binary Convex Hull",
         )
-        _nudge_hull_labels(axes[1, 2])
         fig.suptitle(
             "xkcd-matchem: Playful Exploration for Molecules & Materials",
             fontsize=17,
@@ -214,7 +198,6 @@ def _make_crystals(out_dir: pathlib.Path) -> None:
             ax=axes[1],
             title="TiO2 (110) Slab Profile",
         )
-        _lift_slab_callout(axes[1], lift=0.72)
         xm.plot_xrd(
             "si_diamond.cif",
             two_theta_range=(20.0, 85.0),
@@ -273,51 +256,6 @@ def _make_electronic(out_dir: pathlib.Path) -> None:
         plt.close(fig_mo)
 
 
-def _polish_spectrum_labels(
-    ax: matplotlib.axes.Axes,
-    nudges: dict[str, tuple[float, float, str]],
-) -> None:
-    """Offsets crowded spectral peak tags with un-sketched halos and leaders."""
-    sw = xm.stroke_weights("classic")
-    halo = xm.style.theme.label_halo_bbox(xm.style.PAPER, pad=0.06, alpha=0.88)
-    existing = [t for t in ax.texts if isinstance(t, mtext.Annotation)]
-    for txt in existing:
-        label = txt.get_text().strip()
-        if label in nudges:
-            dx, dy, ha = nudges[label]
-            xy_pt = txt.xy
-            txt.remove()
-            ann = ax.annotate(
-                label,
-                xy=xy_pt,
-                xytext=(dx, dy),
-                textcoords="offset points",
-                ha=ha,
-                va="center",
-                fontsize=8.5,
-                color=xm.style.INK,
-                bbox=halo,
-                arrowprops={
-                    "arrowstyle": "-",
-                    "color": xm.style.INK,
-                    "lw": sw.leader * 0.85,
-                    "shrinkA": 2.0,
-                    "shrinkB": 3.0,
-                },
-                zorder=6,
-            )
-            if ann.arrow_patch is not None:
-                ann.arrow_patch.set_sketch_params(0.0, 0.0, 0.0)
-            patch = ann.get_bbox_patch()
-            if patch is not None:
-                patch.set_sketch_params(0.0, 0.0, 0.0)
-        else:
-            txt.set_bbox(halo)
-            patch = txt.get_bbox_patch()
-            if patch is not None:
-                patch.set_sketch_params(0.0, 0.0, 0.0)
-
-
 def _make_spectroscopy_reactions(out_dir: pathlib.Path) -> None:
     """Generates IR/UV-Vis spectroscopy and reaction/NEB figures."""
     h2o = xm.load("h2o_gaussian.log")
@@ -330,14 +268,12 @@ def _make_spectroscopy_reactions(out_dir: pathlib.Path) -> None:
             ax=axes[0],
             title="H2O IR Spectrum (Gaussian)",
         )
-        _polish_spectrum_labels(axes[0], {"3812": (24.0, 14.0, "left")})
         xm.plot_spectrum(
             benz.metadata["uvvis_spectrum"],
             ax=axes[1],
             title="Benzene UV-Vis Spectrum (ORCA)",
         )
         axes[1].set_xlim(145.0, 310.0)
-        _polish_spectrum_labels(axes[1], {"205.7 nm": (14.0, 12.0, "left")})
         fig_s.suptitle(
             "Vibrational (IR) & Optical (UV-Vis) Molecular Spectra",
             fontsize=15,
@@ -411,7 +347,6 @@ def _make_md_thermo(out_dir: pathlib.Path) -> None:
             ax=axes_t[0],
             title="Binary Convex Hull",
         )
-        _nudge_hull_labels(axes_t[0])
         vols = np.linspace(35.5, 45.0, 8)
         ev_per_a3_to_gpa = 160.2176634
         v0_si = 40.00
@@ -538,7 +473,6 @@ def _make_opt_in_poster(out_dir: pathlib.Path) -> None:
         ax=p3.axes,
         preset="poster",
     )
-    _lift_slab_callout(p3.axes, lift=0.82)
     xm.plot_pourbaix(
         [
             ("M(s)", [(0, -1.2), (14, -1.2), (14, -0.58), (0, -0.58)]),
@@ -556,12 +490,7 @@ def _make_opt_in_poster(out_dir: pathlib.Path) -> None:
 
 
 def _export_docs_assets() -> None:
-    """Exports offline interactive studio HTML and SIL OFL default font."""
-    fonts_dir = _BOOK_STATIC / "fonts"
-    fonts_dir.mkdir(parents=True, exist_ok=True)
-    ttf_src = xm.style.get_bundled_font_path("Patrick Hand")
-    shutil.copy2(ttf_src, fonts_dir / "PatrickHand-Regular.ttf")
-
+    """Exports offline interactive studio HTML with bundled sample datasets."""
     xm.export_interactive_html(
         "water_homo.cube",
         _BOOK_STATIC / "interactive_studio.html",
@@ -1168,9 +1097,6 @@ def _make_materials_informatics_gallery(out_dir: pathlib.Path) -> None:
             ax=axes[1],
             title="Space Group Sunburst (1-230)",
         )
-        for txt in axes[1].texts:
-            if txt.get_text() == "Orthorhombic":
-                txt.set_fontsize(7.1)
         xm.plot_histogram(
             gaps,
             bins=16,
@@ -1180,10 +1106,6 @@ def _make_materials_informatics_gallery(out_dir: pathlib.Path) -> None:
             ax=axes[2],
             title="Hatched Band-Gap Distribution",
         )
-        for ln in axes[2].lines:
-            if ln.get_linestyle() == "-" and len(ln.get_xdata()) > 20:
-                ln.set_color("#0072B2")
-                ln.set_linewidth(xm.stroke_weights("classic").overlay + 0.35)
         fig.suptitle(
             "Materials Informatics in xkcd Style (Inspired by pymatviz)",
             fontsize=15,
@@ -1223,7 +1145,7 @@ def _make_scrolls_and_grids_gallery(out_dir: pathlib.Path) -> None:
         74.0,
         title="Blueprint Grid + Crosshatch Pourbaix",
         preset="blueprint",
-        inner_pad_mm=(17.5, 5.5, 13.0, 14.5),
+        inner_pad_mm=(17.5, 5.5, 13.0, 16.0),
     )
     xm.plot_bar_comparison(
         ["PBE", "r2SCAN", "HSE06", "GW"],
@@ -1300,8 +1222,10 @@ def _make_icons_and_graphs_gallery(out_dir: pathlib.Path) -> None:
         ax_graph = fig.add_subplot(sub_top[0, 1])
         ax_net = fig.add_subplot(gs[1, 1])
 
+        all_elems = ("H", "Li", "C", "O", "Si", "Ti", "Fe", "Au")
+        n_elem = max(6, 24 - len(xm.list_icons()))
         xm.plot_icon_sheet(
-            elements_to_show=("H", "Li", "C", "O", "Si", "Ti", "Fe", "Au"),
+            elements_to_show=all_elems[:n_elem],
             ncols=6,
             ax=ax_icons,
             title="xkcd MatChem Icons & Element Badges",
@@ -1562,8 +1486,224 @@ def _make_brillouin_cohp_volcano_gallery(out_dir: pathlib.Path) -> None:
         plt.close(fig)
 
 
+def _make_fallback_character_atlas(out_path: pathlib.Path) -> pathlib.Path:
+    """Renders a 4-section Character, Pose, Expression & Prop Atlas PNG."""
+    chars = (
+        ("cueball", "stand", None, "cueball"),
+        ("ponytail", "stand", None, "ponytail"),
+        ("megan", "stand", None, "megan"),
+        ("beret", "stand", None, "beret"),
+        ("goggles", "stand", None, "goggles"),
+        ("researcher", "hold_one", "clipboard", "researcher"),
+        ("professor", "present", "pointer", "professor"),
+        ("grad_student", "hold_one", "coffee_mug", "grad_student"),
+        ("lab_scientist", "hold_one", "flask", "lab_scientist"),
+        ("computationalist", "computer", "laptop", "computationalist"),
+        ("engineer", "hold_one", "clipboard", "engineer"),
+        ("technician", "operate_lab", "pipette", "technician"),
+        ("reviewer", "read", "paper", "reviewer"),
+        ("presenter", "point", "laser_pointer", "presenter"),
+        ("audience_member", "think", None, "audience_member"),
+        ("spectroscopist", "inspect", "sample_vial", "spectroscopist"),
+        ("safety_lead", "hold_one", "beaker", "safety_lead"),
+    )
+    poses = (
+        "stand",
+        "walk",
+        "run",
+        "sit",
+        "think",
+        "explain",
+        "point",
+        "present",
+        "operate_lab",
+        "shrug",
+        "cheer",
+        "facepalm",
+    )
+    exprs = (
+        "neutral",
+        "curious",
+        "confused",
+        "excited",
+        "skeptical",
+        "surprised",
+        "worried",
+        "exhausted",
+        "frustrated",
+        "eureka",
+    )
+    props = (
+        ("pointer", "point"),
+        ("flask", "hold_one"),
+        ("beaker", "hold_one"),
+        ("pipette", "operate_lab"),
+        ("clipboard", "hold_one"),
+        ("laptop", "computer"),
+        ("coffee_mug", "hold_one"),
+        ("molecular_model", "hold_one"),
+        ("crystal_sample", "hold_one"),
+        ("magnifying_glass", "inspect"),
+    )
+    with xm.xkcd_style("classic"):
+        fig = plt.figure(figsize=(16.2, 11.4), dpi=170)
+        fig.patch.set_facecolor(xm.style.PAPER)
+        gs = fig.add_gridspec(
+            3, 2, height_ratios=[1.48, 0.92, 0.96], hspace=0.30, wspace=0.12
+        )
+        ax_c = fig.add_subplot(gs[0, :])
+        ax_p = fig.add_subplot(gs[1, :])
+        ax_e = fig.add_subplot(gs[2, 0])
+        ax_r = fig.add_subplot(gs[2, 1])
+        for ax, heading in (
+            (
+                ax_c,
+                "A. Scientific Role & Classic Homage Character Archetypes",
+            ),
+            (
+                ax_p,
+                "B. 2D Forward-Kinematic Poses (Untangled Chin-Level Think)",
+            ),
+            (ax_e, "C. Minimalist Expressions & Exterior Emotes"),
+            (ax_r, "D. +28° Grip-Angled Laboratory & Compute Props"),
+        ):
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+            ax.set_axis_off()
+            ax.set_title(heading, fontsize=12.0, pad=5.0)
+
+        for idx, (ck, pk, prk, lbl) in enumerate(chars):
+            row, col = divmod(idx, 9)
+            xc = 0.058 + col * 0.1105
+            yb = 0.60 if row == 0 else 0.10
+            xm.draw_stick_scientist(
+                ax_c,
+                xy=(xc, yb),
+                scale=0.30,
+                character=ck,
+                pose=pk,
+                prop=prk,
+            )
+            ax_c.text(
+                xc,
+                yb - 0.030,
+                lbl,
+                ha="center",
+                va="top",
+                fontsize=8.2,
+                color=xm.style.INK,
+            )
+
+        for idx, pk in enumerate(poses):
+            xc = 0.046 + idx * 0.0825
+            xm.draw_stick_scientist(
+                ax_p,
+                xy=(xc, 0.22),
+                scale=0.52,
+                character="ponytail" if idx % 2 else "researcher",
+                pose=pk,
+                prop="pointer" if pk == "point" else None,
+            )
+            ax_p.text(
+                xc,
+                0.15,
+                pk,
+                ha="center",
+                va="top",
+                fontsize=8.2,
+                color=xm.style.INK,
+            )
+
+        for idx, ek in enumerate(exprs):
+            row, col = divmod(idx, 5)
+            xc = 0.10 + col * 0.20
+            yb = 0.60 if row == 0 else 0.10
+            xm.draw_stick_scientist(
+                ax_e,
+                xy=(xc, yb),
+                scale=0.30,
+                character="ponytail" if row else "cueball",
+                pose="cheer" if ek in ("eureka", "excited") else "stand",
+                expression=ek,
+            )
+            ax_e.text(
+                xc,
+                yb - 0.030,
+                ek,
+                ha="center",
+                va="top",
+                fontsize=8.2,
+                color=xm.style.INK,
+            )
+
+        for idx, (prk, pk) in enumerate(props):
+            row, col = divmod(idx, 5)
+            xc = 0.10 + col * 0.20
+            yb = 0.60 if row == 0 else 0.10
+            xm.draw_stick_scientist(
+                ax_r,
+                xy=(xc, yb),
+                scale=0.30,
+                character="lab_scientist" if row == 0 else "researcher",
+                pose=pk,
+                prop=prk,
+            )
+            ax_r.text(
+                xc,
+                yb - 0.030,
+                prk,
+                ha="center",
+                va="top",
+                fontsize=7.9,
+                color=xm.style.INK,
+            )
+
+        fig.suptitle(
+            "xkcd-matchem Character, Pose, Expression & Scientific Prop Atlas",
+            fontsize=15.5,
+            y=0.98,
+        )
+        fig.subplots_adjust(
+            left=0.025, right=0.975, top=0.925, bottom=0.035
+        )
+        xm.save_figure(fig, out_path, dpi=170)
+        plt.close(fig)
+    return out_path
+
+
+def generate_character_atlas(
+    out_dir: pathlib.Path = _OUT_DIR,
+) -> pathlib.Path:
+    """Generates ``character_atlas.png`` via ``character_rig`` or fallback."""
+    out_path = pathlib.Path(out_dir) / "character_atlas.png"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    plot_fn = getattr(xm, "plot_character_atlas", None)
+    if plot_fn is None:
+        try:
+            rig_mod = importlib.import_module(
+                "xkcd_matchem.render.character_rig"
+            )
+            plot_fn = getattr(rig_mod, "plot_character_atlas", None)
+        except ImportError:
+            plot_fn = None
+    if callable(plot_fn):
+        sig = inspect.signature(plot_fn)
+        kwargs = {"preset": "classic"} if "preset" in sig.parameters else {}
+        with xm.xkcd_style("classic"):
+            res = plot_fn(**kwargs)
+            fig = (
+                res[0]
+                if isinstance(res, tuple)
+                else (res.figure if hasattr(res, "figure") else res)
+            )
+            xm.save_figure(fig, out_path, dpi=170)
+            plt.close(fig)
+        return out_path
+    return _make_fallback_character_atlas(out_path)
+
+
 def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
-    """Generates xkcd.com stick-scientist comic panels & inline examples."""
+    """Generates stick-scientist variable-width comic strip & cast showcase."""
     q_pts = np.linspace(0.0, 1.0, 41)
     soft_branch = 3.2 * np.sin(np.pi * q_pts) ** 2 - 1.6
     opt_branch = 6.2 + 1.6 * np.cos(np.pi * q_pts)
@@ -1574,58 +1714,48 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         q_ticks=[0.0, 0.5, 1.0],
     )
 
+    strip = xm.plot_comic_strip(
+        [
+            xm.ComicPanel(title="1. Forces Converged"),
+            xm.ComicPanel(title="2. Check Phonons?!"),
+            xm.ComicPanel(title="3. Saddle Resolved!", framed=False),
+        ],
+        ncols=3,
+        panel_size=(5.0, 4.1),
+        col_ratios=(1.04, 1.18, 0.94),
+        preset="classic",
+    )
     with xm.xkcd_style("classic"):
-        fig = plt.figure(figsize=(15.6, 8.8), dpi=165)
-        fig.patch.set_facecolor(xm.style.PAPER)
-        gs = fig.add_gridspec(2, 1, height_ratios=[1.05, 1.0], hspace=0.34)
-        top_gs = gs[0].subgridspec(1, 3, wspace=0.14)
-        bot_gs = gs[1].subgridspec(1, 2, width_ratios=[1.1, 1.2], wspace=0.16)
-
-        ax0 = fig.add_subplot(top_gs[0, 0])
-        ax1 = fig.add_subplot(top_gs[0, 1])
-        ax2 = fig.add_subplot(top_gs[0, 2])
-        for p_ax, p_title in (
-            (ax0, "1. DFT Converged!"),
-            (ax1, "2. Check Phonons?!"),
-            (ax2, "3. Barrier Resolved"),
-        ):
-            p_ax.set_xticks([])
-            p_ax.set_yticks([])
-            for sp in p_ax.spines.values():
-                sp.set_visible(True)
-                sp.set_linewidth(2.0)
-                sp.set_color(xm.style.INK)
-            p_ax.set_title(p_title, fontsize=11.5, pad=6.0)
-
-        ax0_sub = ax0.inset_axes((0.32, 0.45, 0.36, 0.50))
+        ax0, ax1, ax2 = strip.axes
+        ax0_sub = ax0.inset_axes((0.33, 0.45, 0.35, 0.48))
         xm.plot_crystal(
             "si_diamond.cif",
             show_legend=False,
             show_cell="clean",
             ax=ax0_sub,
         )
-        xm.draw_stick_scientist(
-            ax0,
+        strip.add_stick_scientist(
+            0,
             xy=(0.14, 0.05),
             scale=0.28,
-            character="cueball",
-            pose="stand",
+            character="computationalist",
+            pose="hold_one",
             prop="clipboard",
+            expression="excited",
             speech="Forces < 1e-4.\nShip it!",
-            speech_offset=(0.01, 0.12),
         )
-        xm.draw_stick_scientist(
-            ax0,
+        strip.add_stick_scientist(
+            0,
             xy=(0.86, 0.05),
             scale=0.28,
             character="ponytail",
             facing="left",
             pose="think",
+            expression="curious",
             speech="Wait... did you\ncheck phonons?",
-            speech_offset=(-0.01, 0.12),
         )
 
-        ax1_sub = ax1.inset_axes((0.36, 0.38, 0.59, 0.54))
+        ax1_sub = ax1.inset_axes((0.37, 0.37, 0.58, 0.55))
         xm.plot_phonon_bands(ph_soft, ax=ax1_sub)
         ax1_sub.tick_params(labelsize=7.5)
         ax1_sub.set_xlabel("")
@@ -1634,26 +1764,27 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         if leg1 is not None:
             for t_leg in leg1.get_texts():
                 t_leg.set_fontsize(6.8)
-        xm.draw_stick_scientist(
-            ax1,
-            xy=(0.11, 0.05),
+        strip.add_stick_scientist(
+            1,
+            xy=(0.12, 0.05),
             scale=0.28,
-            character="ponytail",
+            character="spectroscopist",
             pose="point",
             prop="pointer",
+            expression="surprised",
             speech="Imaginary\nmode!",
-            speech_offset=(0.01, 0.12),
         )
-        xm.draw_stick_scientist(
-            ax1,
-            xy=(0.88, 0.05),
-            scale=0.26,
-            character="cueball",
+        strip.add_stick_scientist(
+            1,
+            xy=(0.82, 0.04),
+            scale=0.24,
+            character="grad_student",
             facing="left",
             pose="shrug",
+            expression="worried",
         )
 
-        ax2_sub = ax2.inset_axes((0.36, 0.38, 0.59, 0.54))
+        ax2_sub = ax2.inset_axes((0.36, 0.37, 0.59, 0.55))
         xm.plot_neb(
             [0.0, 0.38, 0.96, 0.42, 1.08, 0.35, -0.22], ax=ax2_sub
         )
@@ -1661,15 +1792,30 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         ax2_sub.tick_params(labelsize=7.5)
         ax2_sub.set_xlabel("")
         ax2_sub.set_ylabel("eV", fontsize=8.0)
-        xm.draw_stick_scientist(
-            ax2,
-            xy=(0.13, 0.05),
+        strip.add_stick_scientist(
+            2,
+            xy=(0.14, 0.05),
             scale=0.28,
-            character="megan",
+            character="safety_lead",
             pose="cheer",
+            prop="flask",
+            expression="eureka",
             speech="Double-well\nfound!",
-            speech_offset=(0.01, 0.12),
         )
+    strip.figure.subplots_adjust(
+        left=0.015, right=0.985, top=0.88, bottom=0.04, wspace=0.10
+    )
+    img_strip = _fig_to_rgb_array(strip.figure, dpi=180)
+    plt.close(strip.figure)
+
+    with xm.xkcd_style("classic"):
+        fig = plt.figure(figsize=(15.6, 9.0), dpi=165)
+        fig.patch.set_facecolor(xm.style.PAPER)
+        gs = fig.add_gridspec(2, 1, height_ratios=[1.05, 1.0], hspace=0.24)
+        ax_top = fig.add_subplot(gs[0])
+        ax_top.imshow(img_strip, interpolation="lanczos")
+        ax_top.set_axis_off()
+        bot_gs = gs[1].subgridspec(1, 2, width_ratios=[1.05, 1.25], wspace=0.15)
 
         ax_inline = fig.add_subplot(bot_gs[0, 0])
         xm.plot_defect_formation(
@@ -1685,8 +1831,10 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
             character="ponytail",
             facing="right",
             pose="point",
+            prop="pointer",
+            expression="eureka",
             speech=r"Low $E_F$ drives" + "\n" + r"p-type $\mathrm{V_{Si}}$!",
-            speech_offset=(0.05, 0.06),
+            speech_offset=(0.04, 0.06),
         )
 
         ax_cast = fig.add_subplot(bot_gs[0, 1])
@@ -1694,45 +1842,52 @@ def _make_xkcd_comics_gallery(out_dir: pathlib.Path) -> None:
         ax_cast.set_ylim(0.0, 1.0)
         ax_cast.set_axis_off()
         ax_cast.set_title(
-            "xkcd.com Scientist Cast, Poses & Lab Props", fontsize=12.5
+            "Scientific Roles, Classic Cast, Expressions & +28° Grip Props",
+            fontsize=12.2,
         )
         cast = (
-            ("cueball", "stand", "clipboard", "cueball\n(stand)", "right"),
-            ("ponytail", "think", None, "ponytail\n(think)", "right"),
-            ("megan", "point", "pointer", "megan\n(point)", "right"),
-            ("beret", "shrug", None, "beret\n(shrug)", "right"),
-            ("goggles", "cheer", "flask", "goggles\n(cheer)", "right"),
+            ("researcher", "hold_one", "clipboard", "neutral", "researcher"),
+            ("ponytail", "think", None, "curious", "ponytail\n(think)"),
+            ("professor", "point", "pointer", "neutral", "professor\n(point)"),
+            ("beret", "shrug", None, "excited", "beret\n(shrug)"),
+            (
+                "computationalist",
+                "hold_one",
+                "coffee_mug",
+                "exhausted",
+                "theorist",
+            ),
+            ("lab_scientist", "cheer", "flask", "eureka", "lab_scientist"),
         )
-        for idx, (char_k, pose_k, prop_k, tag, face_k) in enumerate(cast):
-            x_c = 0.11 + idx * 0.195
+        for idx, (char_k, pose_k, prop_k, expr_k, tag) in enumerate(cast):
+            x_c = 0.09 + idx * 0.164
             xm.draw_stick_scientist(
                 ax_cast,
                 xy=(x_c, 0.28),
-                scale=0.38,
+                scale=0.37,
                 character=char_k,
                 pose=pose_k,
                 prop=prop_k,
-                facing=face_k,
-                speech="Hi!" if idx == 3 else None,
-                speech_offset=(0.0, 0.14),
+                expression=expr_k,
+                speech="Hi!" if char_k == "beret" else None,
             )
             ax_cast.text(
                 x_c,
-                0.14,
+                0.15,
                 tag,
                 ha="center",
                 va="top",
-                fontsize=9.5,
+                fontsize=9.0,
                 color=xm.style.INK,
             )
 
         fig.suptitle(
-            "xkcd.com Stick Scientists, Inline Plot Commentary & Comic Strips",
+            "Variable-Width & Frameless Comic Strips, Scientific Roles & Cast",
             fontsize=15,
             y=0.98,
         )
         fig.subplots_adjust(
-            left=0.05, right=0.97, top=0.90, bottom=0.06
+            left=0.045, right=0.975, top=0.92, bottom=0.05
         )
         xm.save_figure(
             fig, out_dir / "xkcd_comics_and_stickmen.png", dpi=165
@@ -1840,28 +1995,18 @@ def _make_scicomm_templates_gallery(out_dir: pathlib.Path) -> None:
             "Look at that barrier!",
             "Inversion complete!",
         ),
-        characters=("cueball", "ponytail", "goggles"),
+        characters=("researcher", "ponytail", "lab_scientist"),
         poses=("stand", "point", "cheer"),
         title=None,
         figsize=(14.6, 4.2),
-    )
-    xm.render_structure_3d(
-        neb[0],
-        ax=comic.inset_axes[0],
+        structures=(neb[0], None, neb[-1]),
         camera=cam_sn2,
-        show_cell=False,
     )
     xm.plot_neb(neb, ax=comic.inset_axes[1])
     comic.inset_axes[1].set_ylim(-0.08, 1.16)
     comic.inset_axes[1].tick_params(labelsize=7.5)
     comic.inset_axes[1].set_xlabel("")
     comic.inset_axes[1].set_ylabel("eV", fontsize=8.0)
-    xm.render_structure_3d(
-        neb[-1],
-        ax=comic.inset_axes[2],
-        camera=cam_sn2,
-        show_cell=False,
-    )
     img_comic = _fig_to_rgb_array(comic.figure, dpi=200)
     plt.close(comic.figure)
 
@@ -2105,38 +2250,253 @@ def _make_electrochem_crystalfield_nmr_gallery(out_dir: pathlib.Path) -> None:
         plt.close(fig)
 
 
-def main() -> None:
+def _build_m7_showcase_rietveld_arrays() -> tuple[
+    np.ndarray, np.ndarray, np.ndarray, list[float]
+]:
+    """Synthesizes Cu Ka1 NaCl Rietveld profile & Poisson counts from CIF."""
+    xrd_pat = xm.compute_xrd(xm.load("nacl.cif"), two_theta_range=(21.0, 78.0))
+    tt_grid = np.linspace(21.0, 78.0, 420)
+    bg_curve = 35.0 + 18.0 * np.exp(-(tt_grid - 21.0) / 26.0)
+    peak_pos = [float(pk.position) for pk in xrd_pat.peaks]
+    peak_int = [float(pk.intensity) * 9.2 for pk in xrd_pat.peaks]
+    y_calc = bg_curve + xm.broaden_peaks(
+        peak_pos,
+        peak_int,
+        tt_grid,
+        fwhm=0.52,
+        profile="pseudo_voigt",
+        normalize="height",
+    )
+    rng = np.random.default_rng(42)
+    sigma = np.sqrt(np.maximum(y_calc, 12.0)) * 0.65
+    y_obs = np.maximum(0.0, y_calc + rng.normal(0.0, sigma))
+    return tt_grid, y_obs, y_calc, peak_pos
+
+
+def _make_m7_scientific_expansion_gallery(out_dir: pathlib.Path) -> None:
+    """Generates 2x3 M7 scientific expansion showcase figure."""
+    cycle_steps = [
+        {"formula": r"$\mathrm{Pd^0L_2}$", "step_label": "Ox. Add."},
+        {"formula": r"$\mathrm{Ar\!-\!Pd^{II}\!-\!Br}$", "step_label": "Base"},
+        {
+            "formula": r"$\mathrm{Ar\!-\!Pd^{II}\!-\!OH}$",
+            "step_label": "Transm.",
+        },
+        {
+            "formula": r"$\mathrm{Ar\!-\!Pd^{II}\!-\!Ar'}$",
+            "step_label": "Red. Elim.",
+        },
+    ]
+    cycle_transfers = [
+        {"step": 0, "in": "Ar-Br"},
+        {"step": 2, "in": "Ar'-B(OH)2", "out": "B(OH)3"},
+        {"step": 3, "out": "Ar-Ar'"},
+    ]
+
+    frag_c = xm.MolecularOrbitals(
+        energies=np.array([-10.6, -10.6], dtype=np.float64),
+        occupations=np.array([1.0, 1.0], dtype=np.float64),
+    )
+    frag_o = xm.MolecularOrbitals(
+        energies=np.array([-13.6, -13.6], dtype=np.float64),
+        occupations=np.array([2.0, 1.0], dtype=np.float64),
+    )
+    mo_co = xm.MolecularOrbitals(
+        energies=np.array([-15.4, -14.1, -11.5, -6.8, -5.1], dtype=np.float64),
+        occupations=np.array([2.0, 2.0, 2.0, 0.0, 0.0], dtype=np.float64),
+    )
+
+    freqs_hz = np.logspace(-0.5, 4.8, 44)
+    z_clean = xm.compute_randles_eis(
+        freqs_hz, r_s=14.0, r_ct=82.0, c_dl=2.4e-5, sigma_warburg=0.0
+    )
+    rng = np.random.default_rng(19)
+    z_meas = z_clean + rng.normal(0.0, 0.65, freqs_hz.size) - 1j * rng.normal(
+        0.0, 0.65, freqs_hz.size
+    )
+
+    tt_grid, y_obs, y_calc, bragg_pos = _build_m7_showcase_rietveld_arrays()
+
+    hv_grid = np.linspace(2.65, 4.05, 140)
+    edge = np.maximum(hv_grid - 3.20, 0.0)
+    urbach = 0.035 * np.exp((hv_grid - 3.20) / 0.14) * (hv_grid < 3.24)
+    alpha_uv = np.maximum(
+        0.0,
+        (4.2 * np.sqrt(edge) + urbach + rng.normal(0.0, 0.025, hv_grid.size))
+        / hv_grid,
+    )
+
+    temps_k = np.array(
+        [320.0, 350.0, 380.0, 415.0, 450.0, 490.0, 530.0], dtype=np.float64
+    )
+    kb_ev = xm.CODATA2022.boltzmann_ev_k
+    ln_k_true = 17.4 - 0.68 / (kb_ev * temps_k)
+    rates_k = np.exp(ln_k_true + rng.normal(0.0, 0.11, temps_k.size))
+
+    with xm.xkcd_style("classic"):
+        fig = plt.figure(figsize=(16.5, 10.4), dpi=160)
+        fig.patch.set_facecolor(xm.style.PAPER)
+        gs = gridspec.GridSpec(
+            2,
+            3,
+            figure=fig,
+            left=0.055,
+            right=0.985,
+            bottom=0.07,
+            top=0.90,
+            wspace=0.27,
+            hspace=0.33,
+        )
+        ax_cyc = fig.add_subplot(gs[0, 0])
+        ax_mo = fig.add_subplot(gs[0, 1])
+        ax_eis = fig.add_subplot(gs[0, 2])
+        gs_riet = gridspec.GridSpecFromSubplotSpec(
+            2, 1, subplot_spec=gs[1, 0], height_ratios=[3.1, 1.1], hspace=0.10
+        )
+        ax_r_top = fig.add_subplot(gs_riet[0])
+        ax_r_diff = fig.add_subplot(gs_riet[1], sharex=ax_r_top)
+        ax_tauc = fig.add_subplot(gs[1, 1])
+        ax_arr = fig.add_subplot(gs[1, 2])
+
+        xm.plot_catalytic_cycle(
+            cycle_steps,
+            transfers=cycle_transfers,
+            catalyst_center_label="Suzuki-Miyaura\nPd(0)/Pd(II)",
+            ax=ax_cyc,
+            title="Suzuki-Miyaura Catalytic Cycle",
+        )
+        xm.plot_mo_diagram(
+            mo_co,
+            left_fragment=frag_c,
+            right_fragment=frag_o,
+            fragment_labels=("C 2p", "CO MOs", "O 2p"),
+            correlations="auto",
+            window=(-17.2, -3.4),
+            ax=ax_mo,
+            title="3-Column Fragment MO Diagram",
+        )
+        xm.plot_eis(
+            z_complex=z_meas,
+            freq_hz=freqs_hz,
+            mode="nyquist",
+            fit_randles=True,
+            decade_tags=True,
+            ax=ax_eis,
+            title="Nyquist EIS & Randles Circuit Fit",
+        )
+        xm.plot_rietveld(
+            tt_grid,
+            y_obs,
+            y_calc,
+            bragg_ticks={"NaCl": bragg_pos},
+            chi2=1.18,
+            axes=(ax_r_top, ax_r_diff),
+            title="NaCl Powder Rietveld & Residual",
+        )
+        xm.plot_tauc(
+            hv_grid,
+            alpha_uv,
+            transition="direct",
+            fit_window=(3.28, 3.92),
+            ax=ax_tauc,
+            title="Direct-Gap Tauc Optical Onset",
+        )
+        xm.plot_arrhenius(
+            temps_k,
+            rates_k,
+            confidence=0.95,
+            energy_unit="eV",
+            ax=ax_arr,
+            title="Arrhenius Fit & 95% Student-t CI",
+        )
+        fig.suptitle(
+            "Quantitative Catalysis, Fragment MOs, Impedance, Rietveld, "
+            "Tauc & Kinetics",
+            fontsize=15.5,
+            y=0.965,
+        )
+        xm.save_figure(
+            fig, out_dir / "m7_scientific_expansion.png", dpi=160
+        )
+        plt.close(fig)
+
+
+def _optimize_gallery_pngs(out_dir: pathlib.Path) -> None:
+    """Applies lossless ZLIB level-9 optimization to gallery PNG assets."""
+    for png_path in sorted(out_dir.glob("*.png")):
+        with Image.open(png_path) as img:
+            img.save(png_path, format="PNG", optimize=True)
+
+
+def _parse_cli_args(
+    argv: Sequence[str] | None = None,
+) -> argparse.Namespace:
+    """Parses CLI options for commercial-safe default vs. xkcd Script opt-in."""
+    parser = argparse.ArgumentParser(
+        description="Generate xkcd-matchem gallery figures and studio assets."
+    )
+    parser.add_argument(
+        "--xkcd-script",
+        action="store_true",
+        help=(
+            "Opt in to non-commercial xkcd Script font instead of the "
+            "commercial-safe SIL OFL 1.1 Patrick Hand default."
+        ),
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=pathlib.Path,
+        default=_OUT_DIR,
+        help="Destination directory for rendered gallery PNG and GIF assets.",
+    )
+    parser.add_argument(
+        "--skip-docs-assets",
+        action="store_true",
+        help="Skip regenerating book/_static/interactive_studio.html.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Generates all gallery PNGs, GIFs, and static interactive assets."""
+    args = _parse_cli_args(argv)
+    out_dir = pathlib.Path(args.out_dir)
     matplotlib.use("Agg")
-    _OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # Render front-facing gallery showcase figures with optional xkcd Script,
-    # while keeping commercial-safe SIL OFL Patrick Hand as the library &
-    # interactive 3D Studio default.
-    xm.use_xkcd_script()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Default to commercial-safe SIL OFL 1.1 Patrick Hand unless --xkcd-script
+    # is explicitly requested on the command line.
+    if args.xkcd_script:
+        xm.use_xkcd_script()
+    else:
+        xm.set_default_font(None)
     try:
-        _make_hero(_OUT_DIR)
-        _make_molecules(_OUT_DIR)
-        _make_crystals(_OUT_DIR)
-        _make_electronic(_OUT_DIR)
-        _make_spectroscopy_reactions(_OUT_DIR)
-        _make_md_thermo(_OUT_DIR)
-        _make_opt_in_poster(_OUT_DIR)
-        _make_periodic_table_gallery(_OUT_DIR)
-        _make_materials_informatics_gallery(_OUT_DIR)
-        _make_scrolls_and_grids_gallery(_OUT_DIR)
-        _make_icons_and_graphs_gallery(_OUT_DIR)
-        _make_crystal_graphs_2d_gallery(_OUT_DIR)
-        _make_flagship_features_gallery(_OUT_DIR)
-        _make_isosurface_shading_gallery(_OUT_DIR)
-        _make_brillouin_cohp_volcano_gallery(_OUT_DIR)
-        _make_xkcd_comics_gallery(_OUT_DIR)
-        _make_electrochem_crystalfield_nmr_gallery(_OUT_DIR)
-        _make_scicomm_templates_gallery(_OUT_DIR)
-        _make_readme_gifs(_OUT_DIR)
+        _make_hero(out_dir)
+        _make_molecules(out_dir)
+        _make_crystals(out_dir)
+        _make_electronic(out_dir)
+        _make_spectroscopy_reactions(out_dir)
+        _make_md_thermo(out_dir)
+        _make_opt_in_poster(out_dir)
+        _make_periodic_table_gallery(out_dir)
+        _make_materials_informatics_gallery(out_dir)
+        _make_scrolls_and_grids_gallery(out_dir)
+        _make_icons_and_graphs_gallery(out_dir)
+        _make_crystal_graphs_2d_gallery(out_dir)
+        _make_flagship_features_gallery(out_dir)
+        _make_isosurface_shading_gallery(out_dir)
+        _make_brillouin_cohp_volcano_gallery(out_dir)
+        generate_character_atlas(out_dir)
+        _make_xkcd_comics_gallery(out_dir)
+        _make_electrochem_crystalfield_nmr_gallery(out_dir)
+        _make_m7_scientific_expansion_gallery(out_dir)
+        _make_scicomm_templates_gallery(out_dir)
+        _make_readme_gifs(out_dir)
+        _optimize_gallery_pngs(out_dir)
     finally:
         xm.set_default_font(None)
-    _export_docs_assets()
-    print(f"Generated gallery images, GIFs, and studio in {_BOOK_STATIC}")
+    if not args.skip_docs_assets:
+        _export_docs_assets()
+    print(f"Generated gallery images and GIFs in {out_dir}")
 
 
 if __name__ == "__main__":

@@ -15,8 +15,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+import contextlib
 import pathlib
 import re
+import shlex
 from typing import Any
 
 import numpy as np
@@ -26,11 +29,16 @@ from xkcd_matchem.core import structure
 from xkcd_matchem.core import trajectory
 from xkcd_matchem.core import units
 from xkcd_matchem.data import elements
+from xkcd_matchem.io import fidelity
 from xkcd_matchem.io import registry
 from xkcd_matchem.io.native import _limits
 
 
 _KEYVAL_PATTERN = re.compile(r'(\w+)=(?:"([^"]*)"|(\S+))')
+_DEFAULT_PROPS: tuple[tuple[str, str, int], ...] = (
+    ("species", "S", 1),
+    ("pos", "R", 3),
+)
 
 
 def _parse_extxyz_comment(comment: str) -> dict[str, Any]:
@@ -41,6 +49,241 @@ def _parse_extxyz_comment(comment: str) -> dict[str, Any]:
         val = match.group(2) if match.group(2) is not None else match.group(3)
         meta[key] = val
     return meta
+
+
+def _parse_pbc_value(raw_pbc: str) -> tuple[bool, bool, bool] | None:
+    """Parses extXYZ ``pbc`` strings such as ``'T T F'`` or ``'TTF'``."""
+    cleaned = raw_pbc.replace(",", " ").strip()
+    flags = cleaned.split()
+    if len(flags) == 1 and len(flags[0]) == 3:
+        flags = list(flags[0])
+    if len(flags) != 3:
+        return None
+    return (
+        flags[0].upper() in ("T", "TRUE", "1"),
+        flags[1].upper() in ("T", "TRUE", "1"),
+        flags[2].upper() in ("T", "TRUE", "1"),
+    )
+
+
+def _parse_properties_spec(raw_spec: str) -> list[tuple[str, str, int]]:
+    """Parses ``Properties=name:type:cols:...`` into column triplets."""
+    tokens = raw_spec.strip().split(":")
+    if len(tokens) < 3 or len(tokens) % 3 != 0:
+        raise exceptions.ParseError(
+            f"Malformed extXYZ Properties specification: {raw_spec!r}"
+        )
+    specs: list[tuple[str, str, int]] = []
+    for idx in range(0, len(tokens), 3):
+        name = tokens[idx].strip().lower()
+        dtype_code = tokens[idx + 1].strip().upper()
+        try:
+            width = int(tokens[idx + 2].strip())
+        except ValueError as exc:
+            raise exceptions.ParseError(
+                f"Invalid column count in extXYZ Properties: {raw_spec!r}"
+            ) from exc
+        if dtype_code not in ("S", "R", "I", "L") or width <= 0:
+            raise exceptions.ParseError(
+                f"Invalid field spec '{name}:{dtype_code}:{width}' in extXYZ."
+            )
+        specs.append((name, dtype_code, width))
+    return specs
+
+
+def _tokenize_xyz_row(line: str) -> list[str]:
+    """Splits an XYZ/extXYZ atom row supporting quoted string tokens."""
+    if '"' in line or "'" in line:
+        try:
+            return shlex.split(line)
+        except ValueError as exc:
+            raise exceptions.ParseError(
+                f"Unclosed quote in extXYZ atom row: {line!r}"
+            ) from exc
+    return line.split()
+
+
+def _parse_extxyz_bool(token: str, dtype_code: str) -> bool:
+    """Parses an extXYZ logical (``L``) or integer (``I``) mask token."""
+    if dtype_code == "I":
+        return int(token) != 0
+    upper = token.strip().upper()
+    if upper in ("T", "TRUE", "1"):
+        return True
+    if upper in ("F", "FALSE", "0"):
+        return False
+    raise exceptions.ParseError(f"Invalid extXYZ logical token: {token!r}")
+
+
+def _parse_species_token(raw_sym: str) -> str:
+    """Resolves an element symbol or atomic number string."""
+    stripped = raw_sym.strip()
+    if stripped.isdigit():
+        return elements.get_element(int(stripped)).symbol
+    return elements.get_element(stripped).symbol
+
+
+def _parse_energies_from_header(
+    meta: dict[str, Any],
+    comment: str,
+) -> dict[str, float]:
+    """Extracts total and named scalar energies from extXYZ metadata."""
+    energies: dict[str, float] = {}
+    for ekey in ("energy", "Energy", "free_energy"):
+        if ekey in meta:
+            try:
+                energies["total"] = float(meta[ekey])
+                break
+            except ValueError:
+                pass
+    if "total" not in energies:
+        energy_match = re.search(
+            r"(?<![A-Za-z0-9_])energy\s*=\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)",
+            comment,
+        )
+        if energy_match:
+            energies["total"] = float(energy_match.group(1))
+    for key, val in meta.items():
+        if key.startswith("energy_") and len(key) > 7:
+            sub_key = key[7:]
+            with contextlib.suppress(TypeError, ValueError):
+                energies[sub_key] = float(val)
+    return energies
+
+
+def _parse_atom_rows(
+    lines: list[str],
+    row_start: int,
+    n_atoms: int,
+    prop_specs: list[tuple[str, str, int]],
+) -> dict[str, Any]:
+    """Parses ``n_atoms`` rows according to ``prop_specs`` column layout."""
+    total_cols = sum(spec[2] for spec in prop_specs)
+    col_offsets: list[tuple[str, str, int, int]] = []
+    offset = 0
+    for name, dtype_code, width in prop_specs:
+        col_offsets.append((name, dtype_code, offset, width))
+        offset += width
+
+    rows_tokens: list[list[str]] = []
+    for idx in range(n_atoms):
+        parts = _tokenize_xyz_row(lines[row_start + idx])
+        if len(parts) < total_cols:
+            raise exceptions.ParseError(
+                f"Malformed XYZ atom line at {row_start + 1 + idx}: "
+                f"expected >= {total_cols} columns, got {len(parts)}."
+            )
+        rows_tokens.append(parts)
+
+    parsed: dict[str, Any] = {}
+    for name, dtype_code, col0, width in col_offsets:
+        try:
+            _decode_property_column(
+                parsed, rows_tokens, n_atoms, name, dtype_code, col0, width
+            )
+        except (exceptions.StructureError, ValueError) as exc:
+            raise exceptions.ParseError(
+                f"Invalid XYZ property {name!r} around line {row_start + 1}: "
+                f"{exc}"
+            ) from exc
+
+    if "symbols" not in parsed or "positions" not in parsed:
+        raise exceptions.ParseError(
+            "extXYZ Properties must define both species and 3D pos columns."
+        )
+    return parsed
+
+
+def _decode_property_column(
+    parsed: dict[str, Any],
+    rows_tokens: list[list[str]],
+    n_atoms: int,
+    name: str,
+    dtype_code: str,
+    col0: int,
+    width: int,
+) -> None:
+    """Decodes a single extXYZ property slice across all atom rows."""
+    if name in ("species", "element", "symbol", "z", "numbers") and width == 1:
+        parsed["symbols"] = [
+            _parse_species_token(row[col0]) for row in rows_tokens
+        ]
+    elif name in ("pos", "positions") and width == 3:
+        arr = np.zeros((n_atoms, 3), dtype=np.float64)
+        for idx, row in enumerate(rows_tokens):
+            arr[idx] = [
+                float(row[col0]),
+                float(row[col0 + 1]),
+                float(row[col0 + 2]),
+            ]
+        parsed["positions"] = arr
+    elif name in ("forces", "force") and width == 3:
+        arr = np.zeros((n_atoms, 3), dtype=np.float64)
+        for idx, row in enumerate(rows_tokens):
+            arr[idx] = [
+                float(row[col0]),
+                float(row[col0 + 1]),
+                float(row[col0 + 2]),
+            ]
+        parsed["forces"] = arr
+    elif name in ("vel", "velo", "velocities") and width == 3:
+        arr = np.zeros((n_atoms, 3), dtype=np.float64)
+        for idx, row in enumerate(rows_tokens):
+            arr[idx] = [
+                float(row[col0]),
+                float(row[col0 + 1]),
+                float(row[col0 + 2]),
+            ]
+        parsed["velocities"] = arr
+    elif name in ("charge", "charges", "initial_charges") and width == 1:
+        parsed["charges"] = np.array(
+            [float(row[col0]) for row in rows_tokens], dtype=np.float64
+        )
+    elif name in (
+        "magmom",
+        "magmoms",
+        "initial_magmoms",
+        "magnetic_moments",
+    ) and width in (1, 3):
+        if width == 1:
+            parsed["magnetic_moments"] = np.array(
+                [float(row[col0]) for row in rows_tokens], dtype=np.float64
+            )
+        else:
+            arr = np.zeros((n_atoms, 3), dtype=np.float64)
+            for idx, row in enumerate(rows_tokens):
+                arr[idx] = [
+                    float(row[col0]),
+                    float(row[col0 + 1]),
+                    float(row[col0 + 2]),
+                ]
+            parsed["magnetic_moments"] = arr
+    elif name in ("occupancy", "occupancies") and width == 1:
+        parsed["occupancies"] = np.array(
+            [float(row[col0]) for row in rows_tokens], dtype=np.float64
+        )
+    elif name in ("site_id", "site_ids") and width == 1:
+        parsed["site_ids"] = np.array(
+            [int(row[col0]) for row in rows_tokens], dtype=np.int64
+        )
+    elif (
+        name in ("move_mask", "selective_dynamics")
+        and width == 3
+        and dtype_code in ("L", "I")
+    ):
+        mask = np.zeros((n_atoms, 3), dtype=bool)
+        for idx, row in enumerate(rows_tokens):
+            mask[idx] = [
+                _parse_extxyz_bool(row[col0], dtype_code),
+                _parse_extxyz_bool(row[col0 + 1], dtype_code),
+                _parse_extxyz_bool(row[col0 + 2], dtype_code),
+            ]
+        parsed["selective_dynamics"] = mask
+    elif (
+        name in ("label", "labels", "atom_label", "atom_labels")
+        and width == 1
+    ):
+        parsed["atom_labels"] = [row[col0] for row in rows_tokens]
 
 
 def _parse_single_frame(
@@ -59,6 +302,8 @@ def _parse_single_frame(
         raise exceptions.ParseError(
             f"Invalid XYZ atom count line at line {start + 1}: {lines[start]!r}"
         ) from exc
+    if n_atoms < 0:
+        raise exceptions.ParseError(f"Negative XYZ atom count: {n_atoms}")
     _limits.check_atom_count(n_atoms, source=source)
     if start + 1 + n_atoms >= len(lines):
         raise exceptions.ParseError(
@@ -68,64 +313,51 @@ def _parse_single_frame(
     meta = _parse_extxyz_comment(comment)
     cell: np.ndarray | None = None
     pbc = (False, False, False)
-    if "Lattice" in meta:
-        nums = [float(x) for x in meta["Lattice"].split()]
-        if len(nums) == 9:
-            cell = np.array(nums, dtype=np.float64).reshape((3, 3))
-            pbc = (True, True, True)
-    if "pbc" in meta:
-        flags = meta["pbc"].replace(",", " ").split()
-        if len(flags) == 3:
-            pbc = (
-                flags[0].upper() in ("T", "TRUE", "1"),
-                flags[1].upper() in ("T", "TRUE", "1"),
-                flags[2].upper() in ("T", "TRUE", "1"),
-            )
-
-    symbols: list[str] = []
-    coords = np.zeros((n_atoms, 3), dtype=np.float64)
-    for idx in range(n_atoms):
-        parts = lines[start + 2 + idx].split()
-        if len(parts) < 4:
-            raise exceptions.ParseError(
-                f"Malformed XYZ atom line at {start + 3 + idx}: {parts!r}"
-            )
-        raw_sym = parts[0]
+    if "Lattice" in meta or "lattice" in meta:
+        lat_raw = str(meta.get("Lattice", meta.get("lattice", "")))
         try:
-            sym = (
-                elements.get_element(int(raw_sym)).symbol
-                if raw_sym.strip().isdigit()
-                else elements.get_element(raw_sym).symbol
-            )
-            coords[idx] = [float(parts[1]), float(parts[2]), float(parts[3])]
-        except (exceptions.StructureError, ValueError) as exc:
+            nums = [float(x) for x in lat_raw.split()]
+        except ValueError as exc:
             raise exceptions.ParseError(
-                f"Invalid XYZ atom record at line {start + 3 + idx}: {parts!r}"
+                f"Invalid extXYZ Lattice floats: {lat_raw!r}"
             ) from exc
-        symbols.append(sym)
-
-    energies: dict[str, float] = {}
-    for ekey in ("energy", "Energy", "free_energy"):
-        if ekey in meta:
-            try:
-                energies["total"] = float(meta[ekey])
-                break
-            except ValueError:
-                pass
-    if "total" not in energies:
-        energy_match = re.search(
-            r"energy\s*=\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)", comment
+        if len(nums) != 9:
+            raise exceptions.ParseError(
+                f"extXYZ Lattice requires 9 floats, got {len(nums)}."
+            )
+        cell = np.array(nums, dtype=np.float64).reshape((3, 3))
+        pbc = (True, True, True)
+    if "pbc" in meta or "PBC" in meta:
+        parsed_pbc = _parse_pbc_value(
+            str(meta.get("pbc", meta.get("PBC", "")))
         )
-        if energy_match:
-            energies["total"] = float(energy_match.group(1))
+        if parsed_pbc is not None:
+            pbc = parsed_pbc
 
-    atoms = structure.AtomsData(
-        symbols=symbols,
-        positions=coords,
+    raw_props = meta.get("Properties") or meta.get("properties")
+    prop_specs = (
+        _parse_properties_spec(str(raw_props))
+        if raw_props is not None
+        else list(_DEFAULT_PROPS)
+    )
+    arrays = _parse_atom_rows(lines, start + 2, n_atoms, prop_specs)
+    energies = _parse_energies_from_header(meta, comment)
+
+    atoms = fidelity.build_atoms_data(
+        symbols=arrays["symbols"],
+        positions=arrays["positions"],
         cell=cell,
         pbc=pbc,
+        charges=arrays.get("charges"),
+        velocities=arrays.get("velocities"),
+        forces=arrays.get("forces"),
         energies=energies,
+        atom_labels=arrays.get("atom_labels"),
         metadata=meta,
+        occupancies=arrays.get("occupancies"),
+        magnetic_moments=arrays.get("magnetic_moments"),
+        site_ids=arrays.get("site_ids"),
+        selective_dynamics=arrays.get("selective_dynamics"),
     )
     return atoms, start + 2 + n_atoms
 
@@ -251,22 +483,157 @@ def read_xyz(path: str | pathlib.Path) -> structure.AtomsData:
     return frame
 
 
-def write_xyz(atoms: structure.AtomsData, path: str | pathlib.Path) -> None:
-    """Writes an ``AtomsData`` structure in extended XYZ format."""
+def _format_extxyz_str_token(raw: str) -> str:
+    """Quotes an extXYZ string token when it contains spaces or quotes."""
+    cleaned = raw.replace("\n", " ").strip()
+    if not cleaned:
+        return '""'
+    if any(ch.isspace() for ch in cleaned) or '"' in cleaned or "'" in cleaned:
+        escaped = cleaned.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    return cleaned
+
+
+def _build_extxyz_columns(
+    atoms: structure.AtomsData,
+) -> tuple[list[str], list[Callable[[int], str]]]:
+    """Builds ``Properties`` spec tokens and per-row formatters for extXYZ."""
+    prop_parts: list[str] = ["species:S:1", "pos:R:3"]
+    formatters: list[Callable[[int], str]] = [
+        lambda i: f"{atoms.symbols[i]:<4s}",
+        lambda i: (
+            f"{atoms.positions[i, 0]:16.10f} "
+            f"{atoms.positions[i, 1]:16.10f} "
+            f"{atoms.positions[i, 2]:16.10f}"
+        ),
+    ]
+    if atoms.forces is not None:
+        forces = atoms.forces
+        prop_parts.append("forces:R:3")
+        formatters.append(
+            lambda i: (
+                f"{forces[i, 0]:16.10f} "
+                f"{forces[i, 1]:16.10f} "
+                f"{forces[i, 2]:16.10f}"
+            )
+        )
+    if atoms.velocities is not None:
+        vel = atoms.velocities
+        prop_parts.append("vel:R:3")
+        formatters.append(
+            lambda i: (
+                f"{vel[i, 0]:16.10f} {vel[i, 1]:16.10f} {vel[i, 2]:16.10f}"
+            )
+        )
+    if atoms.charges is not None:
+        chg = atoms.charges
+        prop_parts.append("charge:R:1")
+        formatters.append(lambda i: f"{chg[i]:14.10f}")
+    if atoms.magnetic_moments is not None:
+        mag = atoms.magnetic_moments
+        if mag.ndim == 1:
+            prop_parts.append("magmom:R:1")
+            formatters.append(lambda i: f"{mag[i]:14.10f}")
+        else:
+            prop_parts.append("magmom:R:3")
+            formatters.append(
+                lambda i: (
+                    f"{mag[i, 0]:14.10f} "
+                    f"{mag[i, 1]:14.10f} "
+                    f"{mag[i, 2]:14.10f}"
+                )
+            )
+    if atoms.occupancies is not None:
+        occ = atoms.occupancies
+        prop_parts.append("occupancy:R:1")
+        formatters.append(lambda i: f"{occ[i]:12.8f}")
+    sids = fidelity.get_site_ids(atoms)
+    if sids is not None:
+        prop_parts.append("site_id:I:1")
+        formatters.append(lambda i: f"{int(sids[i]):d}")
+    sel = fidelity.get_selective_dynamics(atoms)
+    if sel is not None:
+        prop_parts.append("move_mask:L:3")
+        formatters.append(
+            lambda i: (
+                f"{'T' if sel[i, 0] else 'F'} "
+                f"{'T' if sel[i, 1] else 'F'} "
+                f"{'T' if sel[i, 2] else 'F'}"
+            )
+        )
+    if atoms.atom_labels is not None:
+        lbls = atoms.atom_labels
+        prop_parts.append("label:S:1")
+        formatters.append(lambda i: _format_extxyz_str_token(lbls[i]))
+    return prop_parts, formatters
+
+
+def write_xyz(
+    atoms: structure.AtomsData,
+    path: str | pathlib.Path,
+    *,
+    comment: str | None = None,
+    extended: bool | None = None,
+) -> pathlib.Path:
+    """Writes an ``AtomsData`` structure in classic or extended XYZ format.
+
+    Args:
+      atoms: Structure to serialize.
+      path: Destination ``.xyz`` or ``.extxyz`` path.
+      comment: Optional comment text (used verbatim in classic XYZ or stored as
+        ``info=...`` in extended XYZ).
+      extended: Forces extended XYZ ``Properties=...`` output when True or
+        classic 4-column XYZ when False. Defaults to True for ``.extxyz``
+        paths or when ``atoms.cell is not None``.
+
+    Returns:
+      Resolved ``pathlib.Path`` written to disk.
+    """
     p = pathlib.Path(path)
+    use_extended = (
+        bool(extended)
+        if extended is not None
+        else (p.suffix.lower() == ".extxyz" or atoms.cell is not None)
+    )
+    if not use_extended:
+        hdr = (
+            comment
+            if comment is not None
+            else str(atoms.metadata.get("comment", atoms.formula()))
+        )
+        clean_hdr = hdr.replace("\n", " ").strip()
+        lines = [str(len(atoms)), clean_hdr]
+        for sym, pos in zip(atoms.symbols, atoms.positions, strict=True):
+            lines.append(
+                f"{sym:<4s} {pos[0]:16.10f} {pos[1]:16.10f} {pos[2]:16.10f}"
+            )
+        p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return p
+
     comment_parts: list[str] = []
     if atoms.cell is not None:
-        flat = " ".join(f"{val:.8f}" for val in atoms.cell.ravel())
+        flat = " ".join(f"{val:.12f}" for val in atoms.cell.ravel())
         comment_parts.append(f'Lattice="{flat}"')
-        pbc_str = " ".join("T" if flag else "F" for flag in atoms.pbc)
-        comment_parts.append(f'pbc="{pbc_str}"')
+    pbc_str = " ".join("T" if flag else "F" for flag in atoms.pbc)
+    comment_parts.append(f'pbc="{pbc_str}"')
     if "total" in atoms.energies:
-        comment_parts.append(f"energy={atoms.energies['total']:.8f}")
-    comment_parts.append("Properties=species:S:1:pos:R:3")
+        comment_parts.append(f"energy={atoms.energies['total']:.12g}")
+    for ekey, eval_num in atoms.energies.items():
+        if ekey != "total" and re.fullmatch(r"\w+", ekey):
+            comment_parts.append(f"energy_{ekey}={float(eval_num):.12g}")
+
+    prop_parts, formatters = _build_extxyz_columns(atoms)
+    comment_parts.append("Properties=" + ":".join(prop_parts))
+    if comment is not None:
+        safe_c = comment.replace("\n", " ").replace('"', "'").strip()
+        if safe_c:
+            comment_parts.append(f'info="{safe_c}"')
+
     lines = [str(len(atoms)), " ".join(comment_parts)]
-    for sym, pos in zip(atoms.symbols, atoms.positions, strict=True):
-        lines.append(f"{sym:<4s} {pos[0]:15.8f} {pos[1]:15.8f} {pos[2]:15.8f}")
+    for idx in range(len(atoms)):
+        lines.append(" ".join(fmt_fn(idx) for fmt_fn in formatters))
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return p
 
 
 registry.register_format(

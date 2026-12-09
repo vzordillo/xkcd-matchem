@@ -22,13 +22,38 @@ from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import structure
 from xkcd_matchem.core import trajectory
 from xkcd_matchem.data import samples_registry
+from xkcd_matchem.io import fidelity
 from xkcd_matchem.io import native as _native  # noqa: F401
 from xkcd_matchem.io import registry
 from xkcd_matchem.io.adapters import ase_adapter
+from xkcd_matchem.io.native import cif
 from xkcd_matchem.io.native import lammps
 from xkcd_matchem.io.native import pdb
 from xkcd_matchem.io.native import vasp
 from xkcd_matchem.io.native import xyz
+
+
+__all__ = [
+    "ExportFidelityReport",
+    "ExportWarning",
+    "assess_export_fidelity",
+    "load",
+    "load_sample",
+    "load_trajectory",
+    "save",
+    "save_structure",
+    "write_cif",
+    "write_poscar",
+    "write_xyz",
+]
+
+ExportFidelityReport = fidelity.ExportFidelityReport
+ExportWarning = fidelity.ExportWarning
+assess_export_fidelity = fidelity.assess_export_fidelity
+save_structure = fidelity.save_structure
+write_cif = cif.write_cif
+write_poscar = vasp.write_poscar
+write_xyz = xyz.write_xyz
 
 
 def _resolve_input_path(source: str | pathlib.Path) -> pathlib.Path:
@@ -39,6 +64,14 @@ def _resolve_input_path(source: str | pathlib.Path) -> pathlib.Path:
     if isinstance(source, str) and source in samples_registry.list_samples():
         return samples_registry.get_sample_path(source)
     raise FileNotFoundError(f"Structure or data file not found: {source}")
+
+
+def _is_ase_unknown_format_error(exc: Exception) -> bool:
+    """Returns True when ``exc`` signals an unrecognized ASE file format."""
+    cls = exc.__class__
+    return cls.__name__ == "UnknownFileTypeError" and cls.__module__.startswith(
+        "ase."
+    )
 
 
 def load(
@@ -71,6 +104,13 @@ def load(
             raise exceptions.UnsupportedFormatError(
                 f"Cannot detect format for {path} and 'ase' is not installed."
             ) from exc
+        except Exception as exc:
+            if _is_ase_unknown_format_error(exc):
+                raise exceptions.UnsupportedFormatError(
+                    f"Cannot detect format for {path} (unrecognized by "
+                    "native parsers and ASE)."
+                ) from exc
+            raise
 
 
 def load_sample(name: str) -> Any:

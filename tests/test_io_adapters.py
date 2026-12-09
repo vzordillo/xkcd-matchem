@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import sys
 import types
 
 import numpy as np
@@ -29,7 +30,22 @@ from xkcd_matchem.io.adapters import pymatgen_adapter
 from xkcd_matchem.io.adapters import rdkit_adapter
 
 
-def test_missing_optional_dependency_errors() -> None:
+def test_missing_optional_dependency_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for mod_name in (
+        "ase",
+        "ase.io",
+        "pymatgen",
+        "pymatgen.core",
+        "pymatgen.core.structure",
+        "cclib",
+        "cclib.io",
+        "rdkit",
+        "rdkit.Chem",
+        "rdkit.Chem.AllChem",
+    ):
+        monkeypatch.setitem(sys.modules, mod_name, None)
     atoms = structure.AtomsData(
         symbols=["H", "H"],
         positions=np.array([[0.0, 0.0, 0.0], [0.74, 0.0, 0.0]]),

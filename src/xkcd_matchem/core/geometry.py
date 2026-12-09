@@ -324,28 +324,53 @@ def cell_vectors_from_parameters(
     return np.vstack([va, vb, vc])
 
 
-def _reduce_lattice_basis(
+def _gram_schmidt(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Computes Gram-Schmidt orthogonalization for a small 1D-3D row basis."""
+    n_vec = mat.shape[0]
+    ortho = np.zeros_like(mat)
+    mu = np.eye(n_vec, dtype=np.float64)
+    for row_i in range(n_vec):
+        vec = mat[row_i].copy()
+        for row_j in range(row_i):
+            denom = float(np.dot(ortho[row_j], ortho[row_j]))
+            if denom > 1e-18:
+                mu[row_i, row_j] = float(np.dot(mat[row_i], ortho[row_j])) / (
+                    denom
+                )
+                vec -= mu[row_i, row_j] * ortho[row_j]
+        ortho[row_i] = vec
+    return ortho, mu
+
+
+def lll_reduce_with_transform(
     basis: np.ndarray,
     delta: float = 0.75,
-) -> np.ndarray:
-    """Applies Gauss/LLL lattice reduction to a 1D-3D basis matrix."""
-    red = np.array(basis, dtype=np.float64, copy=True)
-    n_vec = red.shape[0]
-    if n_vec <= 1:
-        return red
+) -> tuple[np.ndarray, np.ndarray]:
+    """Applies LLL lattice reduction tracking the unimodular integer matrix.
 
-    def _gram_schmidt(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        ortho = np.zeros_like(mat)
-        mu = np.eye(n_vec, dtype=np.float64)
-        for i in range(n_vec):
-            vec = mat[i].copy()
-            for j in range(i):
-                denom = float(np.dot(ortho[j], ortho[j]))
-                if denom > 1e-18:
-                    mu[i, j] = float(np.dot(mat[i], ortho[j])) / denom
-                    vec -= mu[i, j] * ortho[j]
-            ortho[i] = vec
-        return ortho, mu
+    Args:
+      basis: Row-vector lattice basis of shape ``(M, 3)`` with ``1 <= M <= 3``.
+      delta: Lovasz reduction parameter strictly within ``(0.25, 1.0)``.
+
+    Returns:
+      Tuple ``(reduced_basis, u_matrix)`` where ``reduced_basis = u_matrix @
+      basis`` and ``|det(u_matrix)| == 1``.
+    """
+    if not (math.isfinite(delta) and 0.25 < delta < 1.0):
+        raise exceptions.StructureError(
+            "LLL delta parameter must lie strictly within (0.25, 1.0)."
+        )
+    red = np.array(basis, dtype=np.float64, copy=True)
+    if red.ndim != 2 or red.shape[1] != 3 or red.shape[0] not in (1, 2, 3):
+        raise exceptions.StructureError(
+            f"Expected (M, 3) lattice basis with 1 <= M <= 3, got {red.shape}."
+        )
+    if not np.all(np.isfinite(red)):
+        raise exceptions.StructureError("Lattice basis must be finite.")
+    n_vec = red.shape[0]
+    u_mat = np.eye(n_vec, dtype=np.int64)
+    if n_vec <= 1:
+        return red, u_mat
 
     k = 1
     iters = 0
@@ -356,6 +381,7 @@ def _reduce_lattice_basis(
             q = round(mu[k, j])
             if q != 0:
                 red[k] -= q * red[j]
+                u_mat[k] -= q * u_mat[j]
                 ortho, mu = _gram_schmidt(red)
         lhs = float(np.dot(ortho[k], ortho[k]))
         rhs = (delta - mu[k, k - 1] ** 2) * float(
@@ -363,10 +389,19 @@ def _reduce_lattice_basis(
         )
         if lhs < rhs:
             red[[k, k - 1]] = red[[k - 1, k]]
+            u_mat[[k, k - 1]] = u_mat[[k - 1, k]]
             k = max(k - 1, 1)
         else:
             k += 1
-    return red
+    return red, u_mat
+
+
+def _reduce_lattice_basis(
+    basis: np.ndarray,
+    delta: float = 0.75,
+) -> np.ndarray:
+    """Applies Gauss/LLL lattice reduction to a 1D-3D basis matrix."""
+    return lll_reduce_with_transform(basis, delta=delta)[0]
 
 
 def lll_reduce_cell(cell: np.ndarray, delta: float = 0.75) -> np.ndarray:
@@ -386,18 +421,7 @@ def lll_reduce_cell(cell: np.ndarray, delta: float = 0.75) -> np.ndarray:
     Raises:
       StructureError: If ``cell`` shape is invalid or ``delta`` is out of range.
     """
-    if not (math.isfinite(delta) and 0.25 < delta < 1.0):
-        raise exceptions.StructureError(
-            "LLL delta parameter must lie strictly within (0.25, 1.0)."
-        )
-    arr = np.asarray(cell, dtype=np.float64)
-    if arr.ndim != 2 or arr.shape[1] != 3 or arr.shape[0] not in (1, 2, 3):
-        raise exceptions.StructureError(
-            f"Expected (M, 3) lattice basis with 1 <= M <= 3, got {arr.shape}."
-        )
-    if not np.all(np.isfinite(arr)):
-        raise exceptions.StructureError("Lattice basis must be finite.")
-    return _reduce_lattice_basis(arr, delta=delta)
+    return lll_reduce_with_transform(cell, delta=delta)[0]
 
 
 def _integer_shift_grid(bounds: list[int]) -> np.ndarray:
@@ -686,3 +710,62 @@ def miller_plane_polygon(
     angles = np.arctan2(rel @ ortho, rel @ ref)
     order = np.argsort(angles)
     return np.asarray(arr_frac[order] @ cell, dtype=np.float64)
+
+
+def deduplicate_points_3d(pts: np.ndarray, tol: float) -> np.ndarray:
+    """Merges coincident 3D polyhedron vertices within Euclidean ``tol``."""
+    arr = np.asarray(pts, dtype=np.float64)
+    if len(arr) <= 1:
+        return arr
+    uniq: list[np.ndarray] = [arr[0]]
+    tol_sq = tol * tol
+    for idx in range(1, len(arr)):
+        cand = arr[idx]
+        arr_u = np.vstack(uniq)
+        diffs = arr_u - cand[None, :]
+        if float(np.min(np.einsum("ij,ij->i", diffs, diffs))) > tol_sq:
+            uniq.append(cand)
+    return np.vstack(uniq)
+
+
+def order_polygon_ccw_3d(pts: np.ndarray, normal: np.ndarray) -> np.ndarray:
+    """Orders coplanar 3D polygon vertices counter-clockwise around normal."""
+    arr = np.asarray(pts, dtype=np.float64)
+    if len(arr) <= 2:
+        return arr
+    n_vec = np.asarray(normal, dtype=np.float64)
+    center = np.mean(arr, axis=0)
+    trial = (
+        np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        if abs(float(n_vec[0])) < 0.85
+        else np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    )
+    e_u = np.cross(n_vec, trial)
+    e_u /= max(float(np.linalg.norm(e_u)), 1e-12)
+    e_v = np.cross(n_vec, e_u)
+    rel = arr - center[None, :]
+    angles = np.arctan2(rel @ e_v, rel @ e_u)
+    return np.asarray(arr[np.argsort(angles)], dtype=np.float64)
+
+
+def polygon_area_3d(ordered_pts: np.ndarray, normal: np.ndarray) -> float:
+    """Computes unsigned area of a counter-clockwise planar 3D polygon."""
+    if len(ordered_pts) < 3:
+        return 0.0
+    p0 = ordered_pts[0]
+    total = np.sum(
+        np.cross(
+            ordered_pts[1:-1] - p0[None, :], ordered_pts[2:] - p0[None, :]
+        ),
+        axis=0,
+    )
+    return abs(0.5 * float(np.dot(total, normal)))
+
+
+def order_ccw_and_area_3d(
+    pts: np.ndarray,
+    normal: np.ndarray,
+) -> tuple[np.ndarray, float]:
+    """Orders coplanar 3D facet vertices CCW and returns ``(ordered, area)``."""
+    ordered = order_polygon_ccw_3d(pts, normal)
+    return ordered, polygon_area_3d(ordered, normal)

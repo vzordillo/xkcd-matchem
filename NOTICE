@@ -110,3 +110,29 @@ verified primary sources:
    Jmol Development Team; Herraez, A.; Vervelle, N. "Jmol Colors".
    https://jmol.sourceforge.net/jscolors/ (JmolConstants.java rev. 14469,
    with fallback color #FF1493 for elements 110-118 per documentation).
+
+===========================================================================
+Stick-Scientist Character, Pose, Prop, and Icon Vector Artwork
+===========================================================================
+All stick-scientist character rigs, 2D forward-kinematic joint poses,
+expressions and exterior emotes, hairstyles, scientific accessories and PPE,
+grip-angled laboratory props, element badges, and scientific MatChem icons in
+`src/xkcd_matchem/data/storytelling_catalog.json`,
+`src/xkcd_matchem/render/character_rig.py`,
+`src/xkcd_matchem/render/icons.py`,
+`src/xkcd_matchem/layout/comic.py`, and
+`src/xkcd_matchem/data/templates/studio_character_rig.js` are 100% original
+procedural vector coordinates authored from scratch for `xkcd-matchem` and
+licensed under the Apache License, Version 2.0 (see LICENSE). Zero raster
+images, SVG paths, or artwork from `xkcd.com` or third-party comic assets are
+copied or bundled.
+
+Character archetype identifiers include `xkcd`-inspired classic homage keys
+(`cueball`, `ponytail`, `megan`, `beret`, `goggles`) alongside neutral
+scientific role identifiers (`researcher`, `professor`, `grad_student`,
+`lab_scientist`, `computationalist` / `theorist`, `engineer`, `technician`,
+`reviewer`, `presenter`, `audience_member`, `spectroscopist` /
+`experimentalist`, `safety_lead`). `xkcd` is a webcomic created by Randall
+Munroe (https://xkcd.com); `xkcd-matchem` is an independent open-source
+scientific visualization library inspired by Matplotlib's `plt.xkcd()` sketch
+filter and is not affiliated with or endorsed by Randall Munroe or `xkcd.com`.

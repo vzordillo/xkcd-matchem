@@ -25,16 +25,19 @@ from xkcd_matchem.core import spectroscopy
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def read_cp2k_ener(path: str | pathlib.Path) -> spectroscopy.Spectrum:
     """Reads a CP2K ``.ener`` MD energy trace into ``Spectrum`` (time vs E)."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     rows: list[list[float]] = []
     for line in p.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
+        _limits.check_frame_count(len(rows) + 1, source=p)
         rows.append([float(tok) for tok in stripped.split()])
     if not rows:
         raise exceptions.ParseError(
@@ -54,7 +57,9 @@ def read_cp2k_ener(path: str | pathlib.Path) -> spectroscopy.Spectrum:
 
 
 def _parse_xtb_xyz_block(
-    lines: list[str], start: int
+    lines: list[str],
+    start: int,
+    source: str | pathlib.Path = "",
 ) -> tuple[list[str], list[list[float]]]:
     """Extracts an inline XYZ coordinate block from an xTB output."""
     try:
@@ -63,6 +68,7 @@ def _parse_xtb_xyz_block(
         return [], []
     if n_atoms <= 0 or start + 1 + n_atoms >= len(lines):
         return [], []
+    _limits.check_atom_count(n_atoms, source=source)
     syms: list[str] = []
     coords: list[list[float]] = []
     for k in range(n_atoms):
@@ -80,7 +86,9 @@ def _parse_xtb_xyz_block(
 
 
 def _parse_xtb_coord_block(
-    lines: list[str], start: int
+    lines: list[str],
+    start: int,
+    source: str | pathlib.Path = "",
 ) -> tuple[list[str], list[list[float]]]:
     """Extracts a Turbomole ``$coord`` block (Bohr) from an xTB output."""
     bohr = elements.CODATA2022.bohr_to_angstrom
@@ -102,6 +110,7 @@ def _parse_xtb_coord_block(
                 sym = elements.get_element(parts[3]).symbol
             except (exceptions.StructureError, ValueError):
                 break
+            _limits.check_atom_count(len(syms) + 1, source=source)
             syms.append(sym)
             coords.append(xyz)
         idx += 1
@@ -111,6 +120,7 @@ def _parse_xtb_coord_block(
 def read_xtb_out(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads geometry, total energy, and HOMO-LUMO gap from xTB output."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     text = p.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     energies: dict[str, float] = {}
@@ -131,13 +141,17 @@ def read_xtb_out(path: str | pathlib.Path) -> structure.AtomsData:
         if "final structure:" in low:
             for probe in range(idx + 1, min(idx + 5, len(lines))):
                 if lines[probe].strip().startswith("$coord"):
-                    syms, coords = _parse_xtb_coord_block(lines, probe)
+                    syms, coords = _parse_xtb_coord_block(
+                        lines, probe, source=p
+                    )
                     break
                 if lines[probe].strip().isdigit():
-                    syms, coords = _parse_xtb_xyz_block(lines, probe)
+                    syms, coords = _parse_xtb_xyz_block(
+                        lines, probe, source=p
+                    )
                     break
         elif low.startswith("$coord") and not syms:
-            syms, coords = _parse_xtb_coord_block(lines, idx)
+            syms, coords = _parse_xtb_coord_block(lines, idx, source=p)
 
     if not syms and not energies and "homo_lumo_gap_ev" not in meta:
         raise exceptions.ParseError(f"Could not extract xTB summary from {p}.")

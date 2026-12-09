@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from xkcd_matchem.render import callouts
+from xkcd_matchem.render import character_rig
 from xkcd_matchem.render import icons
 from xkcd_matchem.render import interactive
 from xkcd_matchem.render import primitives
@@ -24,7 +25,12 @@ from xkcd_matchem.render import structure3d
 
 
 __all__ = [
+    "CharacterSpec",
     "InteractiveView",
+    "IsotropicCharacterTransform",
+    "RenderedCharacterMPL",
+    "RoutedSpeechCalloutMPL",
+    "SolvedCharacterRig",
     "annotate_angle",
     "annotate_distance",
     "build_interactive_html",
@@ -42,20 +48,35 @@ __all__ = [
     "draw_unit_cell_box",
     "draw_vector_arrow_2d",
     "ensure_readable_text_color",
+    "export_character_svg",
     "export_interactive_html",
     "generate_python_snippet",
     "is_dark_color",
+    "list_characters",
+    "list_expressions",
     "list_icons",
+    "list_poses",
+    "list_props",
+    "load_storytelling_catalog",
     "muted_surface_color",
+    "plot_character_atlas",
     "plot_icon_sheet",
+    "render_character_mpl",
     "render_structure_2d",
     "render_structure_3d",
     "resolve_ink",
+    "route_character_speech_mpl",
     "serialize_structure",
+    "solve_character_kinematics",
     "view_structure",
 ]
 
+CharacterSpec = character_rig.CharacterSpec
 InteractiveView = interactive.InteractiveView
+IsotropicCharacterTransform = character_rig.IsotropicCharacterTransform
+RenderedCharacterMPL = character_rig.RenderedCharacterMPL
+RoutedSpeechCalloutMPL = character_rig.RoutedSpeechCalloutMPL
+SolvedCharacterRig = character_rig.SolvedCharacterRig
 annotate_angle = callouts.annotate_angle
 annotate_distance = callouts.annotate_distance
 build_interactive_html = interactive.build_interactive_html
@@ -73,14 +94,24 @@ draw_two_tone_bond = primitives.draw_two_tone_bond
 draw_unit_cell_box = primitives.draw_unit_cell_box
 draw_vector_arrow_2d = primitives.draw_vector_arrow_2d
 ensure_readable_text_color = primitives.ensure_readable_text_color
+export_character_svg = character_rig.export_character_svg
 export_interactive_html = interactive.export_interactive_html
 generate_python_snippet = interactive.generate_python_snippet
 is_dark_color = primitives.is_dark_color
+list_characters = character_rig.list_characters
+list_expressions = character_rig.list_expressions
 list_icons = icons.list_icons
+list_poses = character_rig.list_poses
+list_props = character_rig.list_props
+load_storytelling_catalog = character_rig.load_storytelling_catalog
 muted_surface_color = primitives.muted_surface_color
+plot_character_atlas = character_rig.plot_character_atlas
 plot_icon_sheet = icons.plot_icon_sheet
+render_character_mpl = character_rig.render_character_mpl
 render_structure_2d = structure2d.render_structure_2d
 render_structure_3d = structure3d.render_structure_3d
 resolve_ink = primitives.resolve_ink
+route_character_speech_mpl = character_rig.route_character_speech_mpl
 serialize_structure = interactive.serialize_structure
+solve_character_kinematics = character_rig.solve_character_kinematics
 view_structure = interactive.view_structure

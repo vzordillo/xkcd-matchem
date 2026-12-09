@@ -26,12 +26,14 @@ from xkcd_matchem.core import spectroscopy
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 from xkcd_matchem.io.native import xyz
 
 
 def read_orca_inp(path: str | pathlib.Path) -> structure.AtomsData:
     """Reads Cartesian coordinates from an ORCA ``.inp`` ``* xyz`` block."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     syms: list[str] = []
     coords: list[list[float]] = []
@@ -55,6 +57,7 @@ def read_orca_inp(path: str | pathlib.Path) -> structure.AtomsData:
                 break
             parts = stripped.split()
             if len(parts) >= 4:
+                _limits.check_atom_count(len(syms) + 1, source=p)
                 syms.append(elements.get_element(parts[0]).symbol)
                 coords.append(
                     [float(parts[1]), float(parts[2]), float(parts[3])]
@@ -82,6 +85,7 @@ def _parse_orca_coords(
     while idx < len(lines) and lines[idx].strip():
         parts = lines[idx].split()
         if len(parts) >= 4 and not parts[0].startswith("-"):
+            _limits.check_atom_count(len(syms) + 1, source=source)
             syms.append(elements.get_element(parts[0]).symbol)
             pos.append([float(parts[1]), float(parts[2]), float(parts[3])])
         idx += 1
@@ -121,6 +125,7 @@ def _parse_orca_orbitals(
 def read_orca_out_full(path: str | pathlib.Path) -> dict[str, object]:
     """Extracts structure, energy, MOs, IR, and UV-Vis from an ORCA output."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
     ha_to_ev = elements.CODATA2022.hartree_to_ev
     last_atoms: structure.AtomsData | None = None

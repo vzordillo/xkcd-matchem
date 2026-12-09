@@ -28,6 +28,7 @@ from scipy import optimize
 from scipy import spatial
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.core import geometry
 from xkcd_matchem.data import elements
 from xkcd_matchem.data import spacegroups
 
@@ -155,19 +156,7 @@ def _resolve_point_rotations(
     return out
 
 
-def _deduplicate_points_3d(pts: np.ndarray, tol: float) -> np.ndarray:
-    """Merges coincident 3D polyhedron intersections within ``tol``."""
-    if len(pts) <= 1:
-        return pts
-    uniq: list[np.ndarray] = [pts[0]]
-    tol_sq = tol * tol
-    for idx in range(1, len(pts)):
-        cand = pts[idx]
-        arr_u = np.vstack(uniq)
-        diffs = arr_u - cand[None, :]
-        if float(np.min(np.einsum("ij,ij->i", diffs, diffs))) > tol_sq:
-            uniq.append(cand)
-    return np.vstack(uniq)
+_deduplicate_points_3d = geometry.deduplicate_points_3d
 
 
 def _expand_symmetry_planes(
@@ -233,34 +222,8 @@ def _expand_symmetry_planes(
     return hkls, normals, gammas
 
 
-def _order_polygon_ccw(pts: np.ndarray, normal: np.ndarray) -> np.ndarray:
-    """Orders coplanar 3D polygon vertices counter-clockwise around normal."""
-    center = np.mean(pts, axis=0)
-    trial = (
-        np.array([1.0, 0.0, 0.0])
-        if abs(float(normal[0])) < 0.85
-        else np.array([0.0, 1.0, 0.0])
-    )
-    e_u = np.cross(normal, trial)
-    e_u /= max(float(np.linalg.norm(e_u)), 1e-12)
-    e_v = np.cross(normal, e_u)
-    rel = pts - center[None, :]
-    angles = np.arctan2(rel @ e_v, rel @ e_u)
-    return pts[np.argsort(angles)]
-
-
-def _polygon_area_3d(ordered_pts: np.ndarray, normal: np.ndarray) -> float:
-    """Computes signed magnitude area of an ordered planar 3D polygon."""
-    if len(ordered_pts) < 3:
-        return 0.0
-    p0 = ordered_pts[0]
-    total = np.sum(
-        np.cross(
-            ordered_pts[1:-1] - p0[None, :], ordered_pts[2:] - p0[None, :]
-        ),
-        axis=0,
-    )
-    return abs(0.5 * float(np.dot(total, normal)))
+_order_polygon_ccw = geometry.order_polygon_ccw_3d
+_polygon_area_3d = geometry.polygon_area_3d
 
 
 def compute_wulff_shape(

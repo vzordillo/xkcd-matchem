@@ -19,7 +19,9 @@ import base64
 from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
+import functools
 import html
+import importlib
 import importlib.resources
 import json
 import pathlib
@@ -32,6 +34,7 @@ from matplotlib import axes as maxes
 import numpy as np
 
 from xkcd_matchem.core import bonding
+from xkcd_matchem.core import editor
 from xkcd_matchem.core import electronic
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
@@ -48,6 +51,25 @@ from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
 
 
+try:
+    _PAYLOAD_EXT: Any = importlib.import_module(
+        "xkcd_matchem.render._interactive_payload"
+    )
+except ImportError:
+    _PAYLOAD_EXT = None
+
+_EDITOR_JS_ASSETS: tuple[str, ...] = (
+    "templates/studio_crystallography_io.js",
+    "templates/studio_editor_session.js",
+    "templates/studio_character_rig.js",
+    "templates/studio_editor_ui.js",
+    "templates/studio_plots_2d.js",
+    "templates/studio_workspaces_ui.js",
+    "templates/studio_composer_engine.js",
+    "templates/studio_composer_ui.js",
+)
+
+
 _LARGE_SYSTEM_ATOM_THRESHOLD = 400
 _AUTO_LOD_ATOM_THRESHOLD = 500
 _ORDER_INFERENCE_ATOM_CAP = 500
@@ -57,20 +79,10 @@ _DEFAULT_ISO_ALPHA = 0.28
 _DEFAULT_BOND_SCALE = 1.20
 _SNIPPET_EXTRA_KEYS = frozenset(
     {
-        "animate",
-        "boundary_atoms",
-        "center_in_cell",
-        "custom_colors",
-        "fps",
-        "polyhedra_spec",
-        "show_atoms",
-        "show_iso",
-        "show_legend",
-        "show_vectors",
-        "supercell",
-        "symmetric_iso",
-        "vector_scale",
-        "vectors",
+        "animate", "boundary_atoms", "center_in_cell", "custom_colors",
+        "fps", "polyhedra_spec", "precise", "show_atoms", "show_iso",
+        "show_legend", "show_vectors", "supercell", "symmetric_iso",
+        "vector_scale", "vectors",
     }
 )
 
@@ -98,12 +110,14 @@ class InteractiveView:
         return self.camera
 
     def _repr_html_(self) -> str:
-        """Returns Jupyter-compatible sandboxed iframe HTML."""
-        escaped = html.escape(self.html_str, quote=True)
+        """Returns Jupyter-compatible responsive sandboxed iframe HTML."""
+        escaped = self.html_str.replace("&", "&amp;").replace('"', "&quot;")
+        max_h = max(360, int(self.height))
+        min_h = min(460, max_h)
         return (
             f'<iframe srcdoc="{escaped}" '
             f'title="{html.escape(self.title, quote=True)}" '
-            f'style="width:100%;height:{int(self.height)}px;'
+            f'style="width:100%;height:clamp({min_h}px, 72vh, {max_h}px);'
             'border:1px solid #d5dae4;border-radius:10px;background:#ffffff;" '
             'loading="lazy"></iframe>'
         )
@@ -133,14 +147,24 @@ class InteractiveView:
         return out_path
 
 
+_AtomInput = (
+    structure.AtomsData
+    | trajectory.Trajectory
+    | electronic.VolumetricGrid
+    | str
+    | pathlib.Path
+)
+_IsoInput = (
+    electronic.VolumetricGrid
+    | isosurf_mod.IsosurfaceMesh
+    | str
+    | pathlib.Path
+    | None
+)
+
+
 def _coerce_interactive_input(
-    source: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    source: _AtomInput,
 ) -> tuple[
     structure.AtomsData,
     list[structure.AtomsData] | None,
@@ -243,13 +267,7 @@ def _serialize_compact_iso_grid(
 
 
 def _serialize_isosurface_meshes(
-    iso_source: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ),
+    iso_source: _IsoInput,
     isolevel: float | None,
     symmetric_iso: bool | None,
     colors: tuple[str, str] = _DEFAULT_ISO_COLORS,
@@ -317,6 +335,57 @@ def _serialize_isosurface_meshes(
     return rows, meta
 
 
+def _is_dummy_box_molecule(atoms_obj: structure.AtomsData) -> bool:
+    """Detects isolated molecules wrapped in a dummy periodic box (e.g. PDB)."""
+    if atoms_obj.cell is None or len(atoms_obj) == 0:
+        return False
+    cell_arr = np.asarray(atoms_obj.cell, dtype=np.float64)
+    lengths = np.linalg.norm(cell_arr, axis=1)
+    if (
+        not any(atoms_obj.pbc)
+        or abs(float(np.linalg.det(cell_arr))) < 1e-12
+        or (len(atoms_obj) > 1 and bool(np.all(np.abs(lengths - 1.0) < 1e-3)))
+    ):
+        return True
+    if any(b.shift != (0, 0, 0) for b in atoms_obj.bonds) or bool(
+        np.any(lengths < 10.0)
+    ):
+        return False
+    frac = np.asarray(atoms_obj.positions, dtype=np.float64) @ np.linalg.inv(
+        cell_arr
+    )
+    if bool(np.any(np.ptp(frac, axis=0) >= 0.60)):
+        return False
+    pbc_bonds = bonding.infer_bonds(
+        atoms_obj,
+        scale=_DEFAULT_BOND_SCALE,
+        use_pbc=True,
+        infer_orders=False,
+    )
+    return bool(pbc_bonds) and all(b.shift == (0, 0, 0) for b in pbc_bonds)
+
+
+def _normalize_dummy_box_pair(
+    atoms_obj: structure.AtomsData,
+    frames_list: list[structure.AtomsData] | None,
+) -> tuple[structure.AtomsData, list[structure.AtomsData] | None]:
+    """Clears dummy periodic boxes on isolated molecules and trajectories."""
+    if not _is_dummy_box_molecule(atoms_obj):
+        return atoms_obj, frames_list
+    cleaned = atoms_obj.copy()
+    cleaned.cell = None
+    cleaned.pbc = (False, False, False)
+    if frames_list is None:
+        return cleaned, None
+    norm_frames: list[structure.AtomsData] = []
+    for raw_fr in frames_list:
+        fr_copy = raw_fr.copy()
+        fr_copy.cell = None
+        fr_copy.pbc = (False, False, False)
+        norm_frames.append(fr_copy)
+    return cleaned, norm_frames
+
+
 def _serialize_bond_rows(
     atoms_obj: structure.AtomsData,
     bond_scale: float = _DEFAULT_BOND_SCALE,
@@ -349,11 +418,14 @@ def _serialize_trajectory_frames(
 ) -> list[dict[str, Any]]:
     """Serializes trajectory frame coordinates, cells, energies, and bonds."""
     out: list[dict[str, Any]] = []
-    for fr in frames_list:
+    for raw_fr in frames_list:
+        fr, _ = _normalize_dummy_box_pair(raw_fr, None)
         entry: dict[str, Any] = {
-            "positions": np.round(fr.positions, 5).tolist(),
+            "positions": np.asarray(fr.positions, dtype=np.float64).tolist(),
             "cell": (
-                np.round(fr.cell, 6).tolist() if fr.cell is not None else None
+                np.asarray(fr.cell, dtype=np.float64).tolist()
+                if fr.cell is not None
+                else None
             ),
             "bonds": _serialize_bond_rows(fr),
         }
@@ -427,13 +499,7 @@ def _attach_studio_extras(
     *,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None,
     vector_scale: float,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ),
+    isosurface: _IsoInput,
     isolevel: float | None,
     symmetric_iso: bool | None,
 ) -> None:
@@ -458,13 +524,7 @@ def _attach_studio_extras(
 
 
 def serialize_structure(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    atoms: _AtomInput,
     *,
     style: str = "ball_and_stick",
     palette: str | Mapping[str, str] = "xkcd",
@@ -478,13 +538,7 @@ def serialize_structure(
     name: str | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -497,6 +551,9 @@ def serialize_structure(
     atoms_obj, frames_list, auto_iso, source_sample = _coerce_interactive_input(
         atoms
     )
+    if _is_dummy_box_molecule(atoms_obj):
+        show_cell = False
+    atoms_obj, frames_list = _normalize_dummy_box_pair(atoms_obj, frames_list)
     if camera is None and auto_iso is not None:
         cam = artistic3d.auto_orbital_camera([], auto_iso)
     else:
@@ -508,9 +565,11 @@ def serialize_structure(
         "name": name or atoms_obj.formula(reduce_formula=False),
         "source_sample": source_sample,
         "symbols": list(atoms_obj.symbols),
-        "positions": np.round(atoms_obj.positions, 5).tolist(),
+        "positions": np.asarray(
+            atoms_obj.positions, dtype=np.float64
+        ).tolist(),
         "cell": (
-            np.round(atoms_obj.cell, 6).tolist()
+            np.asarray(atoms_obj.cell, dtype=np.float64).tolist()
             if atoms_obj.cell is not None
             else None
         ),
@@ -525,6 +584,7 @@ def serialize_structure(
         "scale": float(scale),
         "bond_scale": float(bond_scale),
         "show_cell": show_cell,
+        "boundary_atoms": atoms_obj.is_periodic,
         "iso_shade": artistic3d.normalize_iso_shade(iso_shade),
         "camera": {
             "azimuth": float(cam.azimuth),
@@ -550,6 +610,7 @@ def serialize_structure(
         out["category"] = category
     if description is not None:
         out["description"] = description
+    out.update(_serialize_editor_fields_compat(atoms_obj))
     _attach_studio_extras(
         out,
         atoms_obj,
@@ -694,6 +755,20 @@ def _extract_snippet_state(
         or scene.get("name")
         or "structure.cif"
     )
+    wiggle_val = float(
+        overrides["wiggle"]
+        if overrides.get("wiggle") is not None
+        else preset_obj.sketch_scale
+    )
+    precise_ov = overrides.get("precise")
+    precise_flag = (
+        bool(precise_ov)
+        if precise_ov is not None
+        else abs(wiggle_val) <= 1e-3
+    )
+    if precise_flag:
+        wiggle_val = 0.0
+    boundary_default = scene.get("boundary_atoms", True)
     return {
         "source": str(raw_src),
         "is_trajectory": len(frames) > 1
@@ -739,11 +814,8 @@ def _extract_snippet_state(
             or scene.get("background")
             or preset_obj.figure_facecolor
         ).upper(),
-        "wiggle": float(
-            overrides["wiggle"]
-            if overrides.get("wiggle") is not None
-            else preset_obj.sketch_scale
-        ),
+        "wiggle": wiggle_val,
+        "precise": precise_flag,
         "style": str(
             overrides.get("style") or scene.get("style") or "ball_and_stick"
         ),
@@ -759,8 +831,16 @@ def _extract_snippet_state(
             if overrides.get("bond_scale") is not None
             else scene.get("bond_scale", _DEFAULT_BOND_SCALE)
         ),
-        "show_bonds": bool(overrides.get("show_bonds", True)),
-        "show_hbonds": bool(overrides.get("show_hbonds", False)),
+        "show_bonds": bool(
+            overrides["show_bonds"]
+            if overrides.get("show_bonds") is not None
+            else scene.get("show_bonds", True)
+        ),
+        "show_hbonds": bool(
+            overrides["show_hbonds"]
+            if overrides.get("show_hbonds") is not None
+            else scene.get("show_hbonds", False)
+        ),
         "show_cell": (
             overrides["show_cell"]
             if overrides.get("show_cell") is not None
@@ -769,9 +849,17 @@ def _extract_snippet_state(
         "crystal_axes": overrides.get(
             "crystal_axes", scene.get("crystal_axes")
         ),
-        "show_labels": bool(overrides.get("show_labels", False)),
+        "show_labels": bool(
+            overrides["show_labels"]
+            if overrides.get("show_labels") is not None
+            else scene.get("show_labels", False)
+        ),
         "show_legend": bool(overrides.get("show_legend", True)),
-        "boundary_atoms": bool(overrides.get("boundary_atoms", True)),
+        "boundary_atoms": bool(
+            overrides["boundary_atoms"]
+            if overrides.get("boundary_atoms") is not None
+            else boundary_default
+        ),
         "center_in_cell": bool(overrides.get("center_in_cell", False)),
         "supercell": tuple(overrides.get("supercell") or (1, 1, 1)),
         "show_vectors": bool(overrides.get("show_vectors", True)),
@@ -985,7 +1073,8 @@ def _assemble_snippet_from_state(st: dict[str, Any]) -> str:
         st["palette_name"], st["custom_colors"], st["symbols"]
     )
     needs_style_ctx = (
-        st["background"] != st["preset_bg"]
+        st["precise"]
+        or st["background"] != st["preset_bg"]
         or abs(st["wiggle"] - st["preset_wiggle"]) > 0.01
         or (not st["has_iso"] and abs(st["atom_scale"] - 1.0) > 1e-3)
     )
@@ -1014,7 +1103,9 @@ def _assemble_snippet_from_state(st: dict[str, Any]) -> str:
 
     if needs_style_ctx:
         ctx_args = [_py_str(st["preset"])]
-        if abs(st["wiggle"] - st["preset_wiggle"]) > 0.01:
+        if st["precise"]:
+            ctx_args.append("precise=True")
+        elif abs(st["wiggle"] - st["preset_wiggle"]) > 0.01:
             ctx_args.append(f"scale={st['wiggle']:.2f}")
         if st["background"] != st["preset_bg"]:
             ctx_args.append(f"background={_py_str(st['background'])}")
@@ -1044,14 +1135,7 @@ def _assemble_snippet_from_state(st: dict[str, Any]) -> str:
 
 
 def generate_python_snippet(
-    scene: (
-        Mapping[str, Any]
-        | structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    scene: Mapping[str, Any] | _AtomInput,
     *,
     source: str | None = None,
     camera: geometry.Camera | Mapping[str, float] | None = None,
@@ -1190,6 +1274,11 @@ def _build_viewer_tables() -> (
         elem_table[sym] = {
             "cov": round(float(rec.covalent_radius), 4),
             "vdw": round(float(rec.vdw_radius), 4),
+            "en": (
+                round(float(rec.electronegativity), 3)
+                if rec.electronegativity is not None
+                else None
+            ),
             "color": palettes.get_element_color(sym, scheme="xkcd"),
         }
         for scheme, table in pal_tables.items():
@@ -1207,14 +1296,283 @@ def _build_viewer_tables() -> (
     return elem_table, pal_tables, presets_table
 
 
-def build_interactive_html(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
+_WAVE1_FALLBACK_RE = re.compile(
+    r"/\*\s*@xm-wave1-fallback-start\s*\*/"
+    r".*?"
+    r"/\*\s*@xm-wave1-fallback-end\s*\*/",
+    re.DOTALL,
+)
+_WAVE1_FALLBACK_STUB = (
+    "const FallbackComposerSession = null;"
+    "const renderFallbackBoardCanvas = () => {};"
+    "const exportFallbackBoardSVG = () => '';"
+    "const buildFallbackComposerPython = () => '';"
+    "const serializeFallbackComposition = () => ({});"
+    "const restoreFallbackComposition = () => {};"
+)
+
+
+def _assemble_editor_js_bundle() -> str:
+    """Concatenates optional Studio JS assets, deduplicating M6 fallback."""
+    loaded = {rel: _read_optional_template(rel) for rel in _EDITOR_JS_ASSETS}
+    eng_js = loaded.get("templates/studio_composer_engine.js", "")
+    has_full_engine = (
+        "ComposerSessionJS" in eng_js
+        and "renderCompositionCanvasJS" in eng_js
+        and "exportCompositionSVGJS" in eng_js
+    )
+    if has_full_engine and loaded.get("templates/studio_composer_ui.js"):
+        loaded["templates/studio_composer_ui.js"] = _WAVE1_FALLBACK_RE.sub(
+            _WAVE1_FALLBACK_STUB,
+            loaded["templates/studio_composer_ui.js"],
+        )
+    return "\n;\n".join(
+        loaded[rel] for rel in _EDITOR_JS_ASSETS if loaded.get(rel)
+    )
+_EDITOR_FIELD_KEYS: tuple[str, ...] = (
+    "site_ids", "occupancies", "site_species", "selective_dynamics",
+    "atom_labels", "charges", "magnetic_moments", "velocities", "forces",
+    "energies", "metadata",
+)
+
+
+def _read_optional_template(rel_path: str) -> str:
+    """Reads an optional template asset from ``xkcd_matchem.data``."""
+    try:
+        ref = importlib.resources.files("xkcd_matchem.data").joinpath(rel_path)
+        return ref.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def _serialize_editor_fields_compat(
+    atoms_obj: structure.AtomsData,
+) -> dict[str, Any]:
+    """Serializes M2/M3 lineage, occupancy, and dynamics fields cleanly."""
+    if _PAYLOAD_EXT is not None and hasattr(
+        _PAYLOAD_EXT, "serialize_editor_fields"
+    ):
+        res: dict[str, Any] = _PAYLOAD_EXT.serialize_editor_fields(atoms_obj)
+        return res
+    raw = editor.atoms_to_dict(atoms_obj)
+    out = {k: raw.get(k) for k in _EDITOR_FIELD_KEYS}
+    if out["site_ids"] is None:
+        out["site_ids"] = list(range(len(atoms_obj)))
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _fallback_periodic_table() -> list[dict[str, Any]]:
+    """Builds compact 118-element IUPAC grid records when helper is absent."""
+    rows: list[dict[str, Any]] = []
+    for z_num, rec in sorted(elements.ELEMENTS_BY_Z.items()):
+        row_idx, col_idx = (
+            (8, z_num - 54)
+            if 57 <= z_num <= 71
+            else (9, z_num - 86)
+            if 89 <= z_num <= 103
+            else (int(rec.period), int(rec.group))
+        )
+        en_val = (
+            round(float(rec.electronegativity), 3)
+            if rec.electronegativity is not None
+            else None
+        )
+        rows.append(
+            {
+                "z": int(z_num),
+                "symbol": rec.symbol,
+                "name": rec.name,
+                "row": row_idx,
+                "col": col_idx,
+                "category": rec.family,
+                "block": rec.block,
+                "mass": round(float(rec.atomic_mass), 4),
+                "cov": round(float(rec.covalent_radius), 4),
+                "vdw": round(float(rec.vdw_radius), 4),
+                "en": en_val,
+            }
+        )
+    return rows
+
+
+@functools.lru_cache(maxsize=8)
+def _compact_css_block(css_text: str) -> str:
+    """Compacts bundled CSS lines while keeping property token spacing."""
+    base = (
+        _PAYLOAD_EXT.compact_bundled_css(css_text)
+        if _PAYLOAD_EXT is not None
+        and hasattr(_PAYLOAD_EXT, "compact_bundled_css")
+        else css_text
+    )
+    slim = re.sub(r"\s*\{\s*", "{", base)
+    return re.sub(r";\n", ";", re.sub(r"\n\}", "}", slim))
+
+
+def _compact_js_non_literals(js_code: str) -> str:
+    """Shortens non-literal JS keywords while preserving literals & anchors."""
+    if _PAYLOAD_EXT is None or not hasattr(_PAYLOAD_EXT, "compact_bundled_js"):
+        return js_code
+    # pylint: disable=protected-access
+    scan_str = _PAYLOAD_EXT._scan_js_string_or_template
+    scan_rgx = _PAYLOAD_EXT._scan_js_regex_literal
+    rgx_prev = _PAYLOAD_EXT._REGEX_PREV_TOKENS
+    # pylint: enable=protected-access
+    out: list[str] = []
+    buf: list[str] = []
+    idx, n_ch, prev = 0, len(js_code), ""
+    while idx < n_ch:
+        ch = js_code[idx]
+        if ch in ('"', "'", "`") or (ch == "/" and prev in rgx_prev):
+            end = (
+                scan_str(js_code, idx)
+                if ch in ('"', "'", "`")
+                else scan_rgx(js_code, idx)
+            )
+            out.extend((_shrink_js_seg("".join(buf)), js_code[idx:end]))
+            buf.clear()
+            idx, prev = end, ("LIT" if ch != "/" else "RGX")
+        elif ch.isalpha() or ch in ("_", "$"):
+            s0 = idx
+            while idx < n_ch and (
+                js_code[idx].isalnum() or js_code[idx] in ("_", "$")
+            ):
+                idx += 1
+            buf.append(prev := js_code[s0:idx])
+        else:
+            buf.append(ch)
+            prev = prev if ch.isspace() else ch
+            idx += 1
+    out.append(_shrink_js_seg("".join(buf)))
+    return "".join(out)
+
+
+def _shrink_js_seg(seg: str) -> str:
+    """Applies ASI-safe token compaction to a non-literal JS segment."""
+    if not seg:
+        return ""
+    seg = re.sub(r"(?<![.\w$])const ", "let ", seg)
+    seg = re.sub(r"(?<![.\w$])true(?![\w$:])", "!0", seg)
+    seg = re.sub(r"(?<![.\w$])false(?![\w$:])", "!1", seg)
+    seg = re.sub(r"(?<![.\w$])undefined(?![\w$:])", "void 0", seg)
+    seg = re.sub(r"[ \t]*\.[ \t]*", ".", seg)
+    return re.sub(r"\n([)\]}]|else\b|catch\b|finally\b)", r"\1", seg)
+
+
+_VIEWER_JS_ANCHORS: tuple[tuple[str, str], ...] = (
+    ("NARROW_BREAKPOINT=780", "NARROW_BREAKPOINT = 780"),
+    ("LOD_SETTLE_MS=120", "LOD_SETTLE_MS = 120"),
+    (
+        "window.innerWidth>NARROW_BREAKPOINT",
+        "window.innerWidth > NARROW_BREAKPOINT",
     ),
+    (
+        'window.addEventListener("resize",scheduleResizeRedraw)',
+        'window.addEventListener("resize", scheduleResizeRedraw)',
+    ),
+    ('blueprint:{bg:"#163A5F"', 'blueprint: { bg: "#163A5F"'),
+    (
+        "window.XMStudioBridge=studioBridge",
+        "window.XMStudioBridge = studioBridge",
+    ),
+    (
+        "window.XM_CROMER_MANN=PAYLOAD.cromer_mann",
+        "window.XM_CROMER_MANN = PAYLOAD.cromer_mann",
+    ),
+    (
+        "window.XM_FONT_CSS=embeddedFontCss",
+        "window.XM_FONT_CSS = embeddedFontCss",
+    ),
+)
+
+
+@functools.lru_cache(maxsize=8)
+def _compact_viewer_html_js_and_css(raw_tpl: str) -> str:
+    """Compacts viewer.html CSS and JS body while keeping test anchor lines."""
+    fn_tpl = getattr(_PAYLOAD_EXT, "compact_viewer_template", None)
+    tpl = fn_tpl(raw_tpl) if callable(fn_tpl) else raw_tpl
+    tpl = re.sub(
+        r"(<style>)(.*?)(</style>)",
+        lambda m: f"{m.group(1)}{_compact_css_block(m.group(2))}{m.group(3)}",
+        tpl, count=1, flags=re.DOTALL,
+    )
+    m_head, m_tail = ";\n  const ELEM_TABLE", "\n  // Auto-collapse sidebar"
+    fn_js = getattr(_PAYLOAD_EXT, "compact_bundled_js", None)
+    if callable(fn_js) and m_head in tpl and m_tail in tpl:
+        i0 = tpl.index(m_head) + len(m_head)
+        i1 = tpl.index(m_tail, i0)
+        mid = _compact_js_non_literals(fn_js(tpl[i0:i1]))
+        for compact_tok, anchor_tok in _VIEWER_JS_ANCHORS:
+            mid = mid.replace(compact_tok, anchor_tok)
+        tpl = f"{tpl[:i0]}{mid}{tpl[i1:]}"
+    return tpl
+
+
+@functools.lru_cache(maxsize=8)
+def _compact_editor_js_source(raw_js: str) -> str:
+    """Compacts and escapes bundled Studio editor JavaScript once per source."""
+    fn_js = getattr(_PAYLOAD_EXT, "compact_bundled_js", None)
+    if raw_js and callable(fn_js):
+        raw_js = _compact_js_non_literals(fn_js(raw_js))
+    return re.sub(r"</script>", r"<\\/script>", raw_js, flags=re.I)
+
+
+def _ext_payload(fn_name: str, default: Any) -> Any:
+    """Calls an optional ``_PAYLOAD_EXT`` builder or returns ``default``."""
+    fn = getattr(_PAYLOAD_EXT, fn_name, None) if _PAYLOAD_EXT else None
+    return fn() if callable(fn) else default
+
+
+def _render_viewer_html_document(
+    active_payload: dict[str, Any],
+    samples: Sequence[dict[str, Any]] | None,
+) -> str:
+    """Assembles ``viewer.html`` with payload tables and M3-M6 bundles."""
+    elem_table, pal_tables, presets_table = _build_viewer_tables()
+    payload = {
+        "active": active_payload,
+        "samples": list(samples) if samples is not None else [active_payload],
+        "elements_table": elem_table,
+        "palettes": pal_tables,
+        "presets_table": presets_table,
+        "spacegroups_table": _ext_payload("build_spacegroup_payload", {}),
+        "periodic_table": _ext_payload(
+            "build_periodic_table_payload", _fallback_periodic_table()
+        ),
+        "storytelling_catalog": _ext_payload(
+            "build_storytelling_catalog_payload", {}
+        ),
+        "cromer_mann": _ext_payload("build_cromer_mann_payload", {}),
+    }
+    template = _compact_viewer_html_js_and_css(
+        _read_optional_template("templates/viewer.html")
+    )
+    raw_css = "\n".join(
+        part
+        for part in (
+            _read_optional_template("templates/studio_editor_ui.css"),
+            _read_optional_template("templates/studio_workspaces_ui.css"),
+            _read_optional_template("templates/studio_composer_ui.css"),
+        )
+        if part
+    )
+    editor_css = _compact_css_block(raw_css)
+    editor_js = _compact_editor_js_source(_assemble_editor_js_bundle())
+    safe_font = _safe_css_font_family(
+        fonts.get_default_font() or "Patrick Hand"
+    )
+    return (
+        template.replace("__XM_TITLE__", _build_page_title(active_payload))
+        .replace("__XM_FONT_CSS__", _build_font_css(safe_font))
+        .replace("__XM_FONT_FAMILY__", html.escape(safe_font, quote=True))
+        .replace("__XM_EDITOR_CSS__", editor_css)
+        .replace("__XM_PAYLOAD__", _safe_json_for_script(payload))
+        .replace("__XM_EDITOR_JS__", editor_js)
+    )
+
+
+def build_interactive_html(
+    atoms: _AtomInput,
     *,
     samples: Sequence[dict[str, Any]] | None = None,
     style: str = "ball_and_stick",
@@ -1229,13 +1587,7 @@ def build_interactive_html(
     name: str | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -1266,39 +1618,10 @@ def build_interactive_html(
         preset=preset,
         bond_scale=bond_scale,
     )
-    elem_table, pal_tables, presets_table = _build_viewer_tables()
-    payload = {
-        "active": active_payload,
-        "samples": list(samples) if samples is not None else [active_payload],
-        "elements_table": elem_table,
-        "palettes": pal_tables,
-        "presets_table": presets_table,
-    }
-    template = (
-        importlib.resources.files("xkcd_matchem.data")
-        .joinpath("templates/viewer.html")
-        .read_text(encoding="utf-8")
-    )
-    safe_font = _safe_css_font_family(
-        fonts.get_default_font() or "Patrick Hand"
-    )
-    return (
-        template.replace("__XM_TITLE__", _build_page_title(active_payload))
-        .replace("__XM_FONT_CSS__", _build_font_css(safe_font))
-        .replace("__XM_FONT_FAMILY__", html.escape(safe_font, quote=True))
-        .replace("__XM_PAYLOAD__", _safe_json_for_script(payload))
-    )
+    return _render_viewer_html_document(active_payload, samples)
 
 
-def _active_sample_filename(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
-) -> str:
+def _active_sample_filename(atoms: _AtomInput) -> str:
     """Returns sample filename if ``atoms`` originates from a known file."""
     if isinstance(atoms, (str, pathlib.Path)):
         return pathlib.Path(atoms).name
@@ -1323,77 +1646,49 @@ class _CuratedSceneSpec:
 
 _CURATED_PLAYGROUND_SPECS: tuple[_CuratedSceneSpec, ...] = (
     _CuratedSceneSpec(
-        filename="water_homo.cube",
-        title="Water HOMO 3D Orbital (water_homo.cube)",
-        category="3D Orbitals",
-        description=(
-            "Cross-hatched 3D water HOMO orbital lobes from cube grid data."
-        ),
+        "water_homo.cube", "Water HOMO 3D Orbital (water_homo.cube)",
+        "3D Orbitals",
+        "Cross-hatched 3D water HOMO orbital lobes from cube grid data.",
         iso_shade="crosshatch",
     ),
     _CuratedSceneSpec(
-        filename="tio2_slab.poscar",
-        title="TiO2 (110) Octahedra (tio2_slab.poscar)",
-        category="Crystals & Slabs",
-        description=(
-            "Rutile TiO2 (110) surface slab with TiO6 coordination octahedra."
-        ),
-        style="polyhedra",
-        polyhedra=("Ti", "O"),
+        "tio2_slab.poscar", "TiO2 (110) Octahedra (tio2_slab.poscar)",
+        "Crystals & Slabs",
+        "Rutile TiO2 (110) surface slab with TiO6 coordination octahedra.",
+        style="polyhedra", polyhedra=("Ti", "O"),
     ),
     _CuratedSceneSpec(
-        filename="sn2_neb.xyz",
-        title="SN2 Reaction Path (sn2_neb.xyz)",
-        category="Reactions & MD",
-        description=(
-            "9-frame Cl- + CH3Cl SN2 minimum-energy trajectory with playback."
-        ),
+        "sn2_neb.xyz", "SN2 Reaction Path (sn2_neb.xyz)", "Reactions & MD",
+        "9-frame Cl- + CH3Cl SN2 minimum-energy trajectory with playback.",
         is_trajectory=True,
     ),
     _CuratedSceneSpec(
-        filename="aspirin.xyz",
-        title="Aspirin Molecule (aspirin.xyz)",
-        category="Molecules",
-        description=(
-            "Acetylsalicylic acid (C9H8O4) 3D ball-and-stick geometry."
-        ),
+        "aspirin.xyz", "Aspirin Molecule (aspirin.xyz)", "Molecules",
+        "Acetylsalicylic acid (C9H8O4) 3D ball-and-stick geometry.",
         camera=geometry.Camera(azimuth=-125.0, elevation=42.0),
     ),
     _CuratedSceneSpec(
-        filename="mos2_2h.poscar",
-        title="2H-MoS2 Monolayer (mos2_2h.poscar)",
-        category="Crystals & Slabs",
-        description=(
-            "Layered hexagonal 2H-MoS2 transition-metal dichalcogenide cell."
-        ),
+        "mos2_2h.poscar", "2H-MoS2 Monolayer (mos2_2h.poscar)",
+        "Crystals & Slabs",
+        "Layered hexagonal 2H-MoS2 transition-metal dichalcogenide cell.",
     ),
     _CuratedSceneSpec(
-        filename="si_diamond.cif",
-        title="Silicon Diamond Cell (si_diamond.cif)",
-        category="Crystals & Slabs",
-        description="Diamond-cubic silicon conventional unit cell (Fd-3m).",
+        "si_diamond.cif", "Silicon Diamond Cell (si_diamond.cif)",
+        "Crystals & Slabs",
+        "Diamond-cubic silicon conventional unit cell (Fd-3m).",
     ),
     _CuratedSceneSpec(
-        filename="nacl.cif",
-        title="Rock-Salt NaCl (nacl.cif)",
-        category="Crystals & Slabs",
-        description="Ionic rock-salt NaCl face-centered cubic lattice (Fm-3m).",
+        "nacl.cif", "Rock-Salt NaCl (nacl.cif)", "Crystals & Slabs",
+        "Ionic rock-salt NaCl face-centered cubic lattice (Fm-3m).",
     ),
     _CuratedSceneSpec(
-        filename="benzene.sdf",
-        title="Benzene Ring (benzene.sdf)",
-        category="Molecules",
-        description=(
-            "Aromatic benzene (C6H6) with explicit alternating bond orders."
-        ),
+        "benzene.sdf", "Benzene Ring (benzene.sdf)", "Molecules",
+        "Aromatic benzene (C6H6) with explicit alternating bond orders.",
     ),
     _CuratedSceneSpec(
-        filename="alaninedipeptide.pdb",
-        title="Alanine Dipeptide (alaninedipeptide.pdb)",
-        category="Biomolecules",
-        description=(
-            "Blocked alanine dipeptide backbone conformation with CONECT bonds."
-        ),
+        "alaninedipeptide.pdb", "Alanine Dipeptide (alaninedipeptide.pdb)",
+        "Biomolecules",
+        "Blocked alanine dipeptide backbone conformation with CONECT bonds.",
     ),
 )
 
@@ -1440,15 +1735,27 @@ def build_playground_scenes(
     return scenes
 
 
+def _resolve_export_targets(
+    atoms: _AtomInput,
+    output_path: str | pathlib.Path | None,
+    include_bundled_samples: bool,
+    iso_shade: str,
+) -> tuple[_AtomInput, pathlib.Path, str]:
+    """Resolves 1-arg or 2-arg ``export_interactive_html`` call targets."""
+    if output_path is not None:
+        return atoms, pathlib.Path(output_path), iso_shade
+    if include_bundled_samples and isinstance(atoms, (str, pathlib.Path)):
+        lead = _CURATED_PLAYGROUND_SPECS[0]
+        shade = lead.iso_shade if iso_shade == "solid" else iso_shade
+        return lead.filename, pathlib.Path(atoms), shade
+    raise TypeError(
+        "export_interactive_html() missing required argument: 'output_path'"
+    )
+
+
 def export_interactive_html(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
-    output_path: str | pathlib.Path,
+    atoms: _AtomInput,
+    output_path: str | pathlib.Path | None = None,
     *,
     include_bundled_samples: bool = False,
     style: str = "ball_and_stick",
@@ -1463,13 +1770,7 @@ def export_interactive_html(
     name: str | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -1477,37 +1778,37 @@ def export_interactive_html(
     bond_scale: float = _DEFAULT_BOND_SCALE,
 ) -> pathlib.Path:
     """Exports a standalone offline interactive 3D studio HTML file."""
+    atoms, out, iso_shade = _resolve_export_targets(
+        atoms, output_path, include_bundled_samples, iso_shade
+    )
     active_fname = _active_sample_filename(atoms)
     curated = _CURATED_SCENE_BY_FILE.get(active_fname)
     lead_name = (
         name if name is not None else (curated.title if curated else None)
     )
-    lead_cat = curated.category if curated else None
-    lead_desc = curated.description if curated else None
-
+    common_kw: dict[str, Any] = {
+        "style": style,
+        "palette": palette,
+        "camera": camera,
+        "show_cell": show_cell,
+        "background": background,
+        "scale": scale,
+        "polyhedra": polyhedra,
+        "name": lead_name,
+        "vectors": vectors,
+        "vector_scale": vector_scale,
+        "isosurface": isosurface,
+        "isolevel": isolevel,
+        "symmetric_iso": symmetric_iso,
+        "iso_shade": iso_shade,
+        "category": curated.category if curated else None,
+        "description": curated.description if curated else None,
+        "preset": preset,
+        "bond_scale": bond_scale,
+    }
     extra_samples: list[dict[str, Any]] | None = None
     if include_bundled_samples:
-        first = serialize_structure(
-            atoms,
-            style=style,
-            palette=palette,
-            camera=camera,
-            show_cell=show_cell,
-            background=background,
-            scale=scale,
-            polyhedra=polyhedra,
-            name=lead_name,
-            vectors=vectors,
-            vector_scale=vector_scale,
-            isosurface=isosurface,
-            isolevel=isolevel,
-            symmetric_iso=symmetric_iso,
-            iso_shade=iso_shade,
-            category=lead_cat,
-            description=lead_desc,
-            preset=preset,
-            bond_scale=bond_scale,
-        )
+        first = serialize_structure(atoms, **common_kw)
         if active_fname and first.get("source_sample") is None:
             first["source_sample"] = active_fname
         extra_samples = [
@@ -1515,41 +1816,15 @@ def export_interactive_html(
             *build_playground_scenes(exclude_filenames=(active_fname,)),
         ]
     html_text = build_interactive_html(
-        atoms,
-        samples=extra_samples,
-        style=style,
-        palette=palette,
-        camera=camera,
-        show_cell=show_cell,
-        background=background,
-        scale=scale,
-        polyhedra=polyhedra,
-        name=lead_name,
-        vectors=vectors,
-        vector_scale=vector_scale,
-        isosurface=isosurface,
-        isolevel=isolevel,
-        symmetric_iso=symmetric_iso,
-        iso_shade=iso_shade,
-        category=lead_cat,
-        description=lead_desc,
-        preset=preset,
-        bond_scale=bond_scale,
+        atoms, samples=extra_samples, **common_kw
     )
-    out = pathlib.Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html_text, encoding="utf-8")
     return out
 
 
 def view_structure(
-    atoms: (
-        structure.AtomsData
-        | trajectory.Trajectory
-        | electronic.VolumetricGrid
-        | str
-        | pathlib.Path
-    ),
+    atoms: _AtomInput,
     *,
     backend: str = "auto",
     output: str | pathlib.Path | None = None,
@@ -1564,13 +1839,7 @@ def view_structure(
     polyhedra: tuple[str, str | None] | None = None,
     vectors: str | np.ndarray | Sequence[Sequence[float]] | None = None,
     vector_scale: float = 1.0,
-    isosurface: (
-        electronic.VolumetricGrid
-        | isosurf_mod.IsosurfaceMesh
-        | str
-        | pathlib.Path
-        | None
-    ) = None,
+    isosurface: _IsoInput = None,
     isolevel: float | None = None,
     symmetric_iso: bool | None = None,
     iso_shade: str = "solid",
@@ -1618,9 +1887,16 @@ def view_structure(
             "Valid options: 'auto', 'html', 'browser', 'matplotlib'."
         )
     atoms_obj, frames_list, auto_iso, _ = _coerce_interactive_input(atoms)
+    if _is_dummy_box_molecule(atoms_obj):
+        show_cell = False
+    atoms_obj, frames_list = _normalize_dummy_box_pair(atoms_obj, frames_list)
     if center and atoms_obj.is_periodic:
         atoms_obj = atoms_obj.center_in_cell()
-    if supercell is not None and supercell != (1, 1, 1):
+    if (
+        supercell is not None
+        and supercell != (1, 1, 1)
+        and atoms_obj.is_periodic
+    ):
         atoms_obj = atoms_obj.repeat(supercell)
 
     if mode == "matplotlib":

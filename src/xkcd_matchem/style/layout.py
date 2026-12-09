@@ -30,6 +30,7 @@ import matplotlib.text as mtext
 import numpy as np
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.style import theme
 
 
 @dataclasses.dataclass(frozen=True)
@@ -83,56 +84,9 @@ class VisualFingerprint:
     size: tuple[int, int]
 
 
-def relative_luminance(color: Any) -> float:
-    """Computes WCAG 2.1 relative luminance for any Matplotlib color."""
-    r_s, g_s, b_s = mcolors.to_rgb(color)
-    lin = [
-        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-        for c in (r_s, g_s, b_s)
-    ]
-    return float(0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2])
-
-
-def wcag_contrast_ratio(fg_color: Any, bg_color: Any) -> float:
-    """Computes the WCAG 2.1 contrast ratio in ``[1.0, 21.0]``."""
-    lum_a = relative_luminance(fg_color)
-    lum_b = relative_luminance(bg_color)
-    hi, lo = max(lum_a, lum_b), min(lum_a, lum_b)
-    return float((hi + 0.05) / (lo + 0.05))
-
-
-def ensure_wcag_contrast(
-    fg_color: Any,
-    bg_color: Any,
-    *,
-    min_contrast: float = 4.5,
-) -> str:
-    """Adjusts ``fg_color`` minimally toward white/ink to meet WCAG contrast."""
-    base_rgb = mcolors.to_rgb(fg_color)
-    if wcag_contrast_ratio(base_rgb, bg_color) >= min_contrast:
-        return mcolors.to_hex(base_rgb)
-    lum_bg = relative_luminance(bg_color)
-    pole = (1.0, 1.0, 1.0) if lum_bg < 0.18 else (0.067, 0.067, 0.067)
-    if wcag_contrast_ratio(pole, bg_color) <= min_contrast:
-        return mcolors.to_hex(pole)
-    lo_t, hi_t = 0.0, 1.0
-    for _ in range(18):
-        mid = 0.5 * (lo_t + hi_t)
-        cand = (
-            base_rgb[0] + (pole[0] - base_rgb[0]) * mid,
-            base_rgb[1] + (pole[1] - base_rgb[1]) * mid,
-            base_rgb[2] + (pole[2] - base_rgb[2]) * mid,
-        )
-        if wcag_contrast_ratio(cand, bg_color) >= min_contrast:
-            hi_t = mid
-        else:
-            lo_t = mid
-    final_rgb = (
-        base_rgb[0] + (pole[0] - base_rgb[0]) * hi_t,
-        base_rgb[1] + (pole[1] - base_rgb[1]) * hi_t,
-        base_rgb[2] + (pole[2] - base_rgb[2]) * hi_t,
-    )
-    return mcolors.to_hex(final_rgb)
+relative_luminance = theme.relative_luminance
+wcag_contrast_ratio = theme.wcag_contrast_ratio
+ensure_wcag_contrast = theme.ensure_wcag_contrast
 
 
 def _relax_tier_xs(

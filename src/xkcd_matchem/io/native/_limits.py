@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 
 from xkcd_matchem.core import exceptions
 
@@ -137,3 +138,8 @@ def check_file_size(path: str | pathlib.Path) -> None:
             f"File size {size} bytes exceeds parser limit {limit} bytes "
             f"in {p} (override with XM_MAX_FILE_BYTES)."
         )
+
+
+def split_touching_floats(text: str) -> str:
+    """Separates concatenated negative Fortran floats like ``1.23-4.56``."""
+    return re.sub(r"(?<=[0-9])-(?=[0-9.])", " -", text)

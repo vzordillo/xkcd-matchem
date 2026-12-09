@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import collections
+from collections.abc import Mapping
+from collections.abc import Sequence
 import copy
 import dataclasses
 import itertools
@@ -24,6 +26,7 @@ from typing import Any
 
 import numpy as np
 
+from xkcd_matchem.core import _structure_lineage
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import geometry
 from xkcd_matchem.data import elements
@@ -68,6 +71,8 @@ class AtomsData:
       metadata: Free-form parser or provenance dictionary.
       occupancies: Optional per-site partial occupancies of shape ``(N,)``.
       magnetic_moments: Optional scalar ``(N,)`` or vector ``(N, 3)`` moments.
+      site_ids: Persistent 1D ``int64`` site identifiers of shape ``(N,)``.
+      selective_dynamics: Optional boolean move mask of shape ``(N, 3)``.
     """
 
     symbols: list[str]
@@ -83,9 +88,11 @@ class AtomsData:
     metadata: dict[str, Any] = dataclasses.field(default_factory=dict)
     occupancies: np.ndarray | None = None
     magnetic_moments: np.ndarray | None = None
+    site_ids: np.ndarray | None = None
+    selective_dynamics: np.ndarray | None = None
 
     def _validate_optional_arrays(self, n_atoms: int) -> None:
-        """Validates charges, velocities, forces, occupancies, and magmoms."""
+        """Validates charges, velocities, forces, occupancies, and masks."""
         for arr_name in ("velocities", "forces"):
             val = getattr(self, arr_name)
             if val is not None:
@@ -106,7 +113,7 @@ class AtomsData:
             self.charges = chg
         if self.occupancies is None and "occupancies" in self.metadata:
             raw_occ = self.metadata["occupancies"]
-            if len(raw_occ) == n_atoms:
+            if raw_occ is not None and len(raw_occ) == n_atoms:
                 self.occupancies = np.asarray(raw_occ, dtype=np.float64)
         if self.occupancies is not None:
             occ = np.asarray(self.occupancies, dtype=np.float64)
@@ -137,6 +144,17 @@ class AtomsData:
             raise exceptions.StructureError(
                 "atom_labels length does not match number of atoms."
             )
+        self.selective_dynamics = (
+            _structure_lineage.normalize_selective_dynamics(
+                self.selective_dynamics, self.metadata, n_atoms
+            )
+        )
+        if "site_species" in self.metadata:
+            raw_sp = self.metadata["site_species"]
+            if raw_sp is None:
+                self.metadata.pop("site_species", None)
+            else:
+                self._assign_site_species(raw_sp)
 
     def __post_init__(self) -> None:
         """Normalizes coordinate arrays and validates dimensions."""
@@ -176,6 +194,9 @@ class AtomsData:
                     "Periodic unit cell matrix is singular (zero volume)."
                 )
             self.cell = cell_arr
+        self.site_ids = _structure_lineage.normalize_site_ids(
+            self.site_ids, self.metadata, n_atoms
+        )
         self._validate_optional_arrays(n_atoms)
 
     def __len__(self) -> int:
@@ -187,6 +208,83 @@ class AtomsData:
         """Returns True when a cell is present with any periodic axis."""
         return self.cell is not None and any(self.pbc)
 
+    def _assign_site_species(
+        self,
+        value: Sequence[Mapping[str, float]] | None,
+    ) -> None:
+        """Validates and stores co-occupied site species in ``metadata``."""
+        if value is None:
+            self.metadata.pop("site_species", None)
+            return
+        norm_sp, maj_syms, tot_occs = _structure_lineage.validate_site_species(
+            value, len(self.symbols)
+        )
+        self.symbols = maj_syms
+        self.occupancies = tot_occs
+        self.metadata["occupancies"] = tot_occs.tolist()
+        self.metadata["site_species"] = norm_sp
+
+    @property
+    def site_species(self) -> list[dict[str, float]] | None:
+        """Returns optional per-site substitutional disorder occupancy maps."""
+        raw = self.metadata.get("site_species")
+        if raw is None:
+            return None
+        return [dict(sp) for sp in raw]
+
+    @site_species.setter
+    def site_species(
+        self,
+        value: Sequence[Mapping[str, float]] | None,
+    ) -> None:
+        """Validates and assigns per-site co-occupied species maps."""
+        self._assign_site_species(value)
+
+    @property
+    def has_partial_occupancy(self) -> bool:
+        """Returns True when any site has partial or mixed occupancy."""
+        raw_sp = self.metadata.get("site_species")
+        if raw_sp is not None:
+            for sp in raw_sp:
+                if len(sp) > 1 or float(sum(sp.values())) < 1.0 - 1e-6:
+                    return True
+        return self.occupancies is not None and bool(
+            np.any(self.occupancies < 1.0 - 1e-6)
+        )
+
+    def with_cell(
+        self,
+        cell: Any,
+        *,
+        scale_atoms: bool = False,
+    ) -> AtomsData:
+        """Returns a copy with an updated unit cell matrix.
+
+        Args:
+          cell: Target ``(3, 3)`` matrix, ``(3,)`` orthogonal lengths, ``(6,)``
+            cell parameters ``(a, b, c, alpha, beta, gamma)``, or ``None``.
+          scale_atoms: Preserves fractional coordinates when ``True`` and
+            preserves exact Cartesian coordinates when ``False``.
+
+        Returns:
+          Deep copy of ``AtomsData`` with the updated cell.
+        """
+        new_cell = _structure_lineage.coerce_cell_matrix(cell)
+        if scale_atoms:
+            if new_cell is None or self.cell is None:
+                raise exceptions.StructureError(
+                    "Cannot scale atomic positions without both current and "
+                    "target unit cells."
+                )
+            frac = self.fractional_positions()
+            new_pos = frac @ new_cell
+        else:
+            new_pos = self.positions.copy()
+        updated = self.copy()
+        updated.cell = new_cell
+        updated.positions = new_pos
+        return updated
+
     def formula(
         self,
         reduce_formula: bool = False,
@@ -197,18 +295,28 @@ class AtomsData:
 
         Args:
           reduce_formula: Divides integer counts by their GCD when True.
-          use_occupancies: Weights element counts by partial ``occupancies``
-            when True.
+          use_occupancies: Weights element counts by ``site_species`` or
+            partial ``occupancies`` when True.
 
         Returns:
           Chemical formula string, e.g. ``"C9H8O4"`` or ``"MoS2"``.
         """
         if not self.symbols:
             return ""
-        if use_occupancies and self.occupancies is not None:
+        raw_sp = self.metadata.get("site_species")
+        if use_occupancies and (
+            raw_sp is not None or self.occupancies is not None
+        ):
             f_counts: dict[str, float] = {}
-            for sym, occ in zip(self.symbols, self.occupancies, strict=True):
-                f_counts[sym] = f_counts.get(sym, 0.0) + float(occ)
+            if raw_sp is not None:
+                for sp in raw_sp:
+                    for sym, occ in sp.items():
+                        f_counts[sym] = f_counts.get(sym, 0.0) + float(occ)
+            elif self.occupancies is not None:
+                for sym, occ in zip(
+                    self.symbols, self.occupancies, strict=True
+                ):
+                    f_counts[sym] = f_counts.get(sym, 0.0) + float(occ)
             if "C" in f_counts:
                 ordered = ["C"]
                 if "H" in f_counts:
@@ -362,8 +470,17 @@ class AtomsData:
         Returns:
           New ``AtomsData`` populated on the closed ``[0, 1]^3`` box.
         """
+        base_sids = (
+            np.arange(len(self), dtype=np.int64)
+            if self.site_ids is None
+            else self.site_ids
+        )
         if self.cell is None or not any(self.pbc) or len(self) == 0:
-            return self.copy()
+            out = self.copy()
+            out.metadata["source_indices"] = list(range(len(self)))
+            out.metadata["is_boundary_image"] = [False] * len(self)
+            out.metadata["canonical_site_ids"] = base_sids.tolist()
+            return out
         frac = self.fractional_positions()
         for axis, periodic in enumerate(self.pbc):
             if periodic:
@@ -392,30 +509,13 @@ class AtomsData:
         meta = copy.deepcopy(self.metadata)
         meta["source_indices"] = src_indices
         meta["is_boundary_image"] = is_image
-        chg_out = (
-            self.charges[src_indices] if self.charges is not None else None
-        )
-        lbl_out = (
-            [self.atom_labels[i] for i in src_indices]
-            if self.atom_labels is not None
-            else None
-        )
-        occ_out = (
-            self.occupancies[src_indices]
-            if self.occupancies is not None
-            else None
-        )
-        mag_out = (
-            self.magnetic_moments[src_indices]
-            if self.magnetic_moments is not None
-            else None
-        )
-        forces_out = (
-            self.forces[src_indices] if self.forces is not None else None
-        )
-        vel_out = (
-            self.velocities[src_indices]
-            if self.velocities is not None
+        meta["canonical_site_ids"] = [int(base_sids[i]) for i in src_indices]
+        raw_sp = self.metadata.get("site_species")
+        if raw_sp is not None:
+            meta["site_species"] = [dict(raw_sp[i]) for i in src_indices]
+        sd_out = (
+            self.selective_dynamics[src_indices]
+            if self.selective_dynamics is not None
             else None
         )
         return AtomsData(
@@ -423,13 +523,35 @@ class AtomsData:
             positions=pos,
             cell=self.cell.copy(),
             pbc=self.pbc,
-            charges=chg_out,
-            velocities=vel_out,
-            forces=forces_out,
-            atom_labels=lbl_out,
+            charges=(
+                self.charges[src_indices] if self.charges is not None else None
+            ),
+            velocities=(
+                self.velocities[src_indices]
+                if self.velocities is not None
+                else None
+            ),
+            forces=(
+                self.forces[src_indices] if self.forces is not None else None
+            ),
+            atom_labels=(
+                [self.atom_labels[i] for i in src_indices]
+                if self.atom_labels is not None
+                else None
+            ),
             metadata=meta,
-            occupancies=occ_out,
-            magnetic_moments=mag_out,
+            occupancies=(
+                self.occupancies[src_indices]
+                if self.occupancies is not None
+                else None
+            ),
+            magnetic_moments=(
+                self.magnetic_moments[src_indices]
+                if self.magnetic_moments is not None
+                else None
+            ),
+            site_ids=np.arange(len(syms), dtype=np.int64),
+            selective_dynamics=sd_out,
         )
 
     def repeat(self, rep: tuple[int, int, int] = (1, 1, 1)) -> AtomsData:
@@ -451,9 +573,20 @@ class AtomsData:
         na, nb, nc = (int(v) for v in rep)
         if na < 1 or nb < 1 or nc < 1:
             raise exceptions.StructureError("Supercell counts must be >= 1.")
-        if (na, nb, nc) == (1, 1, 1):
-            return self.copy()
         n_base = len(self.symbols)
+        base_sids = (
+            np.arange(n_base, dtype=np.int64)
+            if self.site_ids is None
+            else self.site_ids
+        )
+        if (na, nb, nc) == (1, 1, 1):
+            out = self.copy()
+            out.site_ids = np.arange(n_base, dtype=np.int64)
+            out.metadata["site_ids"] = out.site_ids.tolist()
+            out.metadata["supercell_repeat"] = (1, 1, 1)
+            out.metadata["parent_site_ids"] = base_sids.tolist()
+            out.metadata["supercell_ijk"] = [(0, 0, 0)] * n_base
+            return out
         n_cells = na * nb * nc
         ga, gb, gc = np.meshgrid(
             np.arange(na, dtype=np.int64),
@@ -471,33 +604,24 @@ class AtomsData:
         else:
             new_pos = np.zeros((0, 3), dtype=np.float64)
 
-        new_bonds: list[Bond] = []
-        if self.bonds:
-            base_offsets = np.arange(n_cells, dtype=np.int64) * n_base
-            rep_vec = np.array([na, nb, nc], dtype=np.int64)
-            for b in self.bonds:
-                shifted_ijk = grid_ijk + np.array(b.shift, dtype=np.int64)
-                s_quo = np.floor_divide(shifted_ijk, rep_vec)
-                rem = np.mod(shifted_ijk, rep_vec)
-                dst_offsets = (
-                    (rem[:, 0] * nb + rem[:, 1]) * nc + rem[:, 2]
-                ) * n_base
-                for cell_k in range(n_cells):
-                    sq = s_quo[cell_k]
-                    new_bonds.append(
-                        Bond(
-                            i=int(base_offsets[cell_k]) + b.i,
-                            j=int(dst_offsets[cell_k]) + b.j,
-                            order=b.order,
-                            shift=(int(sq[0]), int(sq[1]), int(sq[2])),
-                            stereo=b.stereo,
-                        )
-                    )
+        new_bonds = _structure_lineage.remap_supercell_bonds(
+            self.bonds, grid_ijk, n_base, (na, nb, nc), Bond
+        )
         new_cell = np.vstack(
             [self.cell[0] * na, self.cell[1] * nb, self.cell[2] * nc]
         )
         new_meta = copy.deepcopy(self.metadata)
         new_meta["supercell_repeat"] = (na, nb, nc)
+        new_meta["parent_site_ids"] = np.tile(base_sids, n_cells).tolist()
+        new_meta["supercell_ijk"] = [
+            (int(row[0]), int(row[1]), int(row[2]))
+            for row in np.repeat(grid_ijk, n_base, axis=0)
+        ]
+        raw_sp = self.metadata.get("site_species")
+        if raw_sp is not None:
+            new_meta["site_species"] = [
+                dict(sp) for _ in range(n_cells) for sp in raw_sp
+            ]
         new_occ = (
             np.tile(self.occupancies, n_cells)
             if self.occupancies is not None
@@ -542,6 +666,12 @@ class AtomsData:
             metadata=new_meta,
             occupancies=new_occ,
             magnetic_moments=new_mag,
+            site_ids=np.arange(n_cells * n_base, dtype=np.int64),
+            selective_dynamics=(
+                np.tile(self.selective_dynamics, (n_cells, 1))
+                if self.selective_dynamics is not None
+                else None
+            ),
         )
 
     def copy(self) -> AtomsData:
@@ -569,6 +699,12 @@ class AtomsData:
                 None
                 if self.magnetic_moments is None
                 else self.magnetic_moments.copy()
+            ),
+            site_ids=None if self.site_ids is None else self.site_ids.copy(),
+            selective_dynamics=(
+                None
+                if self.selective_dynamics is None
+                else self.selective_dynamics.copy()
             ),
         )
 

@@ -83,11 +83,14 @@ where = ["src"]
 [tool.setuptools.package-data]
 xkcd_matchem = [
   "py.typed",
+  "data/*.json",
   "data/fonts/*.ttf",
   "data/fonts/*OFL.txt",
   "data/fonts/*LICENSE*.txt",
   "data/samples/*",
   "data/templates/*.html",
+  "data/templates/*.js",
+  "data/templates/*.css",
 ]
 
 [tool.pytest.ini_options]

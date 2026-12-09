@@ -1,0 +1,775 @@
+/* ==========================================================================
+   xkcd-matchem Documentation Stylesheet
+   - Authentic ink-and-paper SciViz identity (light & dark modes, zero AI glow)
+   - Mobile-first responsive layout (320px - 1920px, zero horizontal overflow)
+   - WCAG 2.2 AA touch targets (>= 44px primary mobile CTAs, >= 24px SC 2.5.8)
+   - Offline zero-CDN scientific math & responsive Studio embed styling
+   ========================================================================== */
+
+:root,
+html[data-theme="light"] {
+  --xm-paper: #ffffff;
+  --xm-paper-warm: #faf8f2;
+  --xm-surface-subtle: #f3efe4;
+  --xm-ink: #1d2229;
+  --xm-ink-muted: #46505e;
+  --xm-border: #262c36;
+  --xm-border-soft: #cfc9ba;
+  --xm-accent: #1a5688;
+  --xm-accent-hover: #123e63;
+  --xm-accent-ink: #ffffff;
+  --xm-pill-bg: #ebe7dc;
+  --xm-shadow: 3px 3px 0 #d8d2c3;
+}
+
+html[data-theme="dark"] {
+  --xm-paper: #171b21;
+  --xm-paper-warm: #1e242c;
+  --xm-surface-subtle: #252d37;
+  --xm-ink: #eef2f7;
+  --xm-ink-muted: #bac4d1;
+  --xm-border: #93a4b8;
+  --xm-border-soft: #394452;
+  --xm-accent: #68b5f0;
+  --xm-accent-hover: #90cdf4;
+  --xm-accent-ink: #0f1720;
+  --xm-pill-bg: #26303c;
+  --xm-shadow: 3px 3px 0 #0e1217;
+}
+
+/* --------------------------------------------------------------------------
+   1. Global Viewport & Flex/Grid Shrink Guards (320px - 1920px)
+   -------------------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.bd-main,
+.bd-main .bd-content,
+.bd-main .bd-content .bd-article-container,
+.bd-article,
+.sd-col,
+.sd-card {
+  min-width: 0;
+}
+
+.bd-article {
+  max-width: 100%;
+}
+
+.bd-article h1,
+.bd-article h2,
+.bd-article h3,
+.bd-article h4,
+.bd-article p,
+.bd-article li,
+.bd-article dd,
+.bd-article dt,
+.bd-article figcaption,
+.bd-article a {
+  overflow-wrap: break-word;
+}
+
+.bd-article img,
+.bd-article svg,
+.bd-article video,
+.bd-article canvas,
+.cell_output img,
+.cell_output svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* --------------------------------------------------------------------------
+   2. Inline Code, Fenced Code Blocks, Notebook Outputs & Autodoc Signatures
+   -------------------------------------------------------------------------- */
+
+code.docutils.literal,
+code.docutils.literal span.pre,
+p code,
+li code,
+td code,
+th code,
+dt code,
+dd code,
+figcaption code,
+.sd-card code {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+div.highlight,
+div.highlight pre,
+div.cell,
+div.cell_input,
+div.cell_output,
+div.output_area,
+div.output_subarea,
+div.output_html,
+div.output_text pre {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+div.highlight pre {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Sphinx autodoc signatures (fixes long module.function(...) overflow) */
+dl.py,
+dl.py dt,
+dl.py dd {
+  min-width: 0;
+  max-width: 100%;
+}
+
+dl.py dt.sig,
+dt.sig.sig-object {
+  display: block;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+}
+
+dl.py dt.sig span.pre,
+dt.sig.sig-object span.pre,
+dt.sig .sig-prename,
+dt.sig .sig-name,
+dt.sig .sig-param {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+dl.py dd {
+  margin-left: clamp(0.45rem, 2.2vw, 1.5rem);
+}
+
+/* --------------------------------------------------------------------------
+   3. Responsive Locally-Scrollable Tables
+   -------------------------------------------------------------------------- */
+
+.xm-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 1rem 0 1.35rem;
+  border: 1px solid var(--xm-border-soft);
+  border-radius: 8px;
+}
+
+/* Fallback before JS wraps tables so even no-JS renders never overflow */
+.bd-article table.table:not(.xm-wrapped-table) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.xm-table-scroll > table.table.xm-wrapped-table {
+  display: table;
+  width: 100%;
+  margin: 0;
+}
+
+.xm-table-scroll > table.table.xm-wrapped-table:has(th:nth-child(4)) {
+  min-width: 520px;
+}
+
+.xm-table-scroll > table.table.xm-wrapped-table td:first-child code,
+.xm-table-scroll > table.table.xm-wrapped-table td:first-child code.docutils.literal span.pre,
+.xm-table-scroll > table.table.xm-wrapped-table th {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
+.bd-article table.table th,
+.bd-article table.table td {
+  vertical-align: top;
+  padding: 0.55rem 0.7rem;
+}
+
+/* --------------------------------------------------------------------------
+   4. Homepage Hero, CTA Buttons, Meta Pills & Showcase Banner
+   -------------------------------------------------------------------------- */
+
+.xm-hero {
+  background: var(--xm-paper-warm);
+  border: 2px solid var(--xm-border);
+  border-radius: 10px;
+  box-shadow: var(--xm-shadow);
+  padding: 1.2rem 1.3rem;
+  margin: 0.6rem 0 1.3rem;
+}
+
+.xm-hero-lead {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.58;
+  color: var(--xm-ink);
+}
+
+.xm-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin: 0.95rem 0 0.75rem;
+}
+
+.xm-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none !important;
+  border: 2px solid var(--xm-border);
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.xm-cta-btn.xm-cta-primary {
+  background: var(--xm-accent);
+  border-color: var(--xm-accent);
+  color: var(--xm-accent-ink) !important;
+}
+
+.xm-cta-btn.xm-cta-primary:hover {
+  background: var(--xm-accent-hover);
+  border-color: var(--xm-accent-hover);
+  color: var(--xm-accent-ink) !important;
+}
+
+.xm-cta-btn.xm-cta-secondary {
+  background: var(--xm-paper);
+  border-color: var(--xm-border);
+  color: var(--xm-ink) !important;
+}
+
+.xm-cta-btn.xm-cta-secondary:hover {
+  background: var(--xm-surface-subtle);
+  color: var(--xm-ink) !important;
+}
+
+.xm-cta-btn.xm-cta-ghost {
+  background: var(--xm-surface-subtle);
+  border-color: var(--xm-border-soft);
+  color: var(--xm-ink) !important;
+}
+
+.xm-cta-btn.xm-cta-ghost:hover {
+  border-color: var(--xm-border);
+}
+
+.xm-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.xm-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--xm-border-soft);
+  background: var(--xm-pill-bg);
+  color: var(--xm-ink);
+  font-size: 0.8rem;
+  font-weight: 550;
+  line-height: 1.35;
+  max-width: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   5. Responsive 1 / 2 / 3-Column Media Grids & Gallery Figures
+   -------------------------------------------------------------------------- */
+
+.xm-media-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 1rem 0 1.6rem;
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .xm-media-grid,
+  .xm-media-grid.xm-media-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .xm-media-grid.xm-media-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .xm-media-grid.xm-media-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.xm-figure-card {
+  margin: 0;
+  border: 1.5px solid var(--xm-border-soft);
+  border-radius: 10px;
+  background: var(--xm-paper);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.xm-figure-media {
+  background: #ffffff;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--xm-border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xm-figure-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.xm-figure-card figcaption {
+  padding: 0.72rem 0.85rem;
+  font-size: 0.88rem;
+  line-height: 1.44;
+  color: var(--xm-ink-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.xm-figure-card figcaption strong {
+  color: var(--xm-ink);
+  font-size: 0.94rem;
+}
+
+.xm-showcase-banner,
+.xm-gallery-figure {
+  margin: 0.85rem 0 1.55rem;
+  padding: 0.55rem;
+  border: 1.5px solid var(--xm-border-soft);
+  border-radius: 10px;
+  background: #ffffff;
+  max-width: 100%;
+}
+
+.xm-showcase-banner img,
+.xm-gallery-figure img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+/* sphinx-design cards crisp ink frame alignment */
+.bd-article .sd-card {
+  border: 1.5px solid var(--xm-border-soft);
+  border-radius: 10px;
+  background: var(--xm-paper);
+  box-shadow: none;
+}
+
+.bd-article .sd-card:hover {
+  border-color: var(--xm-accent);
+}
+
+/* --------------------------------------------------------------------------
+   6. Interactive 3D Studio Responsive Embed
+   -------------------------------------------------------------------------- */
+
+.xm-studio-embed-wrap {
+  margin: 0.9rem 0 1.5rem;
+  width: 100%;
+  max-width: 100%;
+  border: 2px solid var(--xm-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--xm-paper);
+  box-shadow: var(--xm-shadow);
+}
+
+.xm-studio-iframe {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: clamp(480px, 76svh, 820px);
+  border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   7. Offline Zero-CDN Mathematical Typography
+   -------------------------------------------------------------------------- */
+
+span.math,
+.xm-math-inline {
+  display: inline !important;
+  overflow: visible !important;
+  font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", Georgia,
+    "Times New Roman", serif;
+  font-size: 1.02em;
+  line-height: 1.25;
+}
+
+div.math {
+  display: block !important;
+  flex-direction: row !important;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  padding: 0.55rem 0.4rem;
+  margin: 0.85rem 0;
+  text-align: center;
+  font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", Georgia,
+    "Times New Roman", serif;
+  font-size: 1.08em;
+}
+
+.xm-math-expr {
+  display: inline;
+}
+
+.xm-m-sqrt {
+  display: inline-flex;
+  align-items: baseline;
+  vertical-align: middle;
+  margin: 0 0.08em;
+}
+
+.xm-m-radicand {
+  border-top: 1px solid currentColor;
+  padding: 0.05em 0.14em 0 0.1em;
+  margin-left: 0.02em;
+}
+
+.xm-m-xarrow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 0.2em;
+  line-height: 1;
+}
+
+.xm-m-xarrow-top {
+  font-size: 0.72em;
+  padding: 0 0.2em;
+}
+
+.xm-m-xarrow-line {
+  font-size: 1.05em;
+  margin-top: -0.15em;
+}
+
+.xm-m-cal {
+  font-family: "Apple Chancery", "URW Chancery L", "STIX Two Math", cursive,
+    serif;
+  font-style: italic;
+}
+
+.xm-m-var {
+  font-style: italic;
+}
+
+.xm-m-rm,
+.xm-m-op,
+.xm-m-numlit,
+.xm-m-sym,
+.xm-m-delim,
+.xm-m-punc {
+  font-style: normal;
+}
+
+.xm-m-text {
+  font-family: var(--pst-font-family-base, system-ui, -apple-system, sans-serif);
+  font-style: normal;
+  font-size: 0.93em;
+}
+
+.xm-m-bf {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.xm-m-op {
+  padding-right: 0.12em;
+}
+
+.xm-m-bin,
+.xm-m-rel {
+  font-style: normal;
+  padding: 0 0.16em;
+}
+
+.xm-m-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 0.14em;
+  font-size: 0.88em;
+  line-height: 1.1;
+}
+
+.xm-m-num {
+  padding: 0 0.22em 0.1em;
+  border-bottom: 1px solid currentColor;
+  text-align: center;
+}
+
+.xm-m-den {
+  padding: 0.1em 0.22em 0;
+  text-align: center;
+}
+
+.xm-m-scripts {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  vertical-align: -0.28em;
+  line-height: 1;
+  font-size: 0.74em;
+  margin-left: 0.04em;
+}
+
+.xm-m-scripts > .xm-m-sup,
+.xm-m-scripts > .xm-m-sub {
+  position: static;
+  font-size: 1em;
+  line-height: 1.08;
+}
+
+sup.xm-m-sup,
+sub.xm-m-sub {
+  font-size: 0.74em;
+  line-height: 0;
+}
+
+/* --------------------------------------------------------------------------
+   8. WCAG 2.2 AA Touch Targets (>= 24x24px floor, >= 44x44px mobile primary)
+      & Keyboard Focus Visibility
+   -------------------------------------------------------------------------- */
+
+a.headerlink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 3px;
+  vertical-align: middle;
+}
+
+button.copybtn,
+.copybtn {
+  min-width: 28px !important;
+  min-height: 28px !important;
+  width: auto !important;
+  height: auto !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+button.toggle-button {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+dl.py dt.sig a.reference,
+a.viewcode-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.skip-link a,
+#pst-skip-link a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0.25rem 0.6rem;
+}
+
+.bd-sidebar-primary .nav-link,
+.bd-sidebar-secondary .nav-link,
+.toc-entry a.nav-link,
+nav.bd-links a {
+  min-height: 28px;
+  min-width: 24px;
+  display: block;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+.bd-sidebar-primary .toctree-checkbox ~ label,
+label.toctree-toggle {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.article-header-buttons .btn,
+.article-header-buttons a.btn,
+.article-header-buttons button.btn,
+.bd-header-article button,
+.bd-header-article label.sidebar-toggle,
+button.theme-switch-button,
+button.search-button-field,
+.search-button__button {
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prev-next-area a.left-prev,
+.prev-next-area a.right-next {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bd-footer a,
+.bd-article a.reference,
+.bd-article a.sd-card-text,
+.sd-sphinx-override a {
+  min-height: 24px;
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--xm-accent) !important;
+  outline-offset: 2px !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. Mobile & Small-Screen Refinements (<= 959px & <= 480px)
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 959.98px) {
+  .bd-header-article label.sidebar-toggle,
+  .bd-header .navbar-toggler {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .header-article-items {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .bd-main .bd-content .bd-article-container .bd-article {
+    padding-left: 0.85rem !important;
+    padding-right: 0.85rem !important;
+  }
+
+  .bd-header-article {
+    padding-left: 0.45rem !important;
+    padding-right: 0.45rem !important;
+  }
+
+  .article-header-buttons {
+    gap: 0.12rem;
+  }
+
+  .article-header-buttons .btn,
+  .article-header-buttons a.btn,
+  .article-header-buttons button.btn {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0.2rem 0.32rem;
+  }
+
+  .bd-article h1 {
+    font-size: clamp(1.42rem, 5.8vw, 1.85rem);
+    line-height: 1.24;
+  }
+
+  .bd-article h2 {
+    font-size: clamp(1.18rem, 4.8vw, 1.48rem);
+    line-height: 1.28;
+  }
+
+  .xm-hero {
+    padding: 0.95rem 0.9rem;
+  }
+
+  .xm-cta-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .xm-cta-row .xm-cta-btn {
+    width: 100%;
+  }
+
+  .xm-showcase-banner,
+  .xm-gallery-figure {
+    padding: 0.35rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   10. Reduced Motion Support
+   -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -65,8 +65,10 @@ def test_render_2d_crystal_slab_and_polyhedra() -> None:
 
     aspirin = loader.load("aspirin.xyz")
     ax_asp_2d = structure2d.render_structure_2d(aspirin)
-    # 14 visible heavy+polar bonds + 5 double-bond second strokes = 19 lines.
-    assert len(ax_asp_2d.lines) == 19
+    # 13 heavy-heavy bonds + 5 double-bond second strokes = 18 lines
+    # (polar O-H condenses cleanly into an "OH" heteroatom label).
+    assert len(ax_asp_2d.lines) == 18
+    assert "OH" in [t.get_text() for t in ax_asp_2d.texts]
     plt.close(ax_asp_2d.figure)
 
     ax_crys = struct_plots.plot_crystal(

@@ -15,20 +15,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from collections.abc import Mapping
 from collections.abc import Sequence
 import dataclasses
+import inspect
 import math
 import pathlib
+import sys
 from typing import Any
 from typing import cast
 
 from matplotlib import axes as maxes
+from matplotlib import colors as mcolors
 from matplotlib import figure
 from matplotlib import patches
 from matplotlib import pyplot as plt
+from matplotlib import transforms as mtransforms
+import matplotlib.text as mtext
 
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.layout import export
+from xkcd_matchem.render import character_rig as _default_character_rig
 from xkcd_matchem.render import primitives
 from xkcd_matchem.style import palettes
 from xkcd_matchem.style import theme
@@ -36,16 +44,7 @@ from xkcd_matchem.style import theme
 
 @dataclasses.dataclass
 class ComicPanel:
-    """Declarative specification for one panel in a ``ComicStrip``.
-
-    Attributes:
-      title: Optional header badge centered at the top of the panel.
-      caption: Optional narrative caption strip along the bottom edge.
-      speech: Optional speech or thought bubble text drawn inside the panel.
-      speech_xy: Normalized ``(x, y)`` anchor for the speech bubble box.
-      tail_xy: Optional pointer target ``(x, y)`` in axes-fraction coords.
-      bubble_kind: ``"speech"`` (pointed tail) or ``"thought"`` (dots trail).
-    """
+    """Declarative specification for one panel in a ``ComicStrip``."""
 
     title: str | None = None
     caption: str | None = None
@@ -53,18 +52,159 @@ class ComicPanel:
     speech_xy: tuple[float, float] = (0.66, 0.80)
     tail_xy: tuple[float, float] | None = (0.50, 0.54)
     bubble_kind: str = "line"
+    framed: bool = True
+    narration: str | None = None
+    panel_number: int | str | None = None
 
 
-def _axes_aspect_factor(ax: maxes.Axes) -> float:
-    """Returns axes ``height / width`` ratio so stick heads stay circular."""
-    fig = ax.figure
-    if fig is not None:
-        fw, fh = cast(Any, fig).get_size_inches()
-        pos = ax.get_position()
-        w_in = max(float(pos.width) * float(fw), 1e-4)
-        h_in = max(float(pos.height) * float(fh), 1e-4)
-        return max(0.30, min(2.20, h_in / w_in))
-    return 1.0
+def _active_stroke_weights(
+    preset: str | theme.ThemePreset | None = None,
+) -> theme.StrokeHierarchy:
+    """Resolves 4-tier ``StrokeHierarchy`` from ``preset`` or rcParams."""
+    if preset is not None:
+        return theme.stroke_weights(preset)
+    base = max(0.8, float(plt.rcParams.get("lines.linewidth", 1.8)))
+    return theme.StrokeHierarchy(
+        primary=round(base, 2),
+        frame=round(max(base, base * 1.06), 2),
+        overlay=round(max(1.05, base * 0.70), 2),
+        guide=round(max(0.75, base * 0.52), 2),
+        leader=round(max(0.90, base * 0.60), 2),
+    )
+
+
+def _resolve_bg_and_ink(
+    ax: maxes.Axes,
+    preset: str | theme.ThemePreset | None = None,
+    color: str | None = None,
+) -> tuple[str, str, str]:
+    """Resolves ``(bg_hex, ink_hex, surface_hex)`` for light and dark themes."""
+    if preset is not None:
+        p_obj = theme.get_preset(preset)
+        bg = mcolors.to_hex(p_obj.axes_facecolor)
+        ink = p_obj.ink_color if color is None else color
+    else:
+        rc_bg = str(plt.rcParams.get("axes.facecolor", palettes.PAPER))
+        try:
+            bg = mcolors.to_hex(ax.get_facecolor())
+        except ValueError:
+            bg = mcolors.to_hex(rc_bg)
+        ink = primitives.resolve_ink(color)
+        if (
+            color is None
+            and theme.is_dark_background(bg)
+            and theme.is_dark_background(ink)
+        ):
+            ink = palettes.DARK_CHALK
+    surface = (
+        theme.blend_colors(bg, ink, 0.10)
+        if theme.is_dark_background(bg)
+        else theme.blend_colors(bg, "#FFFFFF", 0.78)
+    )
+    return bg, ink, surface
+
+
+class _IsotropicDotEllipse(patches.Ellipse):
+    """Axes-space ellipse dynamically synced to an exact pixel circle."""
+
+    def __init__(
+        self,
+        ax: maxes.Axes,
+        calc_circle_px: Callable[[], tuple[float, float, float]],
+        **kwargs: Any,
+    ) -> None:
+        self._ax_ref = ax
+        self._calc_circle_px = calc_circle_px
+        super().__init__(
+            (0.5, 0.5),
+            width=0.1,
+            height=0.1,
+            angle=0.0,
+            transform=ax.transAxes,
+            **kwargs,
+        )
+        self.sync_axes_geometry()
+
+    def sync_axes_geometry(self) -> None:
+        """Updates ``center``, ``width``, and ``height`` in ``ax.transAxes``."""
+        cx_px, cy_px, r_px = self._calc_circle_px()
+        bb = self._ax_ref.bbox
+        bw, bh = max(float(bb.width), 1.0), max(float(bb.height), 1.0)
+        self.set_center(
+            ((cx_px - float(bb.x0)) / bw, (cy_px - float(bb.y0)) / bh)
+        )
+        self.width = (2.0 * r_px) / bw
+        self.height = (2.0 * r_px) / bh
+
+    def get_window_extent(self, renderer: Any = None) -> mtransforms.Bbox:
+        """Ensures window extent reflects latest post-layout axes bbox."""
+        self.sync_axes_geometry()
+        return super().get_window_extent(renderer=renderer)
+
+    def draw(self, renderer: Any) -> None:
+        """Re-syncs exact circularity right before Matplotlib draws."""
+        self.sync_axes_geometry()
+        super().draw(renderer)
+
+
+def _draw_thought_callout(
+    ax: maxes.Axes,
+    text: str,
+    xy: tuple[float, float],
+    tail_xy: tuple[float, float] | None,
+    *,
+    bg: str,
+    ink: str,
+    txt_col: str,
+    sw: theme.StrokeHierarchy,
+    fontsize: float,
+    trans: mtransforms.Transform,
+) -> None:
+    """Draws an un-sketched dashed thought cloud with circular dot trail."""
+    if tail_xy is not None:
+        for frac, rad in ((0.22, 0.011), (0.45, 0.018)):
+            cx = float(tail_xy[0]) + frac * (float(xy[0]) - float(tail_xy[0]))
+            cy = float(tail_xy[1]) + frac * (float(xy[1]) - float(tail_xy[1]))
+
+            def _dot_px(
+                px_x: float = cx, px_y: float = cy, r_f: float = rad
+            ) -> tuple[float, float, float]:
+                pt = trans.transform((px_x, px_y))
+                ref = min(float(ax.bbox.width), float(ax.bbox.height))
+                return float(pt[0]), float(pt[1]), max(1.5, r_f * ref)
+
+            dot = _IsotropicDotEllipse(
+                ax,
+                _dot_px,
+                facecolor=bg,
+                edgecolor=ink,
+                linewidth=sw.leader,
+                zorder=19.0,
+            )
+            dot.set_sketch_params(0.0, 0.0, 0.0)
+            ax.add_patch(dot)
+
+    t_art = ax.text(
+        float(xy[0]),
+        float(xy[1]),
+        text,
+        transform=trans,
+        ha="center",
+        va="center",
+        fontsize=fontsize,
+        color=txt_col,
+        zorder=20.0,
+        bbox={
+            "boxstyle": "round,pad=0.32,rounding_size=0.40",
+            "facecolor": bg,
+            "edgecolor": ink,
+            "linewidth": sw.overlay,
+            "linestyle": "--",
+        },
+    )
+    t_patch = t_art.get_bbox_patch()
+    if t_patch is not None:
+        t_patch.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def draw_speech_bubble(
@@ -73,456 +213,383 @@ def draw_speech_bubble(
     xy: tuple[float, float] = (0.66, 0.80),
     tail_xy: tuple[float, float] | None = (0.50, 0.54),
     *,
-    kind: str = "speech",
+    kind: str = "line",
     facecolor: str | None = None,
     edgecolor: str | None = None,
     fontsize: float = 9.5,
+    preset: str | theme.ThemePreset | None = None,
+    coords: str = "axes",
 ) -> None:
-    """Draws an xkcd speech, thought, or borderless line-leader callout."""
+    """Draws an xkcd borderless line-leader, speech, thought, or caption."""
     kind_key = kind.strip().lower()
-    if kind_key not in ("line", "speech", "thought"):
+    if kind_key not in ("line", "speech", "thought", "narration"):
         raise exceptions.StyleError(
             f"Unsupported bubble kind {kind!r}. "
-            "Use 'line', 'speech', or 'thought'."
+            "Use 'line', 'speech', 'thought', or 'narration'."
         )
-    bg = (
-        facecolor
-        if facecolor is not None
-        else str(plt.rcParams.get("axes.facecolor", palettes.PAPER))
-    )
-    ink = edgecolor if edgecolor is not None else primitives.resolve_ink()
-    txt_col = primitives.ensure_readable_text_color(ink, bg)
+    if coords not in ("axes", "data"):
+        raise exceptions.StyleError(
+            f"Unsupported coords {coords!r}. Use 'axes' or 'data'."
+        )
+    bg, ink, surface = _resolve_bg_and_ink(ax, preset=preset, color=edgecolor)
+    bg = bg if facecolor is None else facecolor
+    ink = ink if edgecolor is None else edgecolor
+    sw = _active_stroke_weights(preset)
+    trans = ax.transData if coords == "data" else ax.transAxes
 
-    if kind_key == "line":
-        target = xy if tail_xy is None else tail_xy
-        arrow_cfg = (
-            {
-                "arrowstyle": "-",
-                "color": ink,
-                "lw": 1.05,
-                "shrinkA": 3.0,
-                "shrinkB": 3.0,
-                "connectionstyle": "arc3,rad=0.12",
-            }
-            if tail_xy is not None
-            else None
-        )
-        ann = ax.annotate(
+    if kind_key == "narration":
+        bg = surface if facecolor is None else facecolor
+        txt_art = ax.text(
+            float(xy[0]),
+            float(xy[1]),
             text,
-            xy=target,
-            xytext=xy,
-            xycoords="axes fraction",
-            textcoords="axes fraction",
+            transform=trans,
             ha="center",
             va="center",
             fontsize=fontsize,
-            color=txt_col,
-            bbox={
-                "boxstyle": "round,pad=0.14",
-                "facecolor": bg,
-                "edgecolor": "none",
-                "alpha": 0.90,
-            },
-            arrowprops=arrow_cfg,
             zorder=20.0,
-        )
-        patch = ann.get_bbox_patch()
-        if patch is not None:
-            patch.set_sketch_params(0.0, 0.0, 0.0)
-        return
-
-    if kind_key == "speech":
-        target = xy if tail_xy is None else tail_xy
-        arrow_cfg = (
-            {
-                "arrowstyle": "->,head_width=0.22,head_length=0.30",
-                "color": ink,
-                "lw": 1.25,
-                "connectionstyle": "arc3,rad=0.14",
-            }
-            if tail_xy is not None
-            else None
-        )
-        ann = ax.annotate(
-            text,
-            xy=target,
-            xytext=xy,
-            xycoords="axes fraction",
-            textcoords="axes fraction",
-            ha="center",
-            va="center",
-            fontsize=fontsize,
-            color=txt_col,
+            color=theme.ensure_wcag_color(ink, bg, min_ratio=4.5),
             bbox={
-                "boxstyle": "round,pad=0.32,rounding_size=0.28",
+                "boxstyle": "round,pad=0.26,rounding_size=0.08",
                 "facecolor": bg,
                 "edgecolor": ink,
-                "linewidth": 1.35,
+                "linewidth": sw.overlay,
             },
-            arrowprops=arrow_cfg,
-            zorder=20.0,
         )
-        patch = ann.get_bbox_patch()
+        patch = txt_art.get_bbox_patch()
         if patch is not None:
             patch.set_sketch_params(0.0, 0.0, 0.0)
         return
 
-    if tail_xy is not None:
-        asp = _axes_aspect_factor(ax)
-        for frac, rad in ((0.22, 0.011), (0.45, 0.018)):
-            cx = tail_xy[0] + frac * (xy[0] - tail_xy[0])
-            cy = tail_xy[1] + frac * (xy[1] - tail_xy[1])
-            ax.add_patch(
-                patches.Ellipse(
-                    (cx, cy),
-                    width=2.0 * rad * asp,
-                    height=2.0 * rad,
-                    transform=ax.transAxes,
-                    facecolor=bg,
-                    edgecolor=ink,
-                    linewidth=1.25,
-                    zorder=19.0,
-                )
-            )
-    ax.text(
-        xy[0],
-        xy[1],
+    txt_col = theme.ensure_wcag_color(ink, bg, min_ratio=4.5)
+    if kind_key == "thought":
+        _draw_thought_callout(
+            ax,
+            text,
+            xy,
+            tail_xy,
+            bg=bg,
+            ink=ink,
+            txt_col=txt_col,
+            sw=sw,
+            fontsize=fontsize,
+            trans=trans,
+        )
+        return
+
+    coord_spec = "data" if coords == "data" else "axes fraction"
+    has_tail = tail_xy is not None and (
+        math.hypot(
+            float(tail_xy[0]) - float(xy[0]),
+            float(tail_xy[1]) - float(xy[1]),
+        )
+        > 1e-4
+    )
+    is_line = kind_key == "line"
+    arrow_cfg = (
+        {
+            "arrowstyle": (
+                "-" if is_line else "->,head_width=0.22,head_length=0.30"
+            ),
+            "color": ink,
+            "lw": sw.leader,
+            "shrinkA": 0.5,
+            "shrinkB": 1.0,
+            "connectionstyle": "arc3,rad=0.08" if is_line else "arc3,rad=0.12",
+        }
+        if has_tail
+        else None
+    )
+    bbox_cfg: dict[str, Any] = (
+        {
+            "boxstyle": "round,pad=0.14",
+            "facecolor": bg,
+            "edgecolor": "none",
+            "alpha": 0.90,
+        }
+        if is_line
+        else {
+            "boxstyle": "round,pad=0.30,rounding_size=0.26",
+            "facecolor": bg,
+            "edgecolor": ink,
+            "linewidth": sw.overlay,
+        }
+    )
+    ann = ax.annotate(
         text,
-        transform=ax.transAxes,
+        xy=xy if tail_xy is None else tail_xy,
+        xytext=xy,
+        xycoords=coord_spec,
+        textcoords=coord_spec,
         ha="center",
         va="center",
         fontsize=fontsize,
         color=txt_col,
-        bbox={
-            "boxstyle": "round,pad=0.34,rounding_size=0.42",
-            "facecolor": bg,
-            "edgecolor": ink,
-            "linewidth": 1.35,
-            "linestyle": "--",
-        },
+        bbox=bbox_cfg,
+        arrowprops=arrow_cfg,
         zorder=20.0,
     )
+    for art in (ann.get_bbox_patch(), ann.arrow_patch):
+        if art is not None:
+            art.set_sketch_params(0.0, 0.0, 0.0)
 
 
-def _draw_character_head_detail(
+def _extract_scientist_extra_kwargs(
+    kwargs: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Extracts validated extra M4/legacy keyword arguments."""
+    allowed = {
+        "scale",
+        "emote",
+        "joints",
+        "proportions",
+        "accent_color",
+        "rotation_deg",
+        "fontsize",
+        "height_pt",
+        "speech_xy",
+        "precise",
+        "zorder",
+    }
+    unexpected = set(kwargs.keys()) - allowed
+    if unexpected:
+        bad = sorted(unexpected)[0]
+        raise TypeError(
+            f"draw_stick_scientist() got an unexpected keyword argument {bad!r}"
+        )
+    joints_raw = kwargs.get("joints")
+    props_raw = kwargs.get("proportions")
+    sc_v = kwargs.get("scale")
+    em_v = kwargs.get("emote")
+    acc_col = kwargs.get("accent_color")
+    h_pt = kwargs.get("height_pt")
+    sp_xy = kwargs.get("speech_xy")
+    return {
+        "scale": float(sc_v) if sc_v is not None else None,
+        "emote": str(em_v) if em_v is not None else None,
+        "joints": (
+            cast(Mapping[str, Any], joints_raw)
+            if isinstance(joints_raw, Mapping)
+            else None
+        ),
+        "proportions": (
+            cast(Mapping[str, float], props_raw)
+            if isinstance(props_raw, Mapping)
+            else None
+        ),
+        "accent_color": str(acc_col) if acc_col is not None else None,
+        "rotation_deg": float(kwargs.get("rotation_deg", 0.0)),
+        "fontsize": float(kwargs.get("fontsize", 9.5)),
+        "height_pt": float(h_pt) if h_pt is not None else None,
+        "speech_xy": (
+            (float(sp_xy[0]), float(sp_xy[1]))
+            if isinstance(sp_xy, Sequence) and len(sp_xy) == 2
+            else None
+        ),
+        "precise": kwargs.get("precise"),
+        "zorder": float(kwargs.get("zorder", 18.0)),
+    }
+
+
+def _delegate_to_rig_module(
+    rig_mod: Any,
     ax: maxes.Axes,
-    character: str,
-    head_xy: tuple[float, float],
-    radii: tuple[float, float],
-    flip: float,
-    ink: str,
-    bg: str,
-) -> None:
-    """Draws xkcd character hair, beret, or goggles onto the round head."""
-    hx, hy = head_xy
-    rx, ry = radii
-
-    def _stk(
-        xs: Sequence[float], ys: Sequence[float], lw: float = 1.65
-    ) -> None:
-        ax.plot(
-            xs,
-            ys,
-            transform=ax.transAxes,
-            color=ink,
-            linewidth=lw,
-            solid_capstyle="round",
-            zorder=18.4,
+    spec_kwargs: Mapping[str, Any],
+    render_kwargs: Mapping[str, Any],
+) -> list[Any]:
+    """Delegates rendering to ``character_rig`` (or a monkeypatched stub)."""
+    spec_cls = rig_mod.CharacterSpec
+    render_fn = rig_mod.render_character_mpl
+    if isinstance(spec_cls, type) and dataclasses.is_dataclass(spec_cls):
+        spec_fields = {f.name for f in dataclasses.fields(spec_cls)}
+        spec_obj = cast(Any, spec_cls)(
+            **{k: v for k, v in spec_kwargs.items() if k in spec_fields}
         )
-
-    if character == "ponytail":
-        _stk(
-            [
-                hx + flip * 0.72 * rx,
-                hx + flip * 0.1 * rx,
-                hx - flip * 0.86 * rx,
-            ],
-            [hy + 0.56 * ry, hy + 0.96 * ry, hy + 0.35 * ry],
-            lw=1.7,
-        )
-        _stk(
-            [
-                hx - flip * 0.85 * rx,
-                hx - flip * 1.48 * rx,
-                hx - flip * 1.72 * rx,
-                hx - flip * 1.32 * rx,
-            ],
-            [hy + 0.32 * ry, hy + 0.25 * ry, hy - 0.32 * ry, hy - 0.86 * ry],
-            lw=1.9,
-        )
-    elif character == "megan":
-        _stk(
-            [
-                hx + flip * 0.80 * rx,
-                hx + flip * 0.25 * rx,
-                hx - flip * 0.45 * rx,
-                hx - flip * 0.96 * rx,
-                hx - flip * 1.02 * rx,
-            ],
-            [
-                hy + 0.48 * ry,
-                hy + 1.02 * ry,
-                hy + 0.98 * ry,
-                hy + 0.30 * ry,
-                hy - 0.78 * ry,
-            ],
-            lw=1.9,
-        )
-        _stk(
-            [hx + flip * 0.76 * rx, hx + flip * 0.94 * rx],
-            [hy + 0.50 * ry, hy - 0.55 * ry],
-            lw=1.75,
-        )
-    elif character == "beret":
-        beret = patches.Ellipse(
-            (hx - flip * 0.12 * rx, hy + 0.92 * ry),
-            width=2.35 * rx,
-            height=0.82 * ry,
-            angle=flip * -10.0,
-            transform=ax.transAxes,
-            facecolor=ink,
-            edgecolor=ink,
-            linewidth=1.2,
-            zorder=18.6,
-        )
-        ax.add_patch(beret)
-        _stk(
-            [hx - flip * 0.12 * rx, hx - flip * 0.22 * rx],
-            [hy + 1.28 * ry, hy + 1.50 * ry],
-            lw=1.5,
-        )
-    elif character == "goggles":
-        _stk(
-            [hx - 0.95 * rx, hx + 0.95 * rx],
-            [hy + 0.14 * ry, hy + 0.14 * ry],
-            lw=1.2,
-        )
-        lens = patches.FancyBboxPatch(
-            (hx + flip * 0.08 * rx - 0.42 * rx, hy - 0.14 * ry),
-            0.84 * rx,
-            0.52 * ry,
-            boxstyle="round,pad=0.0,rounding_size=0.008",
-            transform=ax.transAxes,
-            facecolor=bg,
-            edgecolor=ink,
-            linewidth=1.35,
-            zorder=18.6,
-        )
-        ax.add_patch(lens)
-
-
-def _draw_stick_prop(
-    ax: maxes.Axes,
-    prop: str | None,
-    hand_xy: tuple[float, float],
-    scale: float,
-    aspect: float,
-    flip: float,
-    ink: str,
-) -> None:
-    """Draws optional handheld lab props (pointer, flask, clipboard)."""
-    if prop is None:
-        return
-    hx, hy = hand_xy
-    prop_key = prop.strip().lower()
-    if prop_key == "pointer":
-        ax.plot(
-            [hx, hx + flip * 0.32 * scale * aspect],
-            [hy, hy + 0.19 * scale],
-            transform=ax.transAxes,
-            color=ink,
-            linewidth=1.55,
-            solid_capstyle="round",
-            zorder=18.2,
-        )
-    elif prop_key == "flask":
-        tri = [
-            (hx - 0.045 * scale * aspect, hy + 0.10 * scale),
-            (hx + 0.045 * scale * aspect, hy + 0.10 * scale),
-            (hx + 0.095 * scale * aspect, hy - 0.04 * scale),
-            (hx - 0.095 * scale * aspect, hy - 0.04 * scale),
-        ]
-        ax.add_patch(
-            patches.Polygon(
-                tri,
-                closed=True,
-                transform=ax.transAxes,
-                facecolor="#8ECAE6",
-                edgecolor=ink,
-                linewidth=1.25,
-                zorder=19.0,
-            )
-        )
-    elif prop_key == "clipboard":
-        board = patches.Rectangle(
-            (
-                hx - 0.055 * scale * aspect,
-                hy - 0.04 * scale,
-            ),
-            0.11 * scale * aspect,
-            0.14 * scale,
-            transform=ax.transAxes,
-            facecolor="#FAF6EE",
-            edgecolor=ink,
-            linewidth=1.25,
-            zorder=19.0,
-        )
-        ax.add_patch(board)
-
-
-def _stick_arm_polylines(
-    pose_key: str,
-    x0: float,
-    y0: float,
-    scale: float,
-    aspect: float,
-    flip: float,
-) -> tuple[list[float], list[float], tuple[float, float]]:
-    """Computes clean xkcd-proportioned arm vertices and active hand xy."""
-    dx_s = flip * scale * aspect
-    shoulder_y = y0 + 0.62 * scale
-    if pose_key == "point":
-        hx, hy = x0 + 0.25 * dx_s, y0 + 0.72 * scale
-        xs = [x0 - 0.14 * dx_s, x0, hx]
-        ys = [y0 + 0.45 * scale, shoulder_y, hy]
-    elif pose_key == "shrug":
-        hx, hy = x0 + 0.19 * dx_s, y0 + 0.70 * scale
-        xs = [
-            x0 - 0.19 * dx_s,
-            x0 - 0.12 * dx_s,
-            x0,
-            x0 + 0.12 * dx_s,
-            hx,
-        ]
-        ys = [
-            y0 + 0.70 * scale,
-            shoulder_y - 0.04 * scale,
-            shoulder_y,
-            shoulder_y - 0.04 * scale,
-            hy,
-        ]
-    elif pose_key == "cheer":
-        hx, hy = x0 + 0.26 * dx_s, y0 + 0.92 * scale
-        xs = [x0 - 0.26 * dx_s, x0, hx]
-        ys = [y0 + 0.92 * scale, shoulder_y, hy]
-    elif pose_key == "think":
-        hx, hy = x0 + 0.06 * dx_s, y0 + 0.72 * scale
-        xs = [
-            x0 - 0.11 * dx_s,
-            x0 - 0.09 * dx_s,
-            x0,
-            x0 + 0.14 * dx_s,
-            hx,
-        ]
-        ys = [
-            y0 + 0.43 * scale,
-            y0 + 0.54 * scale,
-            shoulder_y,
-            y0 + 0.54 * scale,
-            hy,
-        ]
     else:
-        hx, hy = x0 + 0.11 * dx_s, y0 + 0.43 * scale
-        xs = [x0 - 0.11 * dx_s, x0, hx]
-        ys = [y0 + 0.43 * scale, shoulder_y, hy]
-    return xs, ys, (hx, hy)
+        spec_obj = spec_cls(
+            **{k: v for k, v in spec_kwargs.items() if v is not None}
+        )
+
+    r_params = inspect.signature(render_fn).parameters
+    has_var_kw = any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in r_params.values()
+    )
+    filtered_r_kw = {
+        k: v
+        for k, v in render_kwargs.items()
+        if (k in r_params or has_var_kw) and v is not None
+    }
+    p0, l0, t0 = len(ax.patches), len(ax.lines), len(ax.texts)
+    res = render_fn(ax, spec_obj, **filtered_r_kw)
+    if isinstance(res, list):
+        return res
+    return [*ax.patches[p0:], *ax.lines[l0:], *ax.texts[t0:]]
 
 
 def draw_stick_scientist(
     ax: maxes.Axes,
     xy: tuple[float, float] = (0.20, 0.12),
-    *,
-    scale: float = 0.26,
-    pose: str = "point",
     character: str = "cueball",
+    size: float = 0.34,
+    *,
+    pose: str = "stand",
     facing: str = "right",
+    flip: bool = False,
     prop: str | None = None,
     speech: str | None = None,
-    speech_offset: tuple[float, float] = (0.02, 0.22),
+    speech_offset: tuple[float, float] | None = None,
+    bubble_kind: str = "line",
     color: str | None = None,
-) -> None:
-    """Draws an aspect-invariant xkcd.com stick scientist on any Axes."""
-    pose_key = pose.strip().lower()
-    if pose_key not in ("point", "shrug", "cheer", "stand", "think"):
+    preset: str | theme.ThemePreset | None = None,
+    expression: str = "neutral",
+    hair: str | None = None,
+    accessory: str | None = None,
+    clothing: str | None = None,
+    left_prop: str | None = None,
+    right_prop: str | None = None,
+    coords: str = "axes",
+    **kwargs: Any,
+) -> list[Any]:
+    """Draws an isotropic 7-joint FK xkcd stick scientist onto ``ax``."""
+    ext = _extract_scientist_extra_kwargs(kwargs)
+    if bubble_kind.strip().lower() not in (
+        "line",
+        "speech",
+        "thought",
+        "narration",
+    ):
         raise exceptions.StyleError(
-            f"Unsupported pose {pose!r}. "
-            "Use 'stand', 'point', 'think', 'shrug', or 'cheer'."
+            f"Unsupported bubble_kind {bubble_kind!r}. "
+            "Use 'line', 'speech', 'thought', or 'narration'."
         )
-    char_key = character.strip().lower()
-    if char_key not in ("cueball", "ponytail", "megan", "beret", "goggles"):
+    if coords.strip().lower() not in ("axes", "data"):
         raise exceptions.StyleError(
-            f"Unsupported character {character!r}. "
-            "Use 'cueball', 'ponytail', 'megan', 'beret', or 'goggles'."
+            f"Unsupported coords {coords!r}. Use 'axes' or 'data'."
         )
-    face_key = facing.strip().lower()
-    if face_key not in ("right", "left"):
-        raise exceptions.StyleError(
-            f"Unsupported facing {facing!r}. Use 'right' or 'left'."
-        )
-    flip = -1.0 if face_key == "left" else 1.0
-    ink = color if color is not None else primitives.resolve_ink()
-    bg = str(plt.rcParams.get("axes.facecolor", palettes.PAPER))
-    x0, y0 = float(xy[0]), float(xy[1])
-    h = float(scale)
-    asp = _axes_aspect_factor(ax)
-    rx = 0.115 * h * asp
-    ry = 0.120 * h
-    hy = y0 + 0.85 * h
 
-    head = patches.Ellipse(
-        (x0, hy),
-        width=2.0 * rx,
-        height=2.0 * ry,
+    rig_mod = sys.modules.get(
+        "xkcd_matchem.render.character_rig", _default_character_rig
+    )
+    eff_size = float(size if ext["scale"] is None else ext["scale"])
+    spec_kwargs: dict[str, Any] = {
+        "character": character,
+        "pose": pose,
+        "expression": expression,
+        "emote": ext["emote"],
+        "facing": facing,
+        "flip": flip,
+        "hair": hair,
+        "accessory": accessory,
+        "clothing": clothing,
+        "prop": prop,
+        "left_prop": left_prop,
+        "right_prop": right_prop,
+        "joints": ext["joints"],
+        "proportions": ext["proportions"],
+        "accent_color": ext["accent_color"],
+    }
+    render_kwargs: dict[str, Any] = {
+        "xy": (float(xy[0]), float(xy[1])),
+        "size": eff_size,
+        "height_pt": ext["height_pt"],
+        "coords": coords,
+        "rotation_deg": ext["rotation_deg"],
+        "preset": preset,
+        "color": color,
+        "speech": speech,
+        "speech_xy": ext["speech_xy"],
+        "speech_offset": speech_offset,
+        "bubble_kind": bubble_kind,
+        "fontsize": ext["fontsize"],
+        "zorder": ext["zorder"],
+        "precise": ext["precise"],
+    }
+    return _delegate_to_rig_module(rig_mod, ax, spec_kwargs, render_kwargs)
+
+
+def _draw_panel_narration_bar(
+    ax: maxes.Axes,
+    text: str,
+    *,
+    preset: str | theme.ThemePreset,
+    position: str = "top",
+    fontsize: float = 9.0,
+) -> mtext.Text:
+    """Draws an un-sketched narrator caption strip along top or bottom edge."""
+    bg, ink, surface = _resolve_bg_and_ink(ax, preset=preset)
+    bar_fill = (
+        theme.blend_colors(bg, ink, 0.14)
+        if theme.is_dark_background(bg)
+        else theme.blend_colors(surface, "#F0E442", 0.14)
+    )
+    y0 = 0.875 if position.strip().lower() != "bottom" else 0.015
+    strip_patch = patches.FancyBboxPatch(
+        (0.02, y0),
+        0.96,
+        0.105,
+        boxstyle="round,pad=0.0,rounding_size=0.02",
         transform=ax.transAxes,
-        facecolor=bg,
+        facecolor=bar_fill,
         edgecolor=ink,
-        linewidth=1.75,
-        zorder=18.0,
+        linewidth=_active_stroke_weights(preset).overlay,
+        zorder=19.4,
     )
-    ax.add_patch(head)
-    _draw_character_head_detail(ax, char_key, (x0, hy), (rx, ry), flip, ink, bg)
-
-    def _seg(xs: Sequence[float], ys: Sequence[float]) -> None:
-        ax.plot(
-            xs,
-            ys,
-            transform=ax.transAxes,
-            color=ink,
-            linewidth=1.75,
-            solid_capstyle="round",
-            zorder=18.0,
-        )
-
-    _seg([x0, x0], [y0 + 0.72 * h, y0 + 0.34 * h])
-    _seg(
-        [x0 - 0.12 * h * asp, x0, x0 + 0.12 * h * asp],
-        [y0, y0 + 0.34 * h, y0],
+    strip_patch.set_sketch_params(0.0, 0.0, 0.0)
+    ax.add_patch(strip_patch)
+    return ax.text(
+        0.05,
+        y0 + 0.0525,
+        text,
+        transform=ax.transAxes,
+        ha="left",
+        va="center",
+        fontsize=fontsize,
+        zorder=19.6,
+        color=theme.ensure_wcag_color(ink, bar_fill, min_ratio=4.5),
     )
-    arm_xs, arm_ys, hand_xy = _stick_arm_polylines(
-        pose_key, x0, y0, h, asp, flip
-    )
-    _seg(arm_xs, arm_ys)
-    _draw_stick_prop(ax, prop, hand_xy, h, asp, flip, ink)
 
-    if speech:
-        draw_speech_bubble(
-            ax,
-            speech,
-            xy=(x0 + speech_offset[0], y0 + h + speech_offset[1]),
-            tail_xy=(x0 + flip * 0.02 * h * asp, y0 + h + 0.02 * h),
-            kind="line",
-            edgecolor=ink,
-        )
+
+def _draw_panel_number_badge(
+    ax: maxes.Axes,
+    label: int | str,
+    *,
+    preset: str | theme.ThemePreset,
+    y_top: float = 0.955,
+) -> None:
+    """Draws an un-sketched corner panel-number badge."""
+    _, ink, surface = _resolve_bg_and_ink(ax, preset=preset)
+    txt = ax.text(
+        0.035,
+        y_top,
+        str(label),
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=8.6,
+        zorder=19.7,
+        color=theme.ensure_wcag_color(ink, surface, min_ratio=4.5),
+        bbox={
+            "boxstyle": "round,pad=0.22,rounding_size=0.14",
+            "facecolor": surface,
+            "edgecolor": ink,
+            "linewidth": _active_stroke_weights(preset).guide,
+        },
+    )
+    patch = txt.get_bbox_patch()
+    if patch is not None:
+        patch.set_sketch_params(0.0, 0.0, 0.0)
 
 
 @dataclasses.dataclass
 class ComicStrip:
-    """Multi-panel comic layout with speech bubbles and stick figures."""
+    """Multi-panel comic layout with variable panel widths & stick figures."""
 
     panels: tuple[ComicPanel, ...]
     figure: figure.Figure
     axes: tuple[maxes.Axes, ...]
     preset: str | theme.ThemePreset = "classic"
+    col_ratios: tuple[float, ...] | None = None
+    row_ratios: tuple[float, ...] | None = None
 
     def panel(self, index: int) -> maxes.Axes:
         """Returns Matplotlib ``Axes`` for comic panel ``index``."""
@@ -532,6 +599,35 @@ class ComicStrip:
             )
         return self.axes[index]
 
+    def set_panel_framed(self, index: int, framed: bool = True) -> None:
+        """Toggles outer panel spines for frameless beat/punchline panels."""
+        ax = self.panel(index)
+        p_obj = theme.get_preset(self.preset)
+        sw = theme.stroke_weights(p_obj)
+        for spine in ax.spines.values():
+            spine.set_visible(bool(framed))
+            if framed:
+                spine.set_linewidth(sw.frame)
+                spine.set_color(p_obj.ink_color)
+
+    def add_narration(
+        self,
+        index: int,
+        text: str,
+        *,
+        position: str = "top",
+        fontsize: float = 9.0,
+    ) -> mtext.Text:
+        """Draws a narrator caption strip inside panel ``index``."""
+        with theme.xkcd_style(preset=self.preset):
+            return _draw_panel_narration_bar(
+                self.panel(index),
+                text,
+                preset=self.preset,
+                position=position,
+                fontsize=fontsize,
+            )
+
     def add_speech_bubble(
         self,
         index: int,
@@ -539,56 +635,120 @@ class ComicStrip:
         xy: tuple[float, float] = (0.66, 0.80),
         tail_xy: tuple[float, float] | None = (0.50, 0.54),
         *,
-        kind: str = "speech",
+        kind: str = "line",
         fontsize: float = 9.5,
     ) -> None:
-        """Draws a speech or thought bubble onto panel ``index``."""
-        ax = self.panel(index)
+        """Draws a Pillar 6 line-leader, speech, or thought bubble."""
         with theme.xkcd_style(preset=self.preset):
             draw_speech_bubble(
-                ax,
+                self.panel(index),
                 text,
                 xy=xy,
                 tail_xy=tail_xy,
                 kind=kind,
                 fontsize=fontsize,
+                preset=self.preset,
             )
 
     def add_stick_scientist(
         self,
         index: int,
         xy: tuple[float, float] = (0.20, 0.12),
-        *,
-        scale: float = 0.26,
-        pose: str = "point",
         character: str = "cueball",
-        facing: str = "right",
-        prop: str | None = None,
-        speech: str | None = None,
-        speech_offset: tuple[float, float] = (0.02, 0.22),
-    ) -> None:
-        """Draws a stick-figure scientist onto panel ``index``."""
-        ax = self.panel(index)
+        size: float = 0.28,
+        **kwargs: Any,
+    ) -> Any:
+        """Draws an isotropic 7-joint stick scientist onto panel ``index``."""
+        kw = {"pose": "point", "preset": self.preset, **kwargs}
         with theme.xkcd_style(preset=self.preset):
-            draw_stick_scientist(
-                ax,
-                xy=xy,
-                scale=scale,
-                pose=pose,
-                character=character,
-                facing=facing,
-                prop=prop,
-                speech=speech,
-                speech_offset=speech_offset,
+            return draw_stick_scientist(
+                self.panel(index), xy=xy, character=character, size=size, **kw
             )
 
-    def save(
-        self,
-        path: str | pathlib.Path,
-        dpi: int = 200,
-    ) -> pathlib.Path:
+    def save(self, path: str | pathlib.Path, dpi: int = 200) -> pathlib.Path:
         """Exports the complete comic strip to PNG, SVG, or PDF."""
         return export.save_figure(self.figure, path, dpi=dpi)
+
+
+def _validate_ratios(
+    ratios: Sequence[float] | None, expected_len: int, label: str
+) -> tuple[float, ...] | None:
+    """Validates positive ``col_ratios`` or ``row_ratios`` sequences."""
+    if ratios is None:
+        return None
+    vals = tuple(float(v) for v in ratios)
+    if len(vals) != expected_len:
+        raise exceptions.StyleError(
+            f"{label} length ({len(vals)}) must match {expected_len}."
+        )
+    if any(v <= 0.0 or not math.isfinite(v) for v in vals):
+        raise exceptions.StyleError(f"{label} entries must all be positive.")
+    return vals
+
+
+def _configure_strip_panel(
+    ax: maxes.Axes,
+    spec: ComicPanel,
+    idx: int,
+    *,
+    is_framed: bool,
+    number_panels: bool,
+    narration_override: str | None,
+    preset_obj: theme.ThemePreset,
+    sw: theme.StrokeHierarchy,
+) -> None:
+    """Applies spines, titles, captions, narration, and numbering to panel."""
+    theme.prepare_figure_canvas(ax, preset=preset_obj)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for spine in ax.spines.values():
+        spine.set_visible(is_framed)
+        if is_framed:
+            spine.set_linewidth(sw.frame)
+            spine.set_color(preset_obj.ink_color)
+    if not is_framed:
+        ax.set_facecolor(preset_obj.figure_facecolor)
+    if spec.title:
+        ax.set_title(
+            spec.title, fontsize=11.0, color=preset_obj.ink_color, pad=7.0
+        )
+    if spec.caption:
+        ax.text(
+            0.5,
+            -0.06,
+            spec.caption,
+            transform=ax.transAxes,
+            ha="center",
+            va="top",
+            fontsize=9.2,
+            color=preset_obj.ink_color,
+        )
+    nar_txt = (
+        spec.narration if spec.narration is not None else narration_override
+    )
+    if nar_txt:
+        _draw_panel_narration_bar(ax, nar_txt, preset=preset_obj)
+    num_lbl = (
+        spec.panel_number
+        if spec.panel_number is not None
+        else (idx + 1 if number_panels else None)
+    )
+    if num_lbl is not None:
+        _draw_panel_number_badge(
+            ax,
+            num_lbl,
+            preset=preset_obj,
+            y_top=0.845 if nar_txt else 0.955,
+        )
+    if spec.speech:
+        draw_speech_bubble(
+            ax,
+            spec.speech,
+            xy=spec.speech_xy,
+            tail_xy=spec.tail_xy,
+            kind=spec.bubble_kind,
+            preset=preset_obj,
+        )
 
 
 def plot_comic_strip(
@@ -596,6 +756,11 @@ def plot_comic_strip(
     *,
     ncols: int | None = None,
     panel_size: tuple[float, float] = (4.1, 3.9),
+    col_ratios: Sequence[float] | None = None,
+    row_ratios: Sequence[float] | None = None,
+    frameless_panels: Sequence[int] | None = None,
+    number_panels: bool = False,
+    narration_bars: Sequence[str | None] | None = None,
     preset: str | theme.ThemePreset = "classic",
     title: str | None = None,
 ) -> ComicStrip:
@@ -613,9 +778,22 @@ def plot_comic_strip(
         raise exceptions.StyleError("ComicStrip requires at least 1 panel.")
 
     n_tot = len(spec_list)
-    cols = min(3, n_tot) if ncols is None else max(1, int(ncols))
+    cols = (
+        len(col_ratios)
+        if (ncols is None and col_ratios is not None)
+        else (min(3, n_tot) if ncols is None else max(1, int(ncols)))
+    )
     rows = int(math.ceil(n_tot / cols))
+    c_ratios = _validate_ratios(col_ratios, cols, "col_ratios")
+    r_ratios = _validate_ratios(row_ratios, rows, "row_ratios")
+    frameless_set = {int(i) for i in (frameless_panels or ())}
     preset_obj = theme.get_preset(preset)
+    sw = theme.stroke_weights(preset_obj)
+    gs_kw: dict[str, Any] = {}
+    if c_ratios is not None:
+        gs_kw["width_ratios"] = list(c_ratios)
+    if r_ratios is not None:
+        gs_kw["height_ratios"] = list(r_ratios)
 
     with theme.xkcd_style(preset=preset):
         fig, grid_axes = plt.subplots(
@@ -623,54 +801,40 @@ def plot_comic_strip(
             cols,
             figsize=(cols * panel_size[0], rows * panel_size[1]),
             squeeze=False,
+            gridspec_kw=gs_kw or None,
         )
+        fig.patch.set_facecolor(preset_obj.figure_facecolor)
+        fig.patch.set_edgecolor(preset_obj.figure_facecolor)
+        fig.patch.set_sketch_params(0.0, 0.0, 0.0)
         fig.subplots_adjust(
             left=0.04,
             right=0.96,
-            bottom=0.06,
-            top=0.88 if title else 0.94,
+            bottom=0.08,
             wspace=0.14,
             hspace=0.22,
+            top=(0.81 if rows == 1 else 0.86) if title else 0.92,
         )
-        flat_axes = list(grid_axes.ravel())
         used_axes: list[maxes.Axes] = []
-        for idx, ax in enumerate(flat_axes):
+        for idx, ax in enumerate(list(grid_axes.ravel())):
             if idx >= n_tot:
                 ax.set_visible(False)
                 continue
-            spec = spec_list[idx]
-            ax.set_xticks([])
-            ax.set_yticks([])
-            for spine in ax.spines.values():
-                spine.set_visible(True)
-                spine.set_linewidth(2.1)
-                spine.set_color(preset_obj.ink_color)
-            if spec.title:
-                ax.set_title(
-                    spec.title,
-                    fontsize=11.0,
-                    color=preset_obj.ink_color,
-                    pad=7.0,
-                )
-            if spec.caption:
-                ax.text(
-                    0.5,
-                    -0.06,
-                    spec.caption,
-                    transform=ax.transAxes,
-                    ha="center",
-                    va="top",
-                    fontsize=9.2,
-                    color=preset_obj.ink_color,
-                )
-            if spec.speech:
-                draw_speech_bubble(
-                    ax,
-                    spec.speech,
-                    xy=spec.speech_xy,
-                    tail_xy=spec.tail_xy,
-                    kind=spec.bubble_kind,
-                )
+            nar_ov = (
+                narration_bars[idx]
+                if (narration_bars is not None and idx < len(narration_bars))
+                else None
+            )
+            is_fr = bool(spec_list[idx].framed) and idx not in frameless_set
+            _configure_strip_panel(
+                ax,
+                spec_list[idx],
+                idx,
+                is_framed=is_fr,
+                number_panels=number_panels,
+                narration_override=nar_ov,
+                preset_obj=preset_obj,
+                sw=sw,
+            )
             used_axes.append(ax)
         if title:
             fig.suptitle(title, fontsize=14.0, color=preset_obj.ink_color)
@@ -680,4 +844,6 @@ def plot_comic_strip(
         figure=fig,
         axes=tuple(used_axes),
         preset=preset,
+        col_ratios=c_ratios,
+        row_ratios=r_ratios,
     )

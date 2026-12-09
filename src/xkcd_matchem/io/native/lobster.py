@@ -22,6 +22,7 @@ import numpy as np
 from xkcd_matchem.core import electronic
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def _try_parse_floats(line: str) -> list[float] | None:
@@ -91,6 +92,7 @@ def read_cohpcar(path: str | pathlib.Path) -> electronic.CohpData:
       ParseError: If the file cannot be decoded as a LOBSTER table.
     """
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
     is_coop, n_pairs, n_spins, labels, cursor = _read_lobster_header(lines, p)
 
@@ -106,6 +108,7 @@ def read_cohpcar(path: str | pathlib.Path) -> electronic.CohpData:
                 f"{expected_cols} for {n_pairs} interactions and "
                 f"{n_spins} spins."
             )
+        _limits.check_grid_voxels((len(rows) + 1) * expected_cols, source=p)
         rows.append(vals)
     if not rows:
         raise exceptions.ParseError(f"No numeric COHP rows found in {p}.")

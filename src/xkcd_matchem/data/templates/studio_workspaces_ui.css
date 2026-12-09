@@ -1,0 +1,435 @@
+/* Copyright 2026 xkcd-matchem contributors
+ * Licensed under the Apache License, Version 2.0.
+ * Milestone 5 Multi-Workspace Studio Shell Styles (320-1920px, WCAG 2.2 AA).
+ */
+
+/* Workspace Rail / Tab Bar */
+.xm-workspace-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.xm-workspace-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.xm-ws-tab {
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  flex-shrink: 0;
+}
+
+.xm-ws-tab.active,
+.xm-ws-tab[aria-selected="true"] {
+  background: var(--ui-accent-solid);
+  color: #ffffff;
+  border-color: var(--ui-accent-solid);
+  box-shadow: 0 1px 4px rgba(29, 78, 216, 0.24);
+}
+
+.xm-btn-xrd-jump {
+  font-weight: 700;
+  border-color: var(--ui-accent-solid);
+  color: var(--ui-accent);
+  background: var(--ui-badge-bg);
+}
+
+.xm-btn-xrd-jump:hover {
+  background: var(--ui-accent-solid);
+  color: #ffffff;
+}
+
+@media (min-width: 960px) {
+  .xm-shell[data-active-workspace="plots2d"]:not(.sidebar-collapsed),
+  .xm-shell[data-active-workspace="trajectory"]:not(.sidebar-collapsed),
+  .xm-shell[data-active-workspace="project"]:not(.sidebar-collapsed) {
+    grid-template-columns: minmax(0, 1fr) 368px;
+  }
+}
+
+/* Workspace 2: 2D Scientific Plots & Spectra Stage */
+.xm-ws-stage-plots2d {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.xm-plot2d-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 180px;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+}
+
+canvas#xm-plot2d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+canvas#xm-plot2d-canvas:focus-visible,
+canvas#xm-traj-sparkline:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -3px;
+}
+
+.xm-plot2d-readout {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  z-index: 4;
+  max-width: calc(100% - 20px);
+  font-size: 0.80rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.90);
+  color: #1f2937;
+  border: 1px solid rgba(22, 24, 29, 0.14);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xm-plot2d-readout.dark {
+  background: rgba(24, 26, 31, 0.90);
+  color: #f3f4f6;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.xm-plot2d-drop-hint {
+  position: absolute;
+  inset: 12px;
+  z-index: 8;
+  border: 2px dashed var(--ui-accent-solid);
+  border-radius: 12px;
+  background: rgba(29, 78, 216, 0.10);
+  color: var(--ui-ink);
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.xm-ws-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1.5px dashed var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  text-align: center;
+  font-size: 0.81rem;
+  line-height: 1.3;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.xm-ws-dropzone.drag-over {
+  border-color: var(--ui-accent-solid);
+  background: var(--ui-hover-bg);
+}
+
+.xm-ws-sci-note {
+  border-left: 3.5px solid var(--ui-accent-solid);
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: var(--ui-surface-alt);
+  color: var(--ui-ink);
+  font-size: 0.80rem;
+  line-height: 1.36;
+  overflow-wrap: anywhere;
+}
+
+.xm-ws-sci-note strong {
+  color: var(--ui-ink);
+}
+
+.xm-ws-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Workspace 3: Synchronized 2D Trajectory Sparkline Dock */
+.xm-traj-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-surface-alt);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.xm-traj-dock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.xm-traj-dock-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.xm-traj-dock input[type="range"] {
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.xm-traj-spark-wrap {
+  position: relative;
+  width: 100%;
+  height: 106px;
+  min-height: 76px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+canvas#xm-traj-sparkline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* Workspace 4: Project & Reproducibility (.xkcdmc.json) Dashboard */
+.xm-ws-stage-project {
+  flex: 1 1 auto;
+  min-height: 200px;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--ui-surface-alt);
+  -webkit-overflow-scrolling: touch;
+}
+
+.xm-proj-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.xm-proj-textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 5px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  font-family: inherit;
+  font-size: 0.86rem;
+  resize: vertical;
+}
+
+.xm-proj-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 8px;
+  background: var(--ui-card);
+}
+
+.xm-proj-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.81rem;
+  line-height: 1.34;
+}
+
+.xm-proj-table th,
+.xm-proj-table td {
+  padding: 7px 9px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.xm-proj-table th {
+  background: var(--ui-surface);
+  font-weight: 700;
+  color: var(--ui-ink);
+}
+
+.xm-proj-table tr:last-child td {
+  border-bottom: none;
+}
+
+.xm-proj-item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-card);
+  font-size: 0.82rem;
+}
+
+/* Mobile 320-780px Responsiveness & >= 60% Stage Height Guarantee */
+@media (max-width: 780px) {
+  .xm-shell {
+    padding: 2px;
+  }
+
+  .xm-topbar {
+    padding: 2px 6px;
+  }
+
+  .xm-workspace-rail {
+    padding: 2px 6px;
+    gap: 5px;
+  }
+
+  .xm-ws-tab {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 6px 10px;
+    font-size: 0.84rem;
+  }
+
+  .xm-ws-stage-plots2d .xm-plot2d-readout {
+    position: static;
+    order: 2;
+    max-width: 100%;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-top: 1px solid var(--ui-border-subtle);
+    padding: 3px 8px;
+    font-size: 0.74rem;
+    flex-shrink: 0;
+  }
+
+  .xm-scene-bar {
+    padding: 2px 6px;
+  }
+
+  /* Iso shading remains accessible inside Controls bottom sheet on <=780px phones,
+   * preserving >= 60% viewport height for #xm-canvas-wrap even at 320x568. */
+  .xm-iso-bar {
+    display: none !important;
+  }
+
+  .xm-shell[data-active-workspace="trajectory"] .xm-scene-bar {
+    display: none !important;
+  }
+
+  .xm-actions {
+    padding: 2px 6px calc(2px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .xm-traj-dock {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+
+  .xm-traj-dock-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .xm-traj-dock-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .xm-traj-dock-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .xm-traj-spark-wrap {
+    height: 76px;
+    min-height: 68px;
+  }
+
+  .xm-proj-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .xm-ws-stage-project {
+    padding: 8px;
+    gap: 9px;
+  }
+
+  .xm-proj-textarea,
+  .xm-ws-inspector input:not([type="checkbox"]):not([type="radio"]),
+  .xm-ws-inspector select,
+  .xm-ws-inspector button,
+  .xm-traj-dock select,
+  .xm-traj-dock button,
+  .xm-traj-dock input:not([type="checkbox"]):not([type="radio"]),
+  .xm-ws-stage-project input:not([type="checkbox"]):not([type="radio"]),
+  .xm-ws-stage-project select,
+  .xm-ws-stage-project button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 780px) and (max-height: 620px) {
+  .xm-traj-spark-wrap {
+    height: 58px;
+    min-height: 54px;
+  }
+}

@@ -11,10 +11,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Native parser for Crystallographic Information Files (CIF)."""
+"""Native parser and writer for Crystallographic Information Files (CIF)."""
 
 from __future__ import annotations
 
+import math
 import pathlib
 import re
 import warnings
@@ -26,8 +27,13 @@ from xkcd_matchem.core import geometry
 from xkcd_matchem.core import structure
 from xkcd_matchem.data import elements
 from xkcd_matchem.data import spacegroups
+from xkcd_matchem.io import fidelity
 from xkcd_matchem.io import registry
 from xkcd_matchem.io.native import _limits
+
+
+_PBC_3D = (True, True, True)
+_SPECIES_KEY_PRECISION = 6
 
 
 def _strip_uncertainty(token: str) -> float:
@@ -124,6 +130,163 @@ def _parse_cif_symops(symops: list[str]) -> list[tuple[np.ndarray, np.ndarray]]:
     return parsed_ops
 
 
+def _species_map_key(
+    sp_map: dict[str, float],
+) -> tuple[tuple[str, float], ...]:
+    """Creates a canonical hashable key for a site species occupancy map."""
+    return tuple(
+        sorted(
+            (sym, round(float(weight), _SPECIES_KEY_PRECISION))
+            for sym, weight in sp_map.items()
+        )
+    )
+
+
+def _majority_species(sp_map: dict[str, float]) -> str:
+    """Returns the majority element symbol with deterministic tie-breaking."""
+    return max(sp_map.items(), key=lambda kv: kv[1])[0]
+
+
+def _mic_distances_sq(
+    cand_frac: np.ndarray,
+    existing_frac: np.ndarray,
+    cell: np.ndarray,
+) -> np.ndarray:
+    """Computes exact nonorthogonal LLL MIC squared Cartesian distances."""
+    raw_cart = (cand_frac[None, :] - existing_frac) @ cell
+    mic_cart = geometry.minimum_image_vector(raw_cart, cell, _PBC_3D)
+    return np.asarray(
+        np.einsum("ij,ij->i", mic_cart, mic_cart), dtype=np.float64
+    )
+
+
+def _normalize_input_species_maps(
+    site_symbols: list[str],
+    site_occs: list[float] | None,
+    species_maps: list[dict[str, float]] | None,
+    source: str | pathlib.Path,
+) -> list[dict[str, float]]:
+    """Validates raw occupancies and builds per-row species occupancy maps."""
+    if species_maps is not None:
+        return [dict(sp) for sp in species_maps]
+    eff_occs = (
+        site_occs if site_occs is not None else [1.0] * len(site_symbols)
+    )
+    in_maps: list[dict[str, float]] = []
+    for sym, raw_occ in zip(site_symbols, eff_occs, strict=True):
+        if raw_occ < -1e-6 or raw_occ > 1.0 + 1e-3:
+            raise exceptions.ParseError(
+                f"Invalid CIF site occupancy {raw_occ} in {source}."
+            )
+        in_maps.append({sym: max(0.0, float(raw_occ))})
+    return in_maps
+
+
+def _accumulate_species_on_site(
+    merged: dict[str, float],
+    sp_map: dict[str, float],
+    prev_sym: str,
+    prev_lbl: str,
+    new_sym: str,
+    new_lbl: str,
+    source: str | pathlib.Path,
+) -> tuple[str, str, float]:
+    """Merges ``sp_map`` into ``merged`` and validates ``<= 1.0`` total occ."""
+    for el, weight in sp_map.items():
+        if weight > 0.0:
+            merged[el] = merged.get(el, 0.0) + float(weight)
+    tot = sum(merged.values())
+    if tot > 1.0 + 1e-3:
+        raise exceptions.ParseError(
+            f"Total site occupancy {tot:.4f} exceeds 1.0 in {source}."
+        )
+    if tot > 1.0:
+        scale = 1.0 / tot
+        for el in list(merged):
+            merged[el] *= scale
+        tot = 1.0
+    maj_sym = _majority_species(merged) if merged else prev_sym
+    out_lbl = new_lbl if (maj_sym != prev_sym and maj_sym == new_sym) else (
+        prev_lbl
+    )
+    return maj_sym, out_lbl, tot
+
+
+def _merge_cooccupied_sites(
+    frac_sites: np.ndarray,
+    site_symbols: list[str],
+    site_labels: list[str],
+    site_occs: list[float] | None,
+    cell: np.ndarray,
+    *,
+    species_maps: list[dict[str, float]] | None = None,
+    source: str | pathlib.Path = "",
+) -> tuple[
+    np.ndarray,
+    list[str],
+    list[str],
+    list[float],
+    list[dict[str, float]],
+]:
+    """Merges co-occupied sites within ``d_cart < 1e-2`` A onto single sites."""
+    in_maps = _normalize_input_species_maps(
+        site_symbols, site_occs, species_maps, source
+    )
+    out_fracs: list[np.ndarray] = []
+    out_syms: list[str] = []
+    out_labels: list[str] = []
+    out_occs: list[float] = []
+    out_species: list[dict[str, float]] = []
+
+    for pos, sym, lbl, sp_map in zip(
+        frac_sites, site_symbols, site_labels, in_maps, strict=True
+    ):
+        match_idx = -1
+        if out_fracs:
+            dists_sq = _mic_distances_sq(pos, np.vstack(out_fracs), cell)
+            min_idx = int(np.argmin(dists_sq))
+            if float(dists_sq[min_idx]) < 1e-4:
+                match_idx = min_idx
+
+        if match_idx >= 0:
+            maj_sym, maj_lbl, tot = _accumulate_species_on_site(
+                out_species[match_idx],
+                sp_map,
+                out_syms[match_idx],
+                out_labels[match_idx],
+                sym,
+                lbl,
+                source,
+            )
+            out_syms[match_idx] = maj_sym
+            out_labels[match_idx] = maj_lbl
+            out_occs[match_idx] = tot
+        else:
+            tot = sum(sp_map.values())
+            if tot > 1.0 + 1e-3:
+                raise exceptions.ParseError(
+                    f"Total site occupancy {tot:.4f} exceeds 1.0 in {source}."
+                )
+            clean_sp = {
+                el: (val / tot if tot > 1.0 else float(val))
+                for el, val in sp_map.items()
+                if val > 0.0
+            } or {sym: 0.0}
+            out_fracs.append(np.asarray(pos, dtype=np.float64))
+            out_syms.append(_majority_species(clean_sp))
+            out_labels.append(lbl)
+            out_occs.append(min(tot, 1.0))
+            out_species.append(clean_sp)
+
+    return (
+        np.vstack(out_fracs),
+        out_syms,
+        out_labels,
+        out_occs,
+        out_species,
+    )
+
+
 def _apply_symops(
     frac_sites: np.ndarray,
     site_symbols: list[str],
@@ -131,11 +294,24 @@ def _apply_symops(
     parsed_ops: list[tuple[np.ndarray, np.ndarray]],
     cell: np.ndarray,
     site_occupancies: list[float] | None = None,
+    site_species: list[dict[str, float]] | None = None,
     source: str | pathlib.Path = "",
-) -> tuple[np.ndarray, list[str], list[str], list[float] | None]:
+) -> tuple[
+    np.ndarray,
+    list[str],
+    list[str],
+    list[float] | None,
+    list[dict[str, float]] | None,
+]:
     """Expands asymmetric unit sites using CIF symmetry operations."""
     if not parsed_ops:
-        return frac_sites, site_symbols, site_labels, site_occupancies
+        return (
+            frac_sites,
+            site_symbols,
+            site_labels,
+            site_occupancies,
+            site_species,
+        )
 
     atom_limit = _limits.max_atoms()
     occs_in = (
@@ -143,60 +319,76 @@ def _apply_symops(
         if site_occupancies is not None
         else [1.0] * len(site_symbols)
     )
+    sp_in = (
+        site_species
+        if site_species is not None
+        else [
+            {sym: occ}
+            for sym, occ in zip(site_symbols, occs_in, strict=True)
+        ]
+    )
     expanded_frac: list[np.ndarray] = []
     expanded_syms: list[str] = []
     expanded_lbls: list[str] = []
     expanded_occs: list[float] = []
-    by_sym_frac: dict[str, list[np.ndarray]] = {}
+    expanded_sp: list[dict[str, float]] = []
+    by_key_frac: dict[tuple[tuple[str, float], ...], list[np.ndarray]] = {}
 
-    def _is_duplicate(cand: np.ndarray, sym: str) -> bool:
-        bucket = by_sym_frac.get(sym)
+    def _is_duplicate(
+        cand: np.ndarray,
+        sp_key: tuple[tuple[str, float], ...],
+    ) -> bool:
+        bucket = by_key_frac.get(sp_key)
         if not bucket:
             return False
-        existing_arr = np.vstack(bucket)
-        df = np.mod(cand[None, :] - existing_arr + 0.5, 1.0) - 0.5
-        dists_sq = np.einsum("ij,ij->i", df @ cell, df @ cell)
+        dists_sq = _mic_distances_sq(cand, np.vstack(bucket), cell)
         return bool(np.any(dists_sq < 1e-4))
 
-    for pos, sym, lbl, occ in zip(
-        frac_sites, site_symbols, site_labels, occs_in, strict=True
+    for pos, sym, lbl, occ, sp_map in zip(
+        frac_sites, site_symbols, site_labels, occs_in, sp_in, strict=True
     ):
+        sp_key = _species_map_key(sp_map)
         wrapped = np.mod(pos, 1.0)
         wrapped = np.where(
             np.isclose(wrapped, 1.0, rtol=0.0, atol=1e-5), 0.0, wrapped
         )
-        if not _is_duplicate(wrapped, sym):
+        if not _is_duplicate(wrapped, sp_key):
             if len(expanded_frac) >= atom_limit:
                 _limits.check_atom_count(len(expanded_frac) + 1, source=source)
             expanded_frac.append(wrapped)
-            by_sym_frac.setdefault(sym, []).append(wrapped)
+            by_key_frac.setdefault(sp_key, []).append(wrapped)
             expanded_syms.append(sym)
             expanded_lbls.append(lbl)
             expanded_occs.append(occ)
+            expanded_sp.append(dict(sp_map))
 
-    for pos, sym, lbl, occ in zip(
-        frac_sites, site_symbols, site_labels, occs_in, strict=True
+    for pos, sym, lbl, occ, sp_map in zip(
+        frac_sites, site_symbols, site_labels, occs_in, sp_in, strict=True
     ):
+        sp_key = _species_map_key(sp_map)
         for rot, trans in parsed_ops:
             cand = np.mod(rot @ pos + trans, 1.0)
             cand = np.where(
                 np.isclose(cand, 1.0, rtol=0.0, atol=1e-5), 0.0, cand
             )
-            if not _is_duplicate(cand, sym):
+            if not _is_duplicate(cand, sp_key):
                 if len(expanded_frac) >= atom_limit:
                     _limits.check_atom_count(
                         len(expanded_frac) + 1, source=source
                     )
                 expanded_frac.append(cand)
-                by_sym_frac.setdefault(sym, []).append(cand)
+                by_key_frac.setdefault(sp_key, []).append(cand)
                 expanded_syms.append(sym)
                 expanded_lbls.append(lbl)
                 expanded_occs.append(occ)
+                expanded_sp.append(dict(sp_map))
+
     return (
         np.vstack(expanded_frac),
         expanded_syms,
         expanded_lbls,
         expanded_occs if site_occupancies is not None else None,
+        expanded_sp if site_species is not None else None,
     )
 
 
@@ -210,9 +402,10 @@ def _min_new_site_distance(
     if n_tot <= 1 or n_tot <= n_input:
         return float("inf")
     new_frac = expanded_frac[n_input:]
-    raw_df = new_frac[:, None, :] - expanded_frac[None, :, :]
-    df = np.mod(raw_df + 0.5, 1.0) - 0.5
-    cart_df = df.reshape(-1, 3) @ cell
+    raw_cart = (
+        new_frac[:, None, :] - expanded_frac[None, :, :]
+    ).reshape(-1, 3) @ cell
+    cart_df = geometry.minimum_image_vector(raw_cart, cell, _PBC_3D)
     dists = np.linalg.norm(cart_df, axis=1).reshape(len(new_frac), n_tot)
     for k in range(len(new_frac)):
         dists[k, n_input + k] = float("inf")
@@ -224,10 +417,17 @@ def _expand_sites_with_table(
     syms: list[str],
     labels: list[str],
     occs: list[float] | None,
+    species_maps: list[dict[str, float]] | None,
     scalars: dict[str, str],
     cell: np.ndarray,
     source: pathlib.Path,
-) -> tuple[np.ndarray, list[str], list[str], list[float] | None]:
+) -> tuple[
+    np.ndarray,
+    list[str],
+    list[str],
+    list[float] | None,
+    list[dict[str, float]] | None,
+]:
     """Expands CIF sites via implicit space-group lookup and origin checks."""
     sg_name = (
         scalars.get("_space_group_name_h-m_alt")
@@ -240,7 +440,7 @@ def _expand_sites_with_table(
         or ""
     ).strip()
     sg_num: int | None = int(raw_num) if raw_num.isdigit() else None
-    raw_input = (frac_arr, syms, labels, occs)
+    raw_input = (frac_arr, syms, labels, occs, species_maps)
     if (
         (sg_num is None and not sg_name)
         or sg_num == 1
@@ -264,7 +464,13 @@ def _expand_sites_with_table(
     evaluated: list[
         tuple[
             float,
-            tuple[np.ndarray, list[str], list[str], list[float] | None],
+            tuple[
+                np.ndarray,
+                list[str],
+                list[str],
+                list[float] | None,
+                list[dict[str, float]] | None,
+            ],
         ]
     ] = []
     for cand_ops in candidates:
@@ -275,6 +481,7 @@ def _expand_sites_with_table(
             cand_ops,
             cell,
             site_occupancies=occs,
+            site_species=species_maps,
             source=source,
         )
         if len(exp[0]) == len(frac_arr):
@@ -407,13 +614,22 @@ def _collect_cif_sites_and_symops(
     return symops, frac_list, syms, labels, occs if has_occ else None
 
 
-def _parse_cif_block(
-    block_name: str,
-    block_tokens: list[str],
+def _is_disordered_species_list(
+    species_maps: list[dict[str, float]],
+    occs: list[float],
+) -> bool:
+    """Returns True if any site is co-occupied or has partial occupancy."""
+    for sp_map, occ in zip(species_maps, occs, strict=True):
+        if len(sp_map) > 1 or abs(occ - 1.0) > 1e-6:
+            return True
+    return False
+
+
+def _parse_cif_cell(
+    scalars: dict[str, str],
     source: pathlib.Path,
-) -> structure.AtomsData:
-    """Parses a single CIF data block into ``AtomsData``."""
-    scalars, loops = _extract_loops_and_scalars(block_tokens)
+) -> np.ndarray:
+    """Parses CIF scalar cell parameters into a ``(3, 3)`` lattice matrix."""
     try:
         a = _strip_uncertainty(scalars["_cell_length_a"])
         b = _strip_uncertainty(scalars["_cell_length_b"])
@@ -425,8 +641,18 @@ def _parse_cif_block(
         raise exceptions.ParseError(
             f"Missing or invalid unit-cell tags in CIF: {source}"
         ) from exc
+    return geometry.cell_vectors_from_parameters(a, b, c, alpha, beta, gamma)
 
-    symops, frac_list, syms, labels, occs = _collect_cif_sites_and_symops(
+
+def _parse_cif_block(
+    block_name: str,
+    block_tokens: list[str],
+    source: pathlib.Path,
+) -> structure.AtomsData:
+    """Parses a single CIF data block into ``AtomsData``."""
+    scalars, loops = _extract_loops_and_scalars(block_tokens)
+    cell = _parse_cif_cell(scalars, source)
+    symops, frac_list, syms, labels, raw_occs = _collect_cif_sites_and_symops(
         loops, source=source
     )
     if not frac_list:
@@ -435,47 +661,217 @@ def _parse_cif_block(
         )
     _limits.check_atom_count(len(frac_list), source=source)
 
-    cell = geometry.cell_vectors_from_parameters(a, b, c, alpha, beta, gamma)
-    frac_arr = np.array(frac_list, dtype=np.float64)
+    merged_in = _merge_cooccupied_sites(
+        np.array(frac_list, dtype=np.float64),
+        syms,
+        labels,
+        raw_occs,
+        cell,
+        source=source,
+    )
     parsed_ops = _parse_cif_symops(symops) if symops else []
-    if parsed_ops:
-        exp_frac, exp_syms, exp_labels, exp_occs = _apply_symops(
-            frac_arr,
-            syms,
-            labels,
+    expanded = (
+        _apply_symops(
+            merged_in[0],
+            merged_in[1],
+            merged_in[2],
             parsed_ops,
             cell,
-            site_occupancies=occs,
+            site_occupancies=merged_in[3],
+            site_species=merged_in[4],
             source=source,
         )
-    else:
-        exp_frac, exp_syms, exp_labels, exp_occs = _expand_sites_with_table(
-            frac_arr, syms, labels, occs, scalars, cell, source
+        if parsed_ops
+        else _expand_sites_with_table(
+            *merged_in, scalars, cell, source
         )
+    )
+    f_frac, f_syms, f_labels, f_occs, f_species = _merge_cooccupied_sites(
+        expanded[0],
+        expanded[1],
+        expanded[2],
+        expanded[3],
+        cell,
+        species_maps=expanded[4],
+        source=source,
+    )
+
+    is_disordered = _is_disordered_species_list(f_species, f_occs)
     sg_name = (
         scalars.get("_space_group_name_h-m_alt")
         or scalars.get("_symmetry_space_group_name_h-m")
         or ""
     )
-    metadata: dict[str, object] = {
-        "source": str(source),
-        "space_group": sg_name,
-        "data_block": block_name,
-    }
     occ_arr = (
-        np.asarray(exp_occs, dtype=np.float64)
-        if exp_occs is not None
+        np.asarray(f_occs, dtype=np.float64)
+        if (raw_occs is not None or is_disordered)
         else None
     )
-    return structure.AtomsData.from_fractional(
-        symbols=exp_syms,
-        frac_positions=exp_frac,
+    return fidelity.build_atoms_data(
+        symbols=f_syms,
+        positions=f_frac @ cell,
         cell=cell,
-        pbc=(True, True, True),
-        atom_labels=exp_labels,
+        pbc=_PBC_3D,
+        atom_labels=f_labels,
         occupancies=occ_arr,
-        metadata=metadata,
+        metadata={
+            "source": str(source),
+            "space_group": sg_name,
+            "data_block": block_name,
+        },
+        site_species=f_species if is_disordered else None,
     )
+
+
+def _cell_parameters_from_vectors(
+    cell: np.ndarray,
+) -> tuple[float, float, float, float, float, float]:
+    """Computes ``(a, b, c, alpha, beta, gamma)`` from row lattice vectors."""
+    va, vb, vc = cell[0], cell[1], cell[2]
+    a = float(np.linalg.norm(va))
+    b = float(np.linalg.norm(vb))
+    c = float(np.linalg.norm(vc))
+    if a <= 1e-12 or b <= 1e-12 or c <= 1e-12:
+        raise exceptions.StructureError(
+            "Cannot compute CIF cell parameters from zero-length cell vectors."
+        )
+    cos_al = float(np.clip(np.dot(vb, vc) / (b * c), -1.0, 1.0))
+    cos_be = float(np.clip(np.dot(va, vc) / (a * c), -1.0, 1.0))
+    cos_ga = float(np.clip(np.dot(va, vb) / (a * b), -1.0, 1.0))
+    return (
+        a,
+        b,
+        c,
+        math.degrees(math.acos(cos_al)),
+        math.degrees(math.acos(cos_be)),
+        math.degrees(math.acos(cos_ga)),
+    )
+
+
+def _ordered_site_species_entries(
+    sp_map: dict[str, float],
+    primary_sym: str,
+) -> list[tuple[str, float]]:
+    """Orders species entries with ``primary_sym`` first, then weight desc."""
+    return sorted(
+        sp_map.items(),
+        key=lambda kv: (0 if kv[0] == primary_sym else 1, -kv[1], kv[0]),
+    )
+
+
+def _quote_cif_token(val: str) -> str:
+    """Formats a CIF token, quoting strings with spaces or empty values."""
+    cleaned = val.replace("\n", " ").strip()
+    if not cleaned:
+        return "''"
+    if any(ch.isspace() for ch in cleaned) or cleaned.startswith(("_", "#")):
+        safe = cleaned.replace("'", "")
+        return f"'{safe}'"
+    return cleaned
+
+
+def write_cif(
+    atoms: structure.AtomsData,
+    path: str | pathlib.Path,
+) -> pathlib.Path:
+    """Writes an ``AtomsData`` structure to CIF 1.1 format (P 1 setting).
+
+    Preserves fractional coordinates, atom labels, partial occupancies, and
+    co-occupied multi-element ``site_species`` losslessly.
+
+    Args:
+      atoms: Structure to serialize.
+      path: Destination ``.cif`` file path.
+
+    Returns:
+      Resolved ``pathlib.Path`` written to disk.
+    """
+    p = pathlib.Path(path)
+    raw_block = str(
+        atoms.metadata.get("data_block") or atoms.formula() or "structure"
+    )
+    block_name = re.sub(r"\s+", "_", raw_block.strip()) or "structure"
+
+    lines: list[str] = [f"data_{block_name}"]
+    if atoms.cell is not None:
+        eff_cell = atoms.cell
+        frac = (
+            np.zeros((0, 3), dtype=np.float64)
+            if len(atoms) == 0
+            else atoms.fractional_positions()
+        )
+    else:
+        lines.append(
+            "# Synthetic non-periodic bounding box for aperiodic structure"
+        )
+        spans = (
+            np.ptp(atoms.positions, axis=0) + 12.0
+            if len(atoms) > 0
+            else np.array([12.0, 12.0, 12.0], dtype=np.float64)
+        )
+        box_diag = np.maximum(spans, 10.0)
+        eff_cell = np.diag(box_diag)
+        frac = (
+            np.zeros((0, 3), dtype=np.float64)
+            if len(atoms) == 0
+            else atoms.positions / box_diag[None, :]
+        )
+
+    a, b, c, alpha, beta, gamma = _cell_parameters_from_vectors(eff_cell)
+    lines.extend(
+        [
+            f"_cell_length_a                  {a:.8f}",
+            f"_cell_length_b                  {b:.8f}",
+            f"_cell_length_c                  {c:.8f}",
+            f"_cell_angle_alpha               {alpha:.8f}",
+            f"_cell_angle_beta                {beta:.8f}",
+            f"_cell_angle_gamma               {gamma:.8f}",
+            "_space_group_name_H-M_alt       'P 1'",
+            "_space_group_IT_number          1",
+            "loop_",
+            "  _atom_site_label",
+            "  _atom_site_type_symbol",
+            "  _atom_site_fract_x",
+            "  _atom_site_fract_y",
+            "  _atom_site_fract_z",
+        ]
+    )
+
+    site_sp = fidelity.get_site_species(atoms)
+    write_occ = site_sp is not None or atoms.occupancies is not None
+    if write_occ:
+        lines.append("  _atom_site_occupancy")
+
+    for idx, (sym, f_vec) in enumerate(zip(atoms.symbols, frac, strict=True)):
+        base_lbl = (
+            atoms.atom_labels[idx]
+            if atoms.atom_labels is not None
+            else f"{sym}{idx + 1}"
+        )
+        if site_sp is not None:
+            sp_entries = _ordered_site_species_entries(site_sp[idx], sym)
+            for sp_rank, (sp_sym, sp_occ) in enumerate(sp_entries):
+                row_lbl = base_lbl if sp_rank == 0 else f"{sp_sym}{idx + 1}"
+                lines.append(
+                    f"  {_quote_cif_token(row_lbl)} {sp_sym} "
+                    f"{f_vec[0]:.10f} {f_vec[1]:.10f} {f_vec[2]:.10f} "
+                    f"{float(sp_occ):.8f}"
+                )
+        elif write_occ and atoms.occupancies is not None:
+            occ_val = float(atoms.occupancies[idx])
+            lines.append(
+                f"  {_quote_cif_token(base_lbl)} {sym} "
+                f"{f_vec[0]:.10f} {f_vec[1]:.10f} {f_vec[2]:.10f} "
+                f"{occ_val:.8f}"
+            )
+        else:
+            lines.append(
+                f"  {_quote_cif_token(base_lbl)} {sym} "
+                f"{f_vec[0]:.10f} {f_vec[1]:.10f} {f_vec[2]:.10f}"
+            )
+
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return p
 
 
 def read_cif_all(path: str | pathlib.Path) -> list[structure.AtomsData]:
@@ -547,6 +943,7 @@ registry.register_format(
         extensions=(".cif",),
         filenames=(),
         reader=read_cif,
+        writer=write_cif,
         description="Crystallographic Information File (CIF)",
     )
 )

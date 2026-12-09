@@ -11,19 +11,21 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Thermodynamic plots: 2D binary hulls, Birch-Murnaghan EOS, and Pourbaix."""
+"""Thermodynamic plots: hulls, EOS, Nernstian Pourbaix, and phonon thermo."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from collections.abc import Sequence
+import importlib
 import math
+from typing import Any
 
 from matplotlib import axes as maxes
+from matplotlib import figure as mfigure
 from matplotlib import patches
 from matplotlib import pyplot as plt
 import numpy as np
-from scipy import optimize
 
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.core import wulff
@@ -34,22 +36,13 @@ from xkcd_matchem.style import patterns
 from xkcd_matchem.style import theme
 
 
-_EV_PER_A3_TO_GPA = elements.CODATA2022.ev_to_joule * 1e21
-
-
-def _birch_murnaghan(
-    vol: np.ndarray,
-    e0: float,
-    v0: float,
-    b0_ev_a3: float,
-    b0_prime: float,
-) -> np.ndarray:
-    """Evaluates third-order Birch-Murnaghan isothermal equation of state."""
-    eta = (v0 / vol) ** (2.0 / 3.0)
-    f = eta - 1.0
-    return e0 + (9.0 * v0 * b0_ev_a3 / 16.0) * (
-        (f**3) * b0_prime + (f**2) * (6.0 - 4.0 * eta)
-    )
+def _unsketch_legend(ax: maxes.Axes) -> None:
+    """Disables sketch wobble on an Axes legend frame if present."""
+    leg = ax.get_legend()
+    if leg is not None:
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_sketch_params(0.0, 0.0, 0.0)
 
 
 def _lower_hull_indices(xs: np.ndarray, ys: np.ndarray) -> set[int]:
@@ -108,7 +101,7 @@ def _annotate_phase_labels(
     if stable_idx:
         _, dy_s = layout.resolve_1d_label_positions(
             xs[stable_idx],
-            np.full(len(stable_idx), -12.0, dtype=np.float64),
+            np.full(len(stable_idx), -14.5, dtype=np.float64),
             min_dx=0.14 * x_span,
             y_step=-12.5,
             max_tiers=4,
@@ -130,7 +123,7 @@ def _annotate_phase_labels(
         if not str(lbl).strip():
             continue
         if k in lower_indices:
-            dx, dy, ha = 0.0, dy_map.get(k, -12.0), "center"
+            dx, dy, ha = 0.0, dy_map.get(k, -14.5), "center"
         elif -0.18 * y_span <= ys[k] < 0.02 * y_span and len(unstable_idx) <= 4:
             dx, dy, ha = 8.0, -2.0, "left"
         else:
@@ -232,7 +225,7 @@ def plot_phase_diagram_2d(
                 preset_obj.axes_facecolor,
             )
         z_line = ax.axhline(
-            0.0, color=palettes.MUTED_GRAY, linestyle="--", lw=sw.guide
+            0.0, color=theme.guide_color(preset), linestyle="--", lw=sw.guide
         )
         z_line.set_sketch_params(0.0, 0.0, 0.0)
         y_span = max(float(np.ptp(ys)), 0.25)
@@ -244,15 +237,16 @@ def plot_phase_diagram_2d(
             ax.set_xlim(x_lo - x_pad, x_hi + x_pad)
         ax.set_ylim(
             float(np.min(ys))
-            - (0.34 if (labels and len(labels) >= 6) else 0.18) * y_span,
+            - (0.36 if (labels and len(labels) >= 6) else 0.24) * y_span,
             float(np.max(ys)) + 0.46 * y_span,
         )
         ax.set_xlabel(xlabel)
         ax.set_ylabel("Formation Energy (eV/atom)")
         ax.legend(loc="upper center", ncol=2, frameon=True, fontsize=8.5)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         if labels:
             layout.avoid_text_overlaps(
                 ax,
@@ -262,39 +256,6 @@ def plot_phase_diagram_2d(
                 leader_lw=sw.leader * 0.85,
             )
     return ax
-
-
-def _fit_birch_murnaghan(vs: np.ndarray, es: np.ndarray) -> np.ndarray:
-    """Fits 3rd-order Birch-Murnaghan EOS with quadratic initialization."""
-    v_min, v_max = float(np.min(vs)), float(np.max(vs))
-    min_idx = int(np.argmin(es))
-    v0_init = float(vs[min_idx])
-    e0_init = float(es[min_idx])
-    b0_init = 0.6
-    if len(vs) >= 3:
-        coeffs = np.polyfit(vs, es, 2)
-        if coeffs[0] > 1e-12:
-            v_q = -coeffs[1] / (2.0 * coeffs[0])
-            v0_init = float(np.clip(v_q, 0.8 * v_min, 1.2 * v_max))
-            b0_init = float(np.clip(2.0 * coeffs[0] * v0_init, 1e-3, 10.0))
-            e0_init = float(np.polyval(coeffs, v0_init))
-    lower = [-np.inf, 0.5 * v_min, 1e-5, -5.0]
-    upper = [np.inf, 2.0 * v_max, 50.0, 25.0]
-    p0 = [
-        e0_init,
-        float(np.clip(v0_init, 0.55 * v_min, 1.9 * v_max)),
-        float(np.clip(b0_init, 1e-4, 20.0)),
-        4.0,
-    ]
-    popt, _ = optimize.curve_fit(
-        _birch_murnaghan,
-        vs,
-        es,
-        p0=p0,
-        bounds=(lower, upper),
-        maxfev=10000,
-    )
-    return np.asarray(popt, dtype=np.float64)
 
 
 _EOS_YLABELS: dict[str, str] = {
@@ -400,7 +361,7 @@ def plot_eos(
                 bbox={
                     "boxstyle": "round,pad=0.3",
                     "facecolor": preset_obj.axes_facecolor,
-                    "edgecolor": palettes.MUTED_GRAY,
+                    "edgecolor": theme.guide_color(preset),
                     "linewidth": 1.1,
                 },
             )
@@ -416,8 +377,9 @@ def plot_eos(
         ax.set_ylabel(_EOS_YLABELS[canon_basis])
         ax.legend(loc="upper center", ncol=2, frameon=True, fontsize=8.5)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -437,8 +399,151 @@ def _polygon_centroid(pts: np.ndarray) -> np.ndarray:
     return np.array([cx, cy], dtype=np.float64)
 
 
-def plot_pourbaix(
+def _pourbaix_style_tokens(
+    preset: str | theme.ThemePreset,
+    background_grid: str | None,
+) -> tuple[str, str, str | theme.ThemePreset]:
+    """Resolves ``(eff_bg, eff_ink, eff_preset)`` for Pourbaix grids."""
+    p_obj = theme.get_preset(preset)
+    if background_grid and background_grid.strip().lower() == "blueprint":
+        return patterns.BLUEPRINT_BG, patterns.BLUEPRINT_INK, "blueprint"
+    return p_obj.axes_facecolor, p_obj.ink_color, preset
+
+
+def _resolve_pourbaix_species_regions(
+    species: Sequence[Any],
+    ph_range: tuple[float, float],
+    potential_range: tuple[float, float],
+    temperature_k: float,
+    ion_concentration: float,
+) -> Sequence[tuple[str, Sequence[tuple[float, float]]]]:
+    """Resolves Nernstian predominance polygons via core Pourbaix solver."""
+    if not species:
+        raise exceptions.StructureError(
+            "species must contain at least one Pourbaix species entry."
+        )
+    if not math.isfinite(temperature_k) or temperature_k <= 0.0:
+        raise exceptions.StructureError(
+            "temperature_k must be finite and strictly positive."
+        )
+    if not math.isfinite(ion_concentration) or ion_concentration <= 0.0:
+        raise exceptions.StructureError(
+            "ion_concentration must be finite and strictly positive."
+        )
+    if ph_range[1] <= ph_range[0] or potential_range[1] <= potential_range[0]:
+        raise exceptions.StructureError(
+            "ph_range and potential_range must satisfy max > min."
+        )
+    echem_mod = importlib.import_module("xkcd_matchem.core.electrochem_thermo")
+    diag = echem_mod.compute_pourbaix_diagram(
+        species,
+        ph_range=ph_range,
+        u_range=potential_range,
+        temperature_k=temperature_k,
+        default_ion_conc=ion_concentration,
+    )
+    out: list[tuple[str, Sequence[tuple[float, float]]]] = []
+    for entry in diag.regions:
+        if isinstance(entry, tuple) and len(entry) == 2:
+            pts_seq = [(float(p[0]), float(p[1])) for p in entry[1]]
+            out.append((str(entry[0]), pts_seq))
+        elif isinstance(entry, Mapping):
+            pts_seq = [(float(p[0]), float(p[1])) for p in entry["vertices"]]
+            out.append((str(entry["name"]), pts_seq))
+        else:
+            pts_seq = [(float(p[0]), float(p[1])) for p in entry.vertices]
+            out.append((str(entry.name), pts_seq))
+    return out
+
+
+def _draw_pourbaix_water_window(
+    ax: maxes.Axes,
+    ph_range: tuple[float, float],
+    temperature_k: float,
+    use_species: bool,
+    series: Sequence[str],
+    eff_bg: str,
+    overlay_lw: float,
+) -> None:
+    """Draws WCAG-contrasted reversible H2/H+ and O2/H2O stability lines."""
+    phs = np.linspace(ph_range[0], ph_range[1], 50)
+    slope_w = (
+        0.05916
+        if (not use_species and abs(temperature_k - 298.15) <= 1e-6)
+        else (
+            elements.CODATA2022.boltzmann_ev_k
+            * float(temperature_k)
+            * math.log(10.0)
+        )
+    )
+    ax.plot(
+        phs,
+        -slope_w * phs,
+        color=theme.ensure_wcag_color(
+            series[5 % len(series)], eff_bg, min_ratio=4.5
+        ),
+        linestyle="--",
+        lw=overlay_lw,
+        label="H2/H+",
+    )
+    ax.plot(
+        phs,
+        1.229 - slope_w * phs,
+        color=theme.ensure_wcag_color(
+            series[6 % len(series)], eff_bg, min_ratio=4.5
+        ),
+        linestyle="--",
+        lw=overlay_lw,
+        label="O2/H2O",
+    )
+    ax.legend(loc="upper center", ncol=2, frameon=True, fontsize=8.5)
+
+
+def _draw_pourbaix_polygons(
+    ax: maxes.Axes,
     regions: Sequence[tuple[str, Sequence[tuple[float, float]]]],
+    shade: str | Sequence[str | None] | None,
+    series: Sequence[str],
+    style_cfg: tuple[str, str, float, float],
+) -> None:
+    """Renders predominance region polygons and haloed ink centroid labels."""
+    eff_ink, eff_bg, primary_lw, halo_alpha_no_hatch = style_cfg
+    for idx, (label, vertices) in enumerate(regions):
+        pts = np.asarray(vertices, dtype=np.float64)
+        col = series[(idx + 1) % len(series)]
+        hatch = patterns.resolve_hatch(shade, index=idx)
+        poly = patches.Polygon(
+            pts,
+            closed=True,
+            facecolor=col,
+            edgecolor=eff_ink,
+            linewidth=round(0.80 * primary_lw, 2),
+            alpha=0.28,
+            hatch=hatch,
+            zorder=2,
+        )
+        if hatch:
+            poly.set_sketch_params(0.0, 0.0, 0.0)
+        ax.add_patch(poly)
+        ctr = _polygon_centroid(pts)
+        theme.place_halo_text(
+            ax,
+            float(ctr[0]),
+            float(ctr[1]),
+            label,
+            color=eff_ink,
+            bg_color=eff_bg,
+            fontsize=10.5,
+            pad=0.10,
+            alpha=0.68 if hatch else halo_alpha_no_hatch,
+            zorder=4,
+        )
+
+
+def plot_pourbaix(
+    regions: (
+        Sequence[tuple[str, Sequence[tuple[float, float]]]] | None
+    ) = None,
     ax: maxes.Axes | None = None,
     ph_range: tuple[float, float] = (0.0, 14.0),
     potential_range: tuple[float, float] = (-1.2, 2.0),
@@ -446,82 +551,131 @@ def plot_pourbaix(
     shade: str | Sequence[str | None] | None = None,
     background_grid: str | None = None,
     palette: str | Sequence[str] = "okabe_ito",
-    preset: str | theme.ThemePreset = "classic",
+    preset: str | theme.ThemePreset | None = "classic",
     title: str | None = None,
+    *,
+    species: Sequence[Any] | None = None,
+    temperature_k: float = 298.15,
+    ion_concentration: float = 1e-6,
 ) -> maxes.Axes:
-    """Plots a schematic or DFT Pourbaix pH vs E_SHE stability diagram."""
+    """Plots a schematic polygon or quantitative Nernstian Pourbaix diagram.
+
+    Supports both direct ``(label, polygon_vertices)`` schematic regions and
+    quantitative Nernstian predominance domain evaluation from ``species`` free
+    energies ``(Delta G^0, n_e, n_{H+})``::
+
+        mu_i(pH, E) = Delta G_i^0 + k_B * T * ln(a_i)
+                      - n_{H+,i} * k_B * T * ln(10) * pH - n_{e,i} * e * E
+
+    where predominant domains satisfy ``mu_i(pH, E) <= mu_j(pH, E)`` across the
+    ``(pH, E_SHE)`` plane (using CODATA 2022 ``k_B``). Overlays WCAG-contrasted
+    reversible water stability boundaries (``H2/H+`` and ``O2/H2O``).
+
+    Assumptions & Validity:
+      - Treats dissolved species under ideal dilute Nernstian activity
+        (``a_i = c_i / 1 M``; activity coefficients ``gamma_i = 1``) and pure
+        condensed phases at unit activity (``a_i = 1``).
+      - Assumes single-metal stoichiometry normalization per species record.
+
+    References:
+      - Pourbaix, M. (1974). *Atlas of Electrochemical Equilibria in Aqueous
+        Solutions* (2nd ed.). NACE.
+      - Persson, K. A., Waldwick, B., Lazic, P., & Ceder, G. (2012). *Phys.
+        Rev. B* **85**, 235438.
+
+    Args:
+      regions: Optional sequence of ``(species_label, [(pH, E_V), ...])``
+        predominance polygons. When ``None``, ``species`` must be supplied.
+      ax: Optional target Matplotlib ``Axes``.
+      ph_range: Horizontal ``(pH_min, pH_max)`` limits.
+      potential_range: Vertical ``(E_min, E_max)`` potential limits (V vs SHE).
+      show_water_window: Overlay dashed ``H2/H+`` and ``O2/H2O`` lines.
+      shade: Optional hatch style or sequence of hatch styles per region.
+      background_grid: Optional background grid style (e.g., ``"blueprint"``).
+      palette: Series palette name or hex color sequence.
+      preset: Visual theme preset name or ``ThemePreset`` (``None`` uses
+        ``"classic"``).
+      title: Optional plot heading.
+      species: Optional sequence of ``PourbaixSpecies`` objects or mappings
+        with ``name``, ``delta_g0_ev`` (or ``delta_g0_kj_mol``),
+        ``n_electrons``, ``n_protons``, and optional ``concentration`` /
+        ``phase``.
+      temperature_k: Absolute temperature in Kelvin (default ``298.15`` K).
+      ion_concentration: Default molar activity for dissolved aqueous ions
+        when not explicitly specified per species (default ``1e-6`` M).
+
+    Returns:
+      Styled Matplotlib ``Axes`` containing the Pourbaix diagram.
+
+    Raises:
+      StructureError: If neither ``regions`` nor ``species`` is supplied, or
+        thermodynamic parameters are invalid.
+    """
+    if regions is None and species is None:
+        raise exceptions.StructureError(
+            "plot_pourbaix requires either 'regions' or 'species'."
+        )
+    use_species = regions is None and species is not None
+    resolved_regions: Sequence[tuple[str, Sequence[tuple[float, float]]]]
+    if regions is not None:
+        resolved_regions = regions
+    elif species is not None:
+        resolved_regions = _resolve_pourbaix_species_regions(
+            species,
+            ph_range,
+            potential_range,
+            temperature_k,
+            ion_concentration,
+        )
+    else:
+        raise exceptions.StructureError(
+            "plot_pourbaix requires either 'regions' or 'species'."
+        )
+
+    base_preset: str | theme.ThemePreset = theme.get_preset(preset)
     series = palettes.get_palette(palette)
-    preset_obj = theme.get_preset(preset)
-    ink_col = preset_obj.ink_color
-    sw = theme.stroke_weights(preset)
-    with theme.xkcd_style(preset=preset):
+    eff_bg, eff_ink, eff_preset = _pourbaix_style_tokens(
+        base_preset, background_grid
+    )
+    sw = theme.stroke_weights(base_preset)
+    with theme.xkcd_style(preset=base_preset):
         if ax is None:
-            _, ax = plt.subplots(figsize=(6.2, 4.8))
+            fig_pb, ax = plt.subplots(figsize=(6.2, 4.8))
+            fig_pb.subplots_adjust(bottom=0.16, left=0.14)
         else:
-            theme.style_existing_axes(ax, preset=preset)
+            theme.style_existing_axes(ax, preset=base_preset)
         if background_grid:
             patterns.apply_background_grid(ax, style=background_grid)
-        for idx, (label, vertices) in enumerate(regions):
-            pts = np.asarray(vertices, dtype=np.float64)
-            col = series[(idx + 1) % len(series)]
-            hatch = patterns.resolve_hatch(shade, index=idx)
-            poly = patches.Polygon(
-                pts,
-                closed=True,
-                facecolor=col,
-                edgecolor=ink_col,
-                linewidth=round(0.80 * sw.primary, 2),
-                alpha=0.28,
-                hatch=hatch,
-                zorder=2,
-            )
-            if hatch:
-                poly.set_sketch_params(0.0, 0.0, 0.0)
-            ax.add_patch(poly)
-            ctr = _polygon_centroid(pts)
-            theme.place_halo_text(
-                ax,
-                float(ctr[0]),
-                float(ctr[1]),
-                label,
-                color=ink_col,
-                bg_color=preset_obj.axes_facecolor,
-                fontsize=10.5,
-                pad=0.10,
-                alpha=0.68 if hatch else 0.0,
-                zorder=4,
-            )
+        _draw_pourbaix_polygons(
+            ax,
+            resolved_regions,
+            shade,
+            series,
+            (eff_ink, eff_bg, sw.primary, 0.80 if use_species else 0.0),
+        )
         p_span = max(potential_range[1] - potential_range[0], 0.5)
         y_hi = potential_range[1] + (
             0.24 * p_span if show_water_window else 0.0
         )
         if show_water_window:
-            phs = np.linspace(ph_range[0], ph_range[1], 50)
-            ax.plot(
-                phs,
-                -0.05916 * phs,
-                color=series[5 % len(series)],
-                linestyle="--",
-                lw=sw.overlay,
-                label="H2/H+",
+            _draw_pourbaix_water_window(
+                ax,
+                ph_range,
+                temperature_k,
+                use_species,
+                series,
+                eff_bg,
+                sw.overlay,
             )
-            ax.plot(
-                phs,
-                1.229 - 0.05916 * phs,
-                color=series[6 % len(series)],
-                linestyle="--",
-                lw=sw.overlay,
-                label="O2/H2O",
-            )
-            ax.legend(loc="upper center", ncol=2, frameon=True, fontsize=8.5)
         ax.set_xlim(ph_range)
         ax.set_ylim(potential_range[0], y_hi)
         ax.set_xlabel("pH")
         ax.set_ylabel("Potential vs SHE (V)")
-        theme.apply_xkcd_spines(ax, preset=preset)
+        theme.apply_xkcd_spines(ax, preset=eff_preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
-        if len(regions) > 1:
+            ax.set_title(title, color=eff_ink)
+        if len(resolved_regions) > 1:
             layout.avoid_text_overlaps(ax, clamp_to_axes=True)
     return ax
 
@@ -790,8 +944,9 @@ def plot_volcano(
         if l_leg is not None or r_leg is not None:
             ax.legend(loc="best", frameon=True, fontsize=8.5)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         if labels is not None:
             layout.avoid_text_overlaps(
                 ax,
@@ -963,13 +1118,14 @@ def _draw_defect_band_guides(
     e_hi: float,
     gap: float,
     ink_col: str,
+    guide_col: str,
     guide_lw: float,
 ) -> None:
     """Draws VBM/CBM straight guides and valence/conduction shading bands."""
     if e_lo < 0.0:
-        ax.axvspan(e_lo, 0.0, color=palettes.MUTED_GRAY, alpha=0.14, zorder=1.0)
+        ax.axvspan(e_lo, 0.0, color=guide_col, alpha=0.14, zorder=1.0)
     if e_hi > gap:
-        ax.axvspan(gap, e_hi, color=palettes.MUTED_GRAY, alpha=0.14, zorder=1.0)
+        ax.axvspan(gap, e_hi, color=guide_col, alpha=0.14, zorder=1.0)
     for edge_x in (0.0, gap):
         b_line = ax.axvline(
             edge_x,
@@ -1049,7 +1205,13 @@ def plot_defect_formation(
         else:
             theme.style_existing_axes(ax, preset=preset)
         _draw_defect_band_guides(
-            ax, e_lo, e_hi, gap, preset_obj.ink_color, sw.guide
+            ax,
+            e_lo,
+            e_hi,
+            gap,
+            preset_obj.ink_color,
+            theme.guide_color(preset),
+            sw.guide,
         )
         for idx, (d_name, (curve, trans)) in enumerate(envelopes):
             _plot_single_defect(
@@ -1068,8 +1230,9 @@ def plot_defect_formation(
         ax.set_ylabel(ylabel)
         ax.legend(loc="best", frameon=True, fontsize=8.8)
         theme.apply_xkcd_spines(ax, preset=preset)
+        _unsketch_legend(ax)
         if title:
-            ax.set_title(title)
+            ax.set_title(title, color=preset_obj.ink_color)
         if show_transitions:
             layout.avoid_text_overlaps(
                 ax,
@@ -1079,3 +1242,360 @@ def plot_defect_formation(
                 leader_lw=sw.leader * 0.85,
             )
     return ax
+
+
+def _coerce_phonon_frequencies_thz(phonon_source: Any) -> np.ndarray:
+    """Normalizes ``PhononBandStructure`` or array to ``(n_q, n_modes)`` THz."""
+    raw = (
+        phonon_source.frequencies
+        if hasattr(phonon_source, "frequencies")
+        else phonon_source
+    )
+    arr = np.asarray(raw, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = arr[None, :]
+    if arr.ndim != 2 or arr.size == 0 or not np.all(np.isfinite(arr)):
+        raise exceptions.StructureError(
+            "phonon_source must provide finite 1D or 2D frequencies in THz."
+        )
+    return arr
+
+
+def _resolve_phonon_thermo_curves(
+    phonon_source: Any,
+    temps_k: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, int, int]:
+    """Computes ``(cv, s, f_ev, zpe_ev, n_modes, n_imag)`` via core solver."""
+    freqs_2d = _coerce_phonon_frequencies_thz(phonon_source)
+    n_modes = int(freqs_2d.shape[1])
+    echem_mod = importlib.import_module("xkcd_matchem.core.electrochem_thermo")
+    res = echem_mod.compute_phonon_thermodynamics(phonon_source, temps_k)
+    return (
+        np.asarray(res.cv_j_mol_k, dtype=np.float64),
+        np.asarray(res.entropy_j_mol_k, dtype=np.float64),
+        np.asarray(res.free_energy_ev, dtype=np.float64),
+        float(res.zpe_ev),
+        n_modes,
+        int(res.n_imaginary_modes),
+    )
+
+
+def _validate_phonon_thermo_args(
+    temp_range: tuple[float, float],
+    n_points: int,
+    quantities: Sequence[str],
+    energy_unit: str,
+) -> tuple[float, float, list[str], str]:
+    """Validates ``plot_phonon_thermo`` range, quantities, and energy unit."""
+    t_lo, t_hi = float(temp_range[0]), float(temp_range[1])
+    if (
+        not math.isfinite(t_lo)
+        or not math.isfinite(t_hi)
+        or t_lo < 0.0
+        or t_hi <= t_lo
+    ):
+        raise exceptions.StructureError(
+            "temp_range must satisfy 0 <= T_min < T_max."
+        )
+    if int(n_points) < 2:
+        raise exceptions.StructureError("n_points must be at least 2.")
+    u_key = energy_unit.strip().lower()
+    if u_key not in ("kj/mol", "ev"):
+        raise exceptions.StructureError(
+            f"Unsupported energy_unit {energy_unit!r}; use 'kJ/mol' or 'eV'."
+        )
+    alias_map = {
+        "cv": "cv",
+        "s": "s",
+        "entropy": "s",
+        "f": "f",
+        "free_energy": "f",
+        "helmholtz": "f",
+    }
+    q_norm: list[str] = []
+    for raw_q in quantities:
+        k = raw_q.strip().lower()
+        if k not in alias_map:
+            raise exceptions.StructureError(
+                f"Unsupported phonon thermo quantity {raw_q!r}."
+            )
+        q_norm.append(alias_map[k])
+    if not q_norm:
+        raise exceptions.StructureError(
+            "quantities must select at least one of 'cv', 's', or 'f'."
+        )
+    return t_lo, t_hi, q_norm, u_key
+
+
+def _draw_phonon_zpe_badge_and_axes(
+    ax: maxes.Axes,
+    q_norm: Sequence[str],
+    bounds: tuple[float, float, float, float, float],
+    zpe_info: tuple[float, int, str],
+    eff_preset: str | theme.ThemePreset,
+    title: str | None,
+) -> None:
+    """Renders E_ZPE badge, axis bounds/labels, and anti-collision layout."""
+    t_lo, t_hi, max_cv, max_s, dp_limit = bounds
+    zpe_ev, n_imag, f_unit_lbl = zpe_info
+    preset_obj = theme.get_preset(eff_preset)
+    has_cvs = "cv" in q_norm or "s" in q_norm
+    zpe_kj = zpe_ev * elements.CODATA2022.ev_to_kj_mol
+    badge_lines = [
+        f"$E_{{\\mathrm{{ZPE}}}}$ = {zpe_ev:.3f} eV",
+        f"  ({zpe_kj:.2f} kJ/mol)",
+    ]
+    if n_imag > 0:
+        badge_lines.append(f"Imag modes: {n_imag}")
+    badge = ax.text(
+        0.96,
+        0.16 if has_cvs else 0.92,
+        "\n".join(badge_lines),
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom" if has_cvs else "top",
+        fontsize=8.6,
+        color=preset_obj.ink_color,
+        bbox={
+            "boxstyle": "round,pad=0.28",
+            "facecolor": preset_obj.axes_facecolor,
+            "edgecolor": theme.guide_color(eff_preset),
+            "linewidth": 1.05,
+        },
+        zorder=6.0,
+    )
+    b_patch = badge.get_bbox_patch()
+    if b_patch is not None:
+        b_patch.set_sketch_params(0.0, 0.0, 0.0)
+
+    ax.set_xlim(t_lo, t_hi)
+    if has_cvs:
+        top_v = max(max_cv if "cv" in q_norm else 0.0, max_s, dp_limit)
+        ax.set_ylim(0.0, max(top_v * 1.16, 1.0))
+        if "cv" in q_norm and "s" in q_norm:
+            ax.set_ylabel("$C_V(T),\\ S(T)$ (J/(mol$\\cdot$K))")
+        elif "cv" in q_norm:
+            ax.set_ylabel("Heat Capacity $C_V(T)$ (J/(mol$\\cdot$K))")
+        else:
+            ax.set_ylabel("Vibrational Entropy $S(T)$ (J/(mol$\\cdot$K))")
+    else:
+        ax.set_ylabel(f"Helmholtz Free Energy $F(T)$ ({f_unit_lbl})")
+
+    ax.set_xlabel("Temperature $T$ (K)")
+    ax.legend(loc="upper left", frameon=True, fontsize=8.5)
+    theme.apply_xkcd_spines(ax, preset=eff_preset)
+    _unsketch_legend(ax)
+    if title:
+        ax.set_title(title, color=preset_obj.ink_color)
+    layout.avoid_text_overlaps(ax, clamp_to_axes=True)
+
+
+def _plot_phonon_thermo_series(
+    ax: maxes.Axes,
+    temps_k: np.ndarray,
+    curves: tuple[np.ndarray, np.ndarray, np.ndarray],
+    q_norm: Sequence[str],
+    meta: tuple[str, bool, float],
+    eff_preset: str | theme.ThemePreset,
+    palette: str | Sequence[str],
+) -> None:
+    """Plots C_V(T), S(T), F(T) curves and optional Dulong-Petit guide."""
+    cv_vals, s_vals, f_disp = curves
+    f_unit_lbl, show_dulong_petit, dp_limit = meta
+    p_obj = theme.get_preset(eff_preset)
+    sw = theme.stroke_weights(eff_preset)
+    series = palettes.get_palette(palette)
+    cols = tuple(
+        theme.theme_series_color(
+            series[k % len(series)], p_obj.axes_facecolor, p_obj.ink_color
+        )
+        for k in (5, 3, 6)
+    )
+    has_cvs = "cv" in q_norm or "s" in q_norm
+    if show_dulong_petit and "cv" in q_norm:
+        ax.axhline(
+            dp_limit,
+            color=theme.guide_color(eff_preset),
+            linestyle="--",
+            lw=sw.guide,
+            zorder=1.8,
+            label=f"Dulong-Petit ($3NR$ = {dp_limit:.1f})",
+        ).set_sketch_params(0.0, 0.0, 0.0)
+
+    if "cv" in q_norm:
+        ax.plot(
+            temps_k,
+            cv_vals,
+            color=cols[0],
+            lw=sw.primary,
+            zorder=3.8,
+            label="$C_V(T)$",
+        )
+    if "s" in q_norm:
+        ax.plot(
+            temps_k,
+            s_vals,
+            color=cols[1],
+            linestyle="-." if "cv" in q_norm else "-",
+            lw=sw.primary,
+            zorder=3.6,
+            label="$S(T)$",
+        )
+    if "f" in q_norm and not has_cvs:
+        ax.plot(
+            temps_k,
+            f_disp,
+            color=cols[2],
+            lw=sw.primary,
+            zorder=3.8,
+            label=f"$F(T)$ ({f_unit_lbl})",
+        )
+    elif "f" in q_norm and has_cvs:
+        ax_f = ax.twinx()
+        ax_f.tick_params(
+            axis="x",
+            which="both",
+            bottom=False,
+            top=False,
+            labelbottom=False,
+            labeltop=False,
+        )
+        ax_f.plot(
+            temps_k,
+            f_disp,
+            color=cols[2],
+            linestyle=":",
+            lw=sw.overlay + 0.15,
+            zorder=3.4,
+            label=f"$F(T)$ ({f_unit_lbl})",
+        )
+        ax_f.set_ylabel(
+            f"Free Energy $F(T)$ ({f_unit_lbl})", color=p_obj.ink_color
+        )
+        ax_f.tick_params(axis="y", colors=p_obj.ink_color)
+        ax_f.spines["top"].set_visible(False)
+        ax_f.spines["right"].set_visible(True)
+        ax_f.spines["right"].set_edgecolor(p_obj.ink_color)
+        ax_f.spines["right"].set_linewidth(p_obj.linewidth)
+
+
+def plot_phonon_thermo(
+    phonon_source: Any,
+    *,
+    temp_range: tuple[float, float] = (10.0, 1000.0),
+    n_points: int = 160,
+    show_dulong_petit: bool = True,
+    ax: maxes.Axes | None = None,
+    preset: str | theme.ThemePreset | None = None,
+    quantities: Sequence[str] = ("cv", "s"),
+    energy_unit: str = "kJ/mol",
+    palette: str | Sequence[str] = "okabe_ito",
+    title: str | None = None,
+) -> tuple[mfigure.Figure, maxes.Axes]:
+    """Plots harmonic Bose-Einstein phonon ``C_V(T)``, ``S(T)``, and ``F(T)``.
+
+    Integrates positive harmonic phonon frequencies ``nu_{q,s} > 10^-3 THz``
+    across ``temp_range`` using CODATA 2022 quantum statistical mechanics::
+
+        E_ZPE = (1 / N_q) * sum_{q,s} (1 / 2) * h * nu_{q,s}
+        C_V(T) = (R / N_q) * sum_{q,s} (x_{q,s}^2 * e^{x_{q,s}})
+                                       / (e^{x_{q,s}} - 1)^2
+        S(T) = (R / N_q) * sum_{q,s} [x_{q,s} / (e^{x_{q,s}} - 1)
+                                      - ln(1 - e^{-x_{q,s}})]
+        F(T) = E_ZPE + (k_B * T / N_q) * sum_{q,s} ln(1 - e^{-x_{q,s}})
+
+    where ``x_{q,s} = h * nu_{q,s} / (k_B * T)``. Overlays a straight
+    ``sw.guide`` classical Dulong-Petit asymptote ``3 N R = n_modes * R`` and an
+    ink-first ``E_ZPE`` summary badge.
+
+    Assumptions & Validity:
+      - Harmonic lattice approximation at fixed volume (neglects anharmonic
+        phonon-phonon interactions, thermal expansion ``C_P - C_V``, and
+        electronic excitations).
+      - Dynamically unstable imaginary modes (``nu < -10^-3 THz``) are flagged
+        with a ``UserWarning`` and excluded from Bose-Einstein sums.
+
+    References:
+      - Born, M., & Huang, K. (1954). *Dynamical Theory of Crystal Lattices*.
+        Oxford University Press.
+      - Togo, A., & Tanaka, I. (2015). *Scr. Mater.* **108**, 1-5.
+
+    Args:
+      phonon_source: ``PhononBandStructure`` or 1D/2D phonon frequency array in
+        THz.
+      temp_range: ``(T_min, T_max)`` temperature range in Kelvin (``T_min >= 0``
+        and ``T_max > T_min``).
+      n_points: Number of temperature grid evaluation points (``>= 2``).
+      show_dulong_petit: Draw straight horizontal ``3 N R`` classical limit.
+      ax: Optional target Matplotlib ``Axes``.
+      preset: Visual theme preset name or ``ThemePreset`` (``None`` uses
+        ``"classic"``).
+      quantities: Sequence selecting ``"cv"``, ``"s"`` (entropy), and/or ``"f"``
+        (Helmholtz vibrational free energy).
+      energy_unit: Free-energy unit ``"kJ/mol"`` or ``"eV"``.
+      palette: Series palette name or hex sequence.
+      title: Optional plot heading.
+
+    Returns:
+      Tuple ``(fig, ax)`` containing the figure and primary styled ``Axes``.
+
+    Raises:
+      StructureError: If ``phonon_source``, ``temp_range``, ``n_points``,
+        ``quantities``, or ``energy_unit`` is invalid.
+    """
+    t_lo, t_hi, q_norm, u_key = _validate_phonon_thermo_args(
+        temp_range, n_points, quantities, energy_unit
+    )
+    temps_k = np.linspace(t_lo, t_hi, int(n_points), dtype=np.float64)
+    cv_vals, s_vals, f_ev, zpe_ev, n_modes, n_imag = (
+        _resolve_phonon_thermo_curves(phonon_source, temps_k)
+    )
+    r_gas = (
+        elements.CODATA2022.boltzmann_ev_k
+        * elements.CODATA2022.ev_to_kj_mol
+        * 1000.0
+    )
+    dp_limit = float(n_modes) * r_gas
+    f_disp = (
+        f_ev * elements.CODATA2022.ev_to_kj_mol if u_key == "kj/mol" else f_ev
+    )
+    f_unit_lbl = "kJ/mol" if u_key == "kj/mol" else "eV"
+    eff_preset: str | theme.ThemePreset = theme.get_preset(preset)
+
+    with theme.xkcd_style(preset=eff_preset):
+        if ax is None:
+            fig, ax = plt.subplots(figsize=(6.4, 4.4))
+            fig.subplots_adjust(bottom=0.17, left=0.14, right=0.87)
+        else:
+            theme.style_existing_axes(ax, preset=eff_preset)
+            fig_raw = ax.get_figure()
+            if not isinstance(fig_raw, mfigure.Figure):
+                raise exceptions.StructureError(
+                    "Target Axes must belong to a Figure."
+                )
+            fig = fig_raw
+
+        _plot_phonon_thermo_series(
+            ax,
+            temps_k,
+            (cv_vals, s_vals, f_disp),
+            q_norm,
+            (f_unit_lbl, show_dulong_petit, dp_limit),
+            eff_preset,
+            palette,
+        )
+        _draw_phonon_zpe_badge_and_axes(
+            ax,
+            q_norm,
+            (
+                t_lo,
+                t_hi,
+                float(np.max(cv_vals)),
+                float(np.max(s_vals)) if "s" in q_norm else 0.0,
+                dp_limit if (show_dulong_petit and "cv" in q_norm) else 0.0,
+            ),
+            (zpe_ev, n_imag, f_unit_lbl),
+            eff_preset,
+            title,
+        )
+    return fig, ax

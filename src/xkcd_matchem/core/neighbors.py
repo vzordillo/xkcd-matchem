@@ -23,6 +23,7 @@ import numpy as np
 from scipy import spatial
 
 from xkcd_matchem.core import exceptions
+from xkcd_matchem.core import geometry
 
 
 if TYPE_CHECKING:
@@ -48,56 +49,7 @@ class NeighborHit:
     shift: tuple[int, int, int] = (0, 0, 0)
 
 
-def _gram_schmidt(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Computes Gram-Schmidt orthogonalization for a small 1D-3D basis."""
-    n_vec = mat.shape[0]
-    ortho = np.zeros_like(mat)
-    mu = np.eye(n_vec, dtype=np.float64)
-    for row_i in range(n_vec):
-        vec = mat[row_i].copy()
-        for row_j in range(row_i):
-            denom = float(np.dot(ortho[row_j], ortho[row_j]))
-            if denom > 1e-18:
-                mu[row_i, row_j] = float(np.dot(mat[row_i], ortho[row_j])) / (
-                    denom
-                )
-                vec -= mu[row_i, row_j] * ortho[row_j]
-        ortho[row_i] = vec
-    return ortho, mu
-
-
-def _lll_reduce_with_transform(
-    basis: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Applies LLL lattice reduction tracking the unimodular integer matrix."""
-    red = np.array(basis, dtype=np.float64, copy=True)
-    n_vec = red.shape[0]
-    u_mat = np.eye(n_vec, dtype=np.int64)
-    if n_vec <= 1:
-        return red, u_mat
-
-    k = 1
-    iters = 0
-    while k < n_vec and iters < 200:
-        iters += 1
-        ortho, mu = _gram_schmidt(red)
-        for j in range(k - 1, -1, -1):
-            q = round(mu[k, j])
-            if q != 0:
-                red[k] -= q * red[j]
-                u_mat[k] -= q * u_mat[j]
-                ortho, mu = _gram_schmidt(red)
-        lhs = float(np.dot(ortho[k], ortho[k]))
-        rhs = (0.75 - mu[k, k - 1] ** 2) * float(
-            np.dot(ortho[k - 1], ortho[k - 1])
-        )
-        if lhs < rhs:
-            red[[k, k - 1]] = red[[k - 1, k]]
-            u_mat[[k, k - 1]] = u_mat[[k - 1, k]]
-            k = max(k - 1, 1)
-        else:
-            k += 1
-    return red, u_mat
+_lll_reduce_with_transform = geometry.lll_reduce_with_transform
 
 
 def _canonicalize_undirected(

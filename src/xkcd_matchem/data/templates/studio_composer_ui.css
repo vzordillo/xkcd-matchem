@@ -1,0 +1,524 @@
+/* Copyright 2026 xkcd-matchem contributors
+ * Licensed under the Apache License, Version 2.0.
+ * Milestone 6 Character & Asset Studio (WS5), WYSIWYG Figure/Comic Composer
+ * (WS6), Mobile Stack Editor, and Integrated Help Drawer (320-1920px, WCAG AA).
+ */
+
+@media (min-width: 960px) {
+  .xm-shell[data-active-workspace="character"]:not(.sidebar-collapsed),
+  .xm-shell[data-active-workspace="composer"]:not(.sidebar-collapsed) {
+    grid-template-columns: minmax(0, 1fr) 382px;
+  }
+}
+
+.xm-help-toggle {
+  font-weight: 800;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border-color: var(--ui-border);
+}
+
+/* Workspace 5: Character & Scientific Props Studio */
+.xm-ws-stage-character,
+.xm-ws-stage-composer {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ui-surface-alt);
+}
+
+.xm-char-presets-bar,
+.xm-comp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.xm-char-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  min-width: 26px;
+  padding: 3px 10px;
+  font-size: 0.80rem;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.xm-char-preset-chip.active {
+  background: var(--ui-accent-solid);
+  color: #ffffff;
+  border-color: var(--ui-accent-solid);
+}
+
+.xm-char-canvas-wrap,
+.xm-composer-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 180px;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+}
+
+canvas#xm-char-canvas,
+canvas#xm-composer-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+canvas#xm-char-canvas {
+  cursor: grab;
+}
+
+canvas#xm-composer-canvas {
+  cursor: default;
+}
+
+canvas#xm-char-canvas:focus-visible,
+canvas#xm-composer-canvas:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -3px;
+}
+
+.xm-char-readout,
+.xm-composer-readout {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-top: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.xm-fk-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.xm-fk-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.79rem;
+}
+
+.xm-fk-row label {
+  font-weight: 600;
+  color: var(--ui-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xm-fk-row input[type="range"] {
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
+}
+
+.xm-fk-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  color: var(--ui-muted);
+}
+
+.xm-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.xm-icon-chip {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 4px 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  cursor: pointer;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xm-icon-chip.active {
+  background: var(--ui-accent-solid);
+  color: #ffffff;
+  border-color: var(--ui-accent-solid);
+}
+
+/* Workspace 6: Composer Toolbar, Layers, Inspector & Mobile Stack Editor */
+.xm-comp-mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface);
+  flex-shrink: 0;
+}
+
+.xm-comp-mode-btn {
+  font-size: 0.80rem;
+  font-weight: 700;
+  padding: 4px 10px;
+}
+
+.xm-comp-mode-btn.active,
+.xm-comp-mode-btn[aria-selected="true"] {
+  background: var(--ui-accent-solid);
+  color: #ffffff;
+  border-color: var(--ui-accent-solid);
+}
+
+.xm-comp-tool-btn {
+  min-height: 26px;
+  min-width: 26px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.xm-align-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.xm-align-grid .xm-btn {
+  min-height: 26px;
+  min-width: 26px;
+  padding: 3px 5px;
+  font-size: 0.75rem;
+  text-align: center;
+  justify-content: center;
+}
+
+.xm-comp-details {
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 8px;
+  background: var(--ui-card);
+  padding: 6px 8px;
+}
+
+.xm-comp-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--ui-ink);
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.xm-layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.xm-layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface-alt);
+  font-size: 0.78rem;
+}
+
+.xm-layer-row.selected {
+  border-color: var(--ui-accent-solid);
+  background: var(--ui-badge-bg);
+}
+
+.xm-layer-select-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 26px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--ui-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xm-layer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.xm-layer-icon-btn {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 2px 5px;
+  font-size: 0.73rem;
+}
+
+.xm-raster-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+[data-ui-theme="dark"] .xm-raster-badge {
+  background: #451a03;
+  color: #fde68a;
+  border-color: #d97706;
+}
+
+/* Mobile / Tablet Panel & Card Stack Editor */
+.xm-comp-stack-editor {
+  flex: 1 1 auto;
+  min-height: 180px;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--ui-surface-alt);
+  -webkit-overflow-scrolling: touch;
+}
+
+.xm-stack-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+}
+
+.xm-stack-card.selected {
+  border-color: var(--ui-accent-solid);
+  box-shadow: 0 0 0 1px var(--ui-accent-solid);
+}
+
+.xm-stack-card-hdr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.xm-stack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Integrated Offline Help & Keyboard Shortcut Modal */
+.xm-help-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.xm-help-dialog {
+  width: min(840px, 100%);
+  max-height: min(88vh, 760px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.34);
+  overflow: hidden;
+}
+
+.xm-help-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  flex-shrink: 0;
+}
+
+.xm-help-title {
+  font-size: 1.04rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.xm-help-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface-alt);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.xm-help-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.xm-help-tab.active {
+  background: var(--ui-accent-solid);
+  color: #ffffff;
+  border-color: var(--ui-accent-solid);
+}
+
+.xm-help-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.85rem;
+  line-height: 1.42;
+}
+
+.xm-help-kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+/* Mobile 320-780px Touch Target & >= 60% Stage Height Guarantees */
+@media (max-width: 780px) {
+  .xm-ws-stage-composer[data-comp-view="canvas"] .xm-comp-toolbar {
+    display: none;
+  }
+
+  .xm-char-presets-bar,
+  .xm-comp-toolbar,
+  .xm-comp-mobile-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 6px;
+    gap: 5px;
+  }
+
+  .xm-char-presets-bar::-webkit-scrollbar,
+  .xm-comp-toolbar::-webkit-scrollbar,
+  .xm-comp-mobile-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .xm-char-readout,
+  .xm-composer-readout {
+    padding: 2px 8px;
+    font-size: 0.73rem;
+  }
+
+  .xm-stack-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .xm-align-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .xm-icon-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .xm-help-modal {
+    padding: 6px;
+    align-items: flex-end;
+  }
+
+  .xm-help-dialog {
+    max-height: 90vh;
+    border-radius: 14px 14px 10px 10px;
+  }
+
+  .xm-help-toggle,
+  .xm-char-preset-chip,
+  .xm-icon-chip,
+  .xm-comp-mode-btn,
+  .xm-comp-tool-btn,
+  .xm-layer-select-btn,
+  .xm-layer-icon-btn,
+  .xm-comp-details summary,
+  .xm-comp-stack-editor button,
+  .xm-comp-stack-editor input:not([type="checkbox"]):not([type="radio"]),
+  .xm-comp-stack-editor select,
+  .xm-comp-stack-editor textarea,
+  .xm-help-modal button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

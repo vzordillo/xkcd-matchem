@@ -40,7 +40,7 @@ class FormatSpec:
     extensions: tuple[str, ...]
     filenames: tuple[str, ...]
     reader: Callable[[pathlib.Path], Any]
-    writer: Callable[[Any, pathlib.Path], None] | None = None
+    writer: Callable[..., Any] | None = None
     description: str = ""
 
 
@@ -58,6 +58,13 @@ def list_formats() -> tuple[FormatSpec, ...]:
     return tuple(_FORMAT_REGISTRY[key] for key in sorted(_FORMAT_REGISTRY))
 
 
+_FORMAT_ALIASES: dict[str, str] = {
+    "contcar": "vasp",
+    "extxyz": "xyz",
+    "poscar": "vasp",
+}
+
+
 def get_format(name: str) -> FormatSpec:
     """Retrieves a registered ``FormatSpec`` by canonical name.
 
@@ -70,7 +77,9 @@ def get_format(name: str) -> FormatSpec:
     Raises:
       UnsupportedFormatError: If ``name`` is not registered.
     """
-    key = name.lower().strip()
+    key = name.lower().strip().lstrip(".")
+    if key not in _FORMAT_REGISTRY and key in _FORMAT_ALIASES:
+        key = _FORMAT_ALIASES[key]
     if key not in _FORMAT_REGISTRY:
         available = ", ".join(sorted(_FORMAT_REGISTRY))
         raise exceptions.UnsupportedFormatError(

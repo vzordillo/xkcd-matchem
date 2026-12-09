@@ -273,17 +273,21 @@ def _compute_visibility(
             visible[idx] = False
         elif show_hydrogens == "polar":
             nbrs = neighbors[idx]
-            if nbrs and all(atoms.symbols[nb] == "C" for nb, _ in nbrs):
+            if nbrs and all(atoms.symbols[nb] != "H" for nb, _ in nbrs):
                 visible[idx] = False
-    hetero_h_count = {
-        idx: sum(
-            1
-            for nb, _ in neighbors[idx]
-            if atoms.symbols[nb] == "H" and not visible[nb]
-        )
-        for idx, sym in enumerate(atoms.symbols)
-        if sym not in ("C", "H")
-    }
+    hetero_h_count = (
+        {
+            idx: sum(
+                1
+                for nb, _ in neighbors[idx]
+                if atoms.symbols[nb] == "H" and not visible[nb]
+            )
+            for idx, sym in enumerate(atoms.symbols)
+            if sym not in ("C", "H")
+        }
+        if show_hydrogens == "polar"
+        else {}
+    )
     return visible, hetero_h_count
 
 
@@ -294,7 +298,7 @@ def _label_color(
     bg: str = palettes.PAPER,
 ) -> str:
     """Resolves high-contrast heteroatom text color against ``bg``."""
-    if sym == "C":
+    if sym in ("C", "H"):
         return ink
     col = palettes.get_element_color(sym, scheme=palette)
     return primitives.ensure_readable_text_color(col, bg)
@@ -520,23 +524,25 @@ def _build_label_specs(
             continue
         label = sym
         h_cnt = hetero_h_count.get(idx, 0)
+        vis_nbs = [nb for nb, _ in neighbors[idx] if visible[nb]]
         if h_cnt == 1:
             label = f"{sym}H"
         elif h_cnt > 1:
-            label = f"{sym}H{h_cnt}"
+            if sym in ("O", "S") and h_cnt == 2 and not vis_nbs:
+                label = f"H2{sym}"
+            else:
+                label = f"{sym}H{h_cnt}"
         if sym == "C":
             label = _terminal_carbon_label(idx, atoms, neighbors, visible)
 
         center = xy[idx].copy()
-        if len(label) > 1:
-            vis_nbs = [nb for nb, _ in neighbors[idx] if visible[nb]]
-            if len(vis_nbs) == 1:
-                d_vec = xy[idx] - xy[vis_nbs[0]]
-                d_norm = float(np.linalg.norm(d_vec))
-                if d_norm > 1e-6 and abs(float(d_vec[0]) / d_norm) >= 0.22:
-                    center[0] += math.copysign(
-                        0.5 * float(len(label) - 1) * char_w, float(d_vec[0])
-                    )
+        if len(label) > 1 and len(vis_nbs) == 1:
+            d_vec = xy[idx] - xy[vis_nbs[0]]
+            d_norm = float(np.linalg.norm(d_vec))
+            if d_norm > 1e-6 and abs(float(d_vec[0]) / d_norm) >= 0.22:
+                center[0] += math.copysign(
+                    0.5 * float(len(label) - 1) * char_w, float(d_vec[0])
+                )
         hw = 0.5 * float(len(label)) * char_w + margin
         hh = 0.5 * char_h + margin
         specs[idx] = (label, center, hw, hh)

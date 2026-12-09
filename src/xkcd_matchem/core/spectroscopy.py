@@ -164,17 +164,32 @@ def _structure_factors(
 ) -> np.ndarray:
     """Evaluates Cromer-Mann kinematical structure factors F(hkl)."""
     frac = atoms.fractional_positions()
-    occ = (
-        atoms.occupancies
-        if atoms.occupancies is not None
-        else np.ones(len(atoms), dtype=np.float64)
-    )
     f_hkl: np.ndarray = np.zeros(len(hkl_v), dtype=np.complex128)
-    for sym in sorted(set(atoms.symbols)):
-        mask = np.array([s == sym for s in atoms.symbols], dtype=bool)
-        phases = 2.0 * math.pi * (hkl_v @ frac[mask].T)
-        geom_sum = np.exp(1j * phases) @ occ[mask]
-        f_hkl += scattering.atomic_form_factor(sym, s_v) * geom_sum
+    site_sp = atoms.site_species
+    if site_sp is not None:
+        species_sites: dict[str, list[tuple[int, float]]] = {}
+        for idx, sp_map in enumerate(site_sp):
+            for sym, weight in sp_map.items():
+                if weight > 0.0:
+                    species_sites.setdefault(sym, []).append((idx, weight))
+        for sym in sorted(species_sites):
+            entries = species_sites[sym]
+            idxs = [item[0] for item in entries]
+            weights = np.array([item[1] for item in entries], dtype=np.float64)
+            phases = 2.0 * math.pi * (hkl_v @ frac[idxs].T)
+            geom_sum = np.exp(1j * phases) @ weights
+            f_hkl += scattering.atomic_form_factor(sym, s_v) * geom_sum
+    else:
+        occ = (
+            atoms.occupancies
+            if atoms.occupancies is not None
+            else np.ones(len(atoms), dtype=np.float64)
+        )
+        for sym in sorted(set(atoms.symbols)):
+            mask = np.array([s == sym for s in atoms.symbols], dtype=bool)
+            phases = 2.0 * math.pi * (hkl_v @ frac[mask].T)
+            geom_sum = np.exp(1j * phases) @ occ[mask]
+            f_hkl += scattering.atomic_form_factor(sym, s_v) * geom_sum
     if debye_waller_b > 0.0:
         f_hkl = f_hkl * np.exp(-debye_waller_b * np.square(s_v))
     return f_hkl

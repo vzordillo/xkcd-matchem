@@ -23,6 +23,7 @@ import numpy as np
 from xkcd_matchem.core import electronic
 from xkcd_matchem.core import exceptions
 from xkcd_matchem.io import registry
+from xkcd_matchem.io.native import _limits
 
 
 def _clean_q_label(raw: str) -> str:
@@ -114,6 +115,7 @@ def read_phonopy_bands(
 ) -> electronic.PhononBandStructure:
     """Reads phonon dispersion branches from a Phonopy ``band.yaml`` file."""
     p = pathlib.Path(path)
+    _limits.check_file_size(p)
     lines = p.read_text(encoding="utf-8").splitlines()
     seg_counts, seg_pairs = _extract_segment_metadata(lines)
 
@@ -133,6 +135,7 @@ def read_phonopy_bands(
             continue
         try:
             if stripped.startswith("distance:"):
+                _limits.check_frame_count(len(q_dists) + 1, source=p)
                 q_dists.append(float(stripped.split(":", 1)[1].strip()))
             elif stripped.startswith("label:"):
                 inline_labels[len(q_dists) - 1] = _clean_q_label(
@@ -140,6 +143,9 @@ def read_phonopy_bands(
                 )
             elif stripped.startswith("frequency:"):
                 cur_freqs.append(float(stripped.split(":", 1)[1].strip()))
+                _limits.check_grid_voxels(
+                    (len(branches) + 1) * len(cur_freqs), source=p
+                )
         except ValueError as exc:
             raise exceptions.ParseError(
                 f"Malformed numeric value in Phonopy YAML {p}: {stripped!r}"
