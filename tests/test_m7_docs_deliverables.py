@@ -78,16 +78,15 @@ def _block_ready_for_exec(tree: ast.Module) -> bool:
 
 
 def test_changelog_keep_a_changelog_and_version_preservation() -> None:
-    """CHANGELOG.md summarizes M1-M7 under v0.1.0 without version bumps."""
-    assert xm.__version__ == "0.1.0"
+    """CHANGELOG.md summarizes M1-M7 under v0.2.0 alongside baseline v0.1.0."""
+    assert xm.__version__ == "0.2.0"
     changelog_path = REPO_ROOT / "CHANGELOG.md"
     assert changelog_path.is_file()
     text = changelog_path.read_text(encoding="utf-8")
 
     assert "Keep a Changelog" in text
+    assert "## [0.2.0]" in text
     assert "## [0.1.0]" in text
-    bumped_minor = "## [0." + "2.0]"
-    assert bumped_minor not in text
     assert "## [1.0.0]" not in text
 
     for section in ("### Added", "### Changed", "### Fixed", "### Security"):

@@ -1,6 +1,6 @@
 # Architecture, Design Language & Engineering Decisions
 
-`xkcd-matchem` (`v0.1.0`) is architected as **one unified scientific communication, atomistic construction, and data visualization platform**. Instead of maintaining divergent logic across Python scripts, Matplotlib plotters, comic layout helpers, and the browser viewer, every subsystem consumes shared canonical data models, declarative JSON schemas, and deterministic IEEE-754 `float64` algorithms — requiring **only** `numpy>=1.24`, `matplotlib>=3.8`, and `scipy>=1.11` at runtime.
+`xkcd-matchem` (`v0.2.0`) is architected as **one unified scientific communication, atomistic construction, and data visualization platform**. Instead of maintaining divergent logic across Python scripts, Matplotlib plotters, comic layout helpers, and the browser viewer, every subsystem consumes shared canonical data models, declarative JSON schemas, and deterministic IEEE-754 `float64` algorithms — requiring **only** `numpy>=1.24`, `matplotlib>=3.8`, and `scipy>=1.11` at runtime.
 
 ---
 

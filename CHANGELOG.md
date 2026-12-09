@@ -3,10 +3,9 @@
 All notable changes to `xkcd-matchem` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
-while preserving package version `0.1.0` across pre-1.0 platform milestones (`M1`–`M7`).
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - 2026-12-09
+## [0.2.0] - 2026-12-09
 
 ### Added
 - **Canonical Atomistic Engine, 230 ITA Space Groups, Surface/Defect Builders & 25-Op `StructureSession` (`M2`–`M3`)**:
@@ -40,8 +39,6 @@ while preserving package version `0.1.0` across pre-1.0 platform milestones (`M1
 - **Offline Responsive Documentation, Domain-Split API, Architecture Reference & Cookbook (`M1`, `M4`, `M6`, `M7`)**:
   - Added the 15-domain [Scientific Visualization & Communication Cookbook](book/cookbook.md), [Architecture, Design Language & Engineering Decisions](book/reference/architecture.md), [Character, Pose, Prop & Icon Atlas](book/character_atlas.md), Tutorial 16 (`16_storytelling_comics_and_studio_composition.md`), and the 3-tier Fidelity & `B1–B12` Backlog Matrix in [Capability & Validation Matrix](book/reference/capabilities.md).
   - Split monolithic `book/reference/api.md` into 6 mobile-friendly domain subpages (`api_core`, `api_plots`, `api_render`, `api_layout`, `api_io`, `api_style`) and built 100% offline zero-CDN HTML docs (`< 32 MiB`) verified across `320–1920` CSS px.
-- **Baseline `v0.1.0` Foundation Suite**:
-  - 29 zero-dependency native file format specs, 18 bundled samples (including MACE-MPA-0 seeded coexistence `water_to_ice.xyz`), `CODATA2022` constants & `core.units` converters (`ScientificProvenance`), IUPAC/CIAAW 2024 + BODR + Alvarez/Mantina element tables, Cromer–Mann LA-3816 X-ray scattering factors, Marching Tetrahedra 8-shade 3D orbital isosurfaces, Wulff shapes, 3rd-order Birch–Murnaghan EOS fits, LOBSTER COHP, Sabatier volcanos, defect envelopes, cyclic voltammetry/Tafel/battery/$dQ/dV$, Pillow GIF animators, turnkey `Board`/poster/slide templates, and `xkcd-matchem` CLI subcommands.
 
 ### Changed
 - **Quantitative `precise=True` Mode & Unified WCAG 2.1 Engine (`M1`)**: Added `precise: bool | None = None` (`sketch=(0, 0, 0)`) to `xkcd_style`, `build_rc_params`, and `style_existing_axes`, and consolidated sRGB relative-luminance / contrast calculations onto IEC 61966-2-1 (`0.04045`) in `style/theme.py` across all 9 light and dark presets.
@@ -60,3 +57,8 @@ while preserving package version `0.1.0` across pre-1.0 platform milestones (`M1
 
 ### Security
 - Enforced configurable parser resource ceilings (`XM_MAX_FILE_BYTES`, `XM_MAX_ATOMS`, `XM_MAX_FRAMES`, `XM_MAX_GRID_VOXELS`) across **all 14 native parser modules** (`io/native/_limits.py`), validated strict `https://` URL schemes before optional font downloads (`style/fonts.py`, resolving `ruff S310`), and preserved XSS-safe `<script>` JSON/HTML escaping in standalone Studio HTML exports.
+
+## [0.1.0] - 2026-11-22
+
+### Added
+- **Initial Foundation Suite**: 29 zero-dependency native file format specs, 18 bundled samples (including MACE-MPA-0 seeded coexistence `water_to_ice.xyz`), `CODATA2022` constants & `core.units` converters (`ScientificProvenance`), IUPAC/CIAAW 2024 + BODR + Alvarez/Mantina element tables, Cromer–Mann LA-3816 X-ray scattering factors, Marching Tetrahedra 8-shade 3D orbital isosurfaces, Wulff shapes, 3rd-order Birch–Murnaghan EOS fits, LOBSTER COHP, Sabatier volcanos, defect envelopes, cyclic voltammetry/Tafel/battery/$dQ/dV$, Pillow GIF animators, turnkey `Board`/poster/slide templates, standalone 3D HTML viewer, and `xkcd-matchem` CLI subcommands.

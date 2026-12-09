@@ -117,7 +117,7 @@ def test_units_contract_converters_and_provenance() -> None:
         assumptions=["isothermal 0 K DFT"],
     )
     as_dict = prov.to_dict()
-    assert as_dict["package_version"] == "0.1.0"
+    assert as_dict["package_version"] == "0.2.0"
     assert as_dict["parameters"] == {"order": 3, "basis": "cell"}
     assert as_dict["assumptions"] == ["isothermal 0 K DFT"]
     assert json.loads(json.dumps(as_dict)) == as_dict

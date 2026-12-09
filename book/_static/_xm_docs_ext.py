@@ -77,7 +77,7 @@ def setup(app: Any) -> dict[str, Any]:
     """
     app.connect("build-finished", _prune_unused_sourcemaps)
     return {
-        "version": "0.1.0",
+        "version": "0.2.0",
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

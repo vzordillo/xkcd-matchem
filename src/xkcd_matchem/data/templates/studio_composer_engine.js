@@ -6384,7 +6384,7 @@
         {
           title: session.title || "xkcd-matchem Composition Project",
           created_utc: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-          xkcd_matchem_version: "0.1.0",
+          xkcd_matchem_version: "0.2.0",
           commercial_safe: !isNonCommercialFont,
           description: session.subtitle || "",
           provenance: { generator: "xkcd-matchem WYSIWYG Composer" },
